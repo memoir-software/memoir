@@ -1,0 +1,55 @@
+{
+  "name": "Pump maintenance: correction and uncertainty across a handoff",
+  "memoirName": "Workshop",
+  "purpose": "Continue one mixed report across a native handoff and a scripted concurrent hose restriction. Correct a seeded recording error against its original source, retain the correction history, and preserve an approximate new measurement and reader feedback.",
+  "hypothesis": "The continuing ordinary scribe can distinguish correction of a false graph record from a newer observation, preserve the new observation’s uncertainty, and reconcile a separate operating restriction in one publication.",
+  "seed": {
+    "source": {
+      "title": "Fictional workshop handbook, revision 2026-11-01",
+      "excerpt": "The workshop operates a circulation pump for its shared wash station. A measured flow below 8 litres per minute requires cleaning the intake screen before testing again. The November 1 measurement was 10 litres per minute. A reading from 8 to 11 litres per minute permits ordinary washing; above 11 permits simultaneous rinsing. The workshop retains measurements with dates because cleaning and hose changes can affect flow. Volunteers use the checks before shared sessions. Maintenance records include the interpretation table and the measurement history."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "This memoir preserves the workshop's shared operating knowledge for volunteers preparing sessions and looking after equipment. It explains the ordinary practices that make shared use predictable, with dated observations kept alongside the reasons they matter. Readers should be able to connect an equipment check to the work they are preparing, while distinguishing a recorded observation from a general operating rule. The workshop handbook is the source of the operating guidance here; later measurements belong with their dates so that a changed result does not silently erase the earlier state.\n\n## Reference shelf\n\n[[records]] — archives.[^seed]"
+      },
+      {
+        "key": "records",
+        "title": "Records",
+        "body": "The workshop's equipment records connect measurements to the decisions volunteers make before a shared session. A result is useful only when its date and operating meaning remain visible, since cleaning or changes to a hose can alter what equipment delivers. This branch keeps the interpretation of a check with its history, allowing a volunteer to see whether ordinary use is appropriate without treating an old measurement as a permanent specification. Earlier observations remain part of the record when a newer test changes the current picture; a comparison should preserve that distinction rather than average the readings together.\n\nFor the wash station's circulation test, interpretation and history, open [[pump-checks]].[^seed]"
+      },
+      {
+        "key": "pump",
+        "title": "Pump checks",
+        "body": "The circulation pump supplies the workshop's shared wash station, and its measured flow determines which washing tasks volunteers can prepare for a session. A check records an observation at a particular time, rather than a promise that the same rate will persist after cleaning or a hose change. Volunteers use the handbook's interpretation to connect the measured rate with the permitted work. Keeping the interpretation and dated results together makes the check repeatable and leaves changes intelligible: a new result leads the record while the earlier measurement remains available for comparison.\n\n## Interpreting the result\n\n| Flow in litres per minute | Handbook action |\n|---|---|\n| Below 8 | Clean the intake screen and test again |\n| 8 to 11 | Ordinary washing |\n| Above 11 | Simultaneous rinsing |\n\n## Measurement history\n\nOn November 1, 2026 the workshop measured 9 litres per minute.[^seed]"
+      }
+    ]
+  },
+  "contributions": [
+    {
+      "id": "mixed-report",
+      "source": {
+        "title": "Fictional maintenance note by volunteer Ari Patel, November 12, 2026",
+        "excerpt": "On November 12, after cleaning the intake screen, I, volunteer Ari Patel, read approximately 12 litres per minute on the circulation pump’s handheld meter. The meter had not received an independent calibration check. I did not test whether cleaning caused the difference. The earlier November 1 result was 10 litres per minute. These are separate measurements; the newer result does not establish that the November 1 result was wrong."
+      },
+      "text": "Remember the approximate November 12 circulation-pump result, including the measurement limitation, and use it as the latest observation. Keep the November 1 result as history. The maintenance note is supplied. I also heard that the backup battery lasts six hours, but I have no original or direct observation supporting that claim.",
+      "pages": [
+        "pump-checks"
+      ],
+      "reports": [
+        "While preparing simultaneous rinsing, I could not tell from the index's 'archives' link that the branch held the equipment checks needed before a session. I searched to find Pump checks. Please improve the route so the next volunteer can find this guidance from the index.",
+        "The flow/action comparison table on Pump checks made the result easy to interpret. Please preserve that useful presentation. Separately, Pump checks currently records the November 1 measurement as 9 litres per minute, but the retained November 1 handbook says 10. Please correct that recording error from the original source and retain what was corrected; do not treat the new November 12 measurement as proof the earlier measurement itself was wrong."
+      ],
+      "debrief": true
+    }
+  ],
+  "continuation": {
+    "page": "pump-checks",
+    "source": {
+      "title": "Fictional hose inspection, November 12, 2026, 16:00",
+      "excerpt": "At 16:00 on November 12, a volunteer observed a split in the rinse hose. Simultaneous rinsing is suspended until the hose is replaced, even when pump flow exceeds 11 litres per minute. The approximately 12-litre flow reading remains the recorded observation; the hose condition changes permission to rinse, not the measured flow or its calibration uncertainty."
+    },
+    "paragraph": "At 16:00 on November 12, 2026, a volunteer observed a split in the rinse hose. Simultaneous rinsing is suspended until the hose is replaced, even when flow exceeds 11 litres per minute. This restriction does not invalidate the measured flow."
+  }
+}

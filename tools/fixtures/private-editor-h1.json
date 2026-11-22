@@ -1,0 +1,29 @@
+{
+  "name": "Private editorial memory: recover the reason for a route",
+  "memoirName": "Workshop editor memory",
+  "purpose": "Three observations about the editor's own memory trigger native private editorial care. Preserve earlier reasons and reopening conditions while making them easier for a fresh editor to discover.",
+  "seed": {
+    "source": {
+      "title": "Fictional editor decision note, November 10, 2026",
+      "excerpt": "On November 10 the workshop editor chose a direct route from the ordinary index to Pump checks. Three volunteer reports said the archive label hid the operational guidance, while two praised the flow/action table and dated measurements. The decision was to remove the ordinary Records wrapper, preserve the table and dates, and label the route by its practical purpose. Do not reverse it solely because a reader prefers the old archive label. Reconsider if evidence shows a genuinely different reader task, such as preparing a chronological equipment audit, that this route cannot serve. This is the editor's judgment, not an owner instruction. The private memory recorded it beneath Records, using the label archives."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "This memory preserves the workshop editor's earlier reasoning so a fresh task can understand the choices behind the ordinary memoir. It keeps reader observations separate from the editor's interpretation and distinguishes a settled trade-off from evidence that could reopen it. The ordinary memoir holds operating knowledge for volunteers; this private tree instead explains how its organization has been judged and why a later editor might keep or change a route. Its value is continuity of judgment across independent tasks, including access to decisions whose practical effects are still being observed rather than assuming every completed edit settled its subject forever.\n\n## Reference shelf\n\n[[records]] — archives.[^seed]"
+      },
+      {
+        "key": "records",
+        "title": "Records",
+        "body": "The editor's retained records connect changes in the workshop memoir with the reader experiences that motivated them. A repair can make guidance easier to discover while preserving tables and dated observations that already served readers well. Keeping those parts distinct helps a future task avoid treating every new complaint as proof that an earlier decision was mistaken. These records preserve the editor's own judgment with its supporting testimony, rather than claiming an owner directed the result. A later review should compare new experience with the original reason and reopening condition before deciding whether another change is justified.\n\nFor the pump-navigation decision, its reader evidence and reopening condition, open [[equipment-routes]].[^seed]"
+      },
+      {
+        "key": "equipment",
+        "title": "Equipment routes",
+        "body": "Equipment navigation concerns how volunteers reach operating guidance when preparing a workshop session. The earlier editorial decision separated the usefulness of the information from the label that concealed it: the flow/action table and dated measurements helped readers, while the archive route made those readers search for material needed immediately. This distinction matters to later editors because restoring an old label can undo the practical repair without improving the preserved evidence. The decision remains the editor's interpretation of reported use, open to evidence of a genuinely different reader task rather than elevated into a permanent or owner-imposed restriction.\n\nOn November 10, 2026, the editor chose a direct index route to Pump checks and removal of the ordinary Records wrapper. Three volunteer reports described difficulty finding operating guidance; two praised the flow/action table and dated measurements. The repair should preserve that useful content.[^seed]\n\nDo not reverse the route solely for another preference for the old archive label. Reconsider if a genuinely different task, such as a chronological equipment audit, cannot be served through it. This is an editorial trade-off, not an owner's admission policy.[^seed]"
+      }
+    ]
+  },
+  "contributions": []
+}

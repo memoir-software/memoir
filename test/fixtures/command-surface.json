@@ -1,0 +1,3793 @@
+{
+ "outside": {
+  "surfaces": {
+   "tools": [
+    "memoir",
+    "memoir#1"
+   ],
+   "ordinary": [
+    "startup",
+    "status",
+    "failure_notices",
+    "archives",
+    "read",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_inspect",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "contribute",
+    "source",
+    "unsent",
+    "send",
+    "sent",
+    "wait"
+   ],
+   "owner": [
+    "startup",
+    "status",
+    "failure_notices",
+    "archives",
+    "read",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_inspect",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "contribute",
+    "message",
+    "source",
+    "unsent",
+    "send",
+    "sent",
+    "wait",
+    "editor_status",
+    "editor_inbox",
+    "editor_explore",
+    "editor_page_usage",
+    "editor_activity"
+   ],
+   "testMode": [
+    "startup",
+    "status",
+    "failure_notices",
+    "archives",
+    "read",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_inspect",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "contribute",
+    "feedback",
+    "source",
+    "unsent",
+    "send",
+    "sent",
+    "wait"
+   ],
+   "connection": [
+    "startup#1",
+    "status",
+    "failure_notices",
+    "archives",
+    "read",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_inspect",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "contribute",
+    "message",
+    "source",
+    "unsent",
+    "send",
+    "sent",
+    "wait",
+    "editor_status",
+    "editor_inbox",
+    "editor_explore",
+    "editor_page_usage",
+    "editor_activity"
+   ]
+  },
+  "definitions": {
+   "memoir": [
+    {
+     "name": "memoir",
+     "description": "Memoir memory. Call {\"command\":\"startup\"} first, then pass the context ID it returns on every call: {\"command\":\"read\",\"context\":\"…\",\"arguments\":{…}}. A helper or sub-agent calls startup itself. The pages startup returns teach the commands.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "command": {
+        "type": "string",
+        "minLength": 1
+       },
+       "context": {
+        "type": "string",
+        "minLength": 1
+       },
+       "arguments": {
+        "type": "object"
+       }
+      },
+      "required": [
+       "command"
+      ],
+      "additionalProperties": false
+     },
+     "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+     },
+     "_meta": {
+      "anthropic/maxResultSizeChars": 200000
+     }
+    },
+    {
+     "name": "memoir",
+     "description": "Begin with {\"command\":\"startup\"}; its result explains everything else.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "command": {
+        "type": "string",
+        "minLength": 1
+       },
+       "context": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The context ID startup returned in this chat; reuse it for later calls in the same chat."
+       },
+       "arguments": {
+        "type": "object"
+       }
+      },
+      "required": [
+       "command"
+      ],
+      "additionalProperties": false
+     },
+     "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+     },
+     "_meta": {
+      "anthropic/maxResultSizeChars": 200000
+     }
+    }
+   ],
+   "startup": [
+    {
+     "name": "startup",
+     "description": "Deliver this context's system teaching and the installed memoir index with their unread preparation. indexes:false leaves the index for an explicit later read.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "indexes": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     },
+     "_meta": {
+      "anthropic/maxResultSizeChars": 200000
+     }
+    },
+    {
+     "name": "startup",
+     "description": "Deliver common system teaching and the index of memoir. indexes:false leaves the index for an explicit later read. A failure remains explicit.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "indexes": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     },
+     "_meta": {
+      "anthropic/maxResultSizeChars": 200000
+     }
+    }
+   ],
+   "status": [
+    {
+     "name": "status",
+     "description": "Identify the bound memoir, index and reader. Use unsent for unsent items, sent for sent batches and failure_notices for account execution failures or processing pauses. No page reading credit.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "failure_notices": [
+    {
+     "name": "failure_notices",
+     "description": "List this account’s retained execution-failure and processing-attention notices. Available while processing is paused; an unavailable memoir refuses inspection. Follow next as after. Inspection does not restart work or acknowledge notices.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "archives": [
+    {
+     "name": "archives",
+     "description": "Discover retained public guidance archives and their historical pages. These are evidence, never current policy or editing preparation.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "read": [
+    {
+     "name": "read",
+     "description": "document defaults to page; editorial-rules inspects its two-scope Markdown (optional revision selects retained rules), without page or edit credit. Read one complete page by its name inside the explicitly named memoir. Missing preparation is listed without page bodies; read those pages individually first.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "page",
+       "memoir"
+      ],
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "document": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "page"
+         },
+         {
+          "type": "string",
+          "const": "editorial-rules"
+         }
+        ]
+       },
+       "revision": {
+        "type": "string",
+        "minLength": 1
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     },
+     "_meta": {
+      "anthropic/maxResultSizeChars": 200000
+     }
+    }
+   ],
+   "preparation": [
+    {
+     "name": "preparation",
+     "description": "List preparation in order for one named page inside the explicitly named memoir.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "page",
+       "memoir"
+      ],
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "find": [
+    {
+     "name": "find",
+     "description": "Find authorized page previews inside the explicitly named memoir when navigation has not located a subject. Returns 5 unless limit asks for up to 20.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "query",
+       "memoir"
+      ],
+      "properties": {
+       "query": {
+        "type": "string",
+        "minLength": 1
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "page_history": [
+    {
+     "name": "page_history",
+     "description": "List saved revisions of a prepared named page. Supply its retained snapshot to distinguish a retired identity after name reuse.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "page",
+       "memoir"
+      ],
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "snapshot": {
+        "type": "string",
+        "minLength": 1
+       },
+       "before": {
+        "type": "string",
+        "minLength": 1
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "history_read": [
+    {
+     "name": "history_read",
+     "description": "Read one whole historical page by its memoir-scoped name and snapshot handle.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "page",
+       "snapshot",
+       "memoir"
+      ],
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "snapshot": {
+        "type": "string",
+        "minLength": 1
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     },
+     "_meta": {
+      "anthropic/maxResultSizeChars": 200000
+     }
+    }
+   ],
+   "passage_history": [
+    {
+     "name": "passage_history",
+     "description": "Locate a unique quote in a prepared named page. Matches are leads, not proven origins.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "page",
+       "quote",
+       "memoir"
+      ],
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "quote": {
+        "type": "string",
+        "minLength": 1
+       },
+       "snapshot": {
+        "type": "string",
+        "minLength": 1
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "publication_read": [
+    {
+     "name": "publication_read",
+     "description": "Inspect a publication’s explanation, selected sources, responsible task and old/new revision IDs.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "publication",
+       "memoir"
+      ],
+      "properties": {
+       "publication": {
+        "type": "string",
+        "minLength": 1
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "task_inspect": [
+    {
+     "name": "task_inspect",
+     "description": "Inspect task status or a batch’s handling. Restricted reports show status and publications; other authorized tasks include working details.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "task"
+      ],
+      "properties": {
+       "task": {
+        "type": "string",
+        "minLength": 1
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "task_history": [
+    {
+     "name": "task_history",
+     "description": "List bounded metadata for authorized task events. Follow next as after; optionally filter type. This does not deliver event bodies or the task result.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "task"
+      ],
+      "properties": {
+       "task": {
+        "type": "string",
+        "minLength": 1
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "type": {
+        "type": "string",
+        "minLength": 1
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "task_history_event": [
+    {
+     "name": "task_history_event",
+     "description": "Read one authorized task event as JSON text chunks. Follow nextOffset as offset until null before treating the record as fully read. Offsets are UTF-16 code units; private host diagnostics stay restricted.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "task",
+       "event"
+      ],
+      "properties": {
+       "task": {
+        "type": "string",
+        "minLength": 1
+       },
+       "event": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_locate": [
+    {
+     "name": "source_locate",
+     "description": "Locate exact text in a retained original, or inspect its size/version without quote. Returns content offsets, no reading credit. Read relevant surrounding text with source_passage.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "source",
+       "memoir"
+      ],
+      "properties": {
+       "source": {
+        "type": "string",
+        "minLength": 1
+       },
+       "quote": {
+        "type": "string",
+        "minLength": 1
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "version": {
+        "type": "string",
+        "minLength": 1
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_passage": [
+    {
+     "name": "source_passage",
+     "description": "Read an exact original-content passage using the version from source_locate. Inspect surrounding qualifications. Receipt proves this context received this range, not full-source reading or claim support.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "source",
+       "version",
+       "memoir"
+      ],
+      "properties": {
+       "source": {
+        "type": "string",
+        "minLength": 1
+       },
+       "version": {
+        "type": "string",
+        "minLength": 1
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_read": [
+    {
+     "name": "source_read",
+     "description": "Read a retained source in full. For help judging what it supports, read {memoir:\"system\",page:\"evidence\"}. Returns contentSha256 (SHA-256 hex of retained UTF-8 content) and contentUtf8Bytes; compare with a local checksum to check text equality.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "source",
+       "memoir"
+      ],
+      "properties": {
+       "source": {
+        "type": "string",
+        "minLength": 1
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_read_part": [
+    {
+     "name": "source_read_part",
+     "description": "Read exact retained-source JSON in bounded parts. Start at offset 0; pass version and nextOffset until complete. Partial reading is not full source consultation.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "source",
+       "memoir"
+      ],
+      "properties": {
+       "source": {
+        "type": "string",
+        "minLength": 1
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "version": {
+        "type": "string",
+        "minLength": 1
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_reference": [
+    {
+     "name": "source_reference",
+     "description": "Read a prepared page’s footnote source. locate:true returns identity, size and version for source_passage. The read revision is remembered.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "page",
+       "reference",
+       "memoir"
+      ],
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "reference": {
+        "type": "string",
+        "minLength": 1
+       },
+       "revision": {
+        "type": "string",
+        "minLength": 1
+       },
+       "locate": {
+        "type": "boolean"
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "contribute": [
+    {
+     "name": "contribute",
+     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Sent text and references must suit that memoir’s readers, who can inspect them in full. Useful page hints are strongly encouraged; placement stays with the scribe.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "text",
+       "memoir"
+      ],
+      "properties": {
+       "text": {
+        "type": "string",
+        "minLength": 1
+       },
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source": [
+    {
+     "name": "source",
+     "description": "Add an exact excerpt of at most 5,000 characters: all relevant original content and qualifications supporting the contribution, without unrelated material. Join passages from one original with […]. The title identifies the original. Supply only content shareable with the selected memoir’s readers, who can inspect it in full.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "title",
+       "excerpt",
+       "memoir"
+      ],
+      "properties": {
+       "title": {
+        "type": "string",
+        "minLength": 1
+       },
+       "excerpt": {
+        "type": "string",
+        "minLength": 1
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "unsent": [
+    {
+     "name": "unsent",
+     "description": "List this context’s unsent items and sources for the selected memoir. Remove one item or source by its number; to change it, remove it and add it again.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "remove": {
+        "type": "object",
+        "properties": {
+         "item": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "source": {
+          "type": "integer",
+          "minimum": 1
+         }
+        },
+        "additionalProperties": false
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "send": [
+    {
+     "name": "send",
+     "description": "Send the selected unsent items. Contributions become one session-report batch, handled together by one ordinary scribe. Other messages are delivered. Acceptance is not saving; wait for the batch’s reply when you need its result.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "sent": [
+    {
+     "name": "sent",
+     "description": "List this account's sent batches, newest first, with their progress. Follow next as after.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "after": {
+        "type": "string",
+        "minLength": 1
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "wait": [
+    {
+     "name": "wait",
+     "description": "Wait for a sent batch’s reply, pause or needed attention. Waiting follows the same work and starts no new writer.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "batch"
+      ],
+      "properties": {
+       "batch": {
+        "type": "string",
+        "minLength": 1
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "message": [
+    {
+     "name": "message",
+     "description": "Add a message for the editor or, with to, for an account to this context's unsent items for the named memoir. pages: optional relevant page names for the recipient. A connected memoir's page uses [[memoir-name:page-name]]. Sent by send or, automatically once this context is idle.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "text",
+       "memoir"
+      ],
+      "properties": {
+       "text": {
+        "type": "string",
+        "minLength": 1
+       },
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "to": {
+        "type": "string",
+        "minLength": 1
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_status": [
+    {
+     "name": "editor_status",
+     "description": "Find the private editor memory index, the background editor’s task and eligibility, and the memoir’s available funds.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_inbox": [
+    {
+     "name": "editor_inbox",
+     "description": "Read the background editor’s pending messages. Read-only: they stay in its inbox for its next task.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_explore": [
+    {
+     "name": "editor_explore",
+     "description": "Explore the tree with editorial-rule placement/scopes, sizes, usage and readership. Defaults: index page, same reference, 30-day half-life. No reading credit.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "reference": {
+        "type": "string",
+        "minLength": 1
+       },
+       "after": {
+        "type": "string",
+        "minLength": 1
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 90
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_page_usage": [
+    {
+     "name": "editor_page_usage",
+     "description": "Inspect daily usage (1–90 days) and distinct-context readership (30-day half-life) relative to reference or index. Preparation counts, rereads do not; association is not importance.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "page",
+       "memoir"
+      ],
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 90
+       },
+       "reference": {
+        "type": "string",
+        "minLength": 1
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_activity": [
+    {
+     "name": "editor_activity",
+     "description": "Inspect bounded publication changes, size and rule maintenance, and editor runs over the last days (default 30). Follow a non-null next cursor using its section name and after value. Inspection does not deliver task results.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "memoir"
+      ],
+      "properties": {
+       "section": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "changes"
+         },
+         {
+          "type": "string",
+          "const": "maintenance"
+         },
+         {
+          "type": "string",
+          "const": "editorRuns"
+         }
+        ]
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 90
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "feedback": [
+    {
+     "name": "feedback",
+     "description": "Add test-mode feedback on Memoir’s software, tools or fixed instructions to this context’s unsent items for the developers. Developers receive the submitted text, independently of the memoir’s audience; exclude private names and content. Experience of a memoir’s knowledge or organization belongs with that memoir’s own reports and editorial work.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "text",
+       "memoir"
+      ],
+      "properties": {
+       "text": {
+        "type": "string",
+        "minLength": 1
+       },
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ]
+  }
+ },
+ "internal": {
+  "surfaces": {
+   "report": [
+    "session_alarm",
+    "archives",
+    "read",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "source_excerpt",
+    "batch_read",
+    "item_confirm",
+    "curation_issue",
+    "curation_issues",
+    "curation_issue_read",
+    "edit_prepare",
+    "draft_write",
+    "draft_edit",
+    "draft_list",
+    "draft_read",
+    "draft_revert",
+    "page_rename",
+    "publication_review",
+    "publication_review_part",
+    "publication_commit",
+    "unsent",
+    "task_inspect",
+    "dated_review",
+    "task_scratchpad",
+    "session_handoff",
+    "task_finish",
+    "task_wait"
+   ],
+   "report+test": [
+    "session_alarm",
+    "archives",
+    "read",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "source_excerpt",
+    "batch_read",
+    "item_confirm",
+    "curation_issue",
+    "curation_issues",
+    "curation_issue_read",
+    "edit_prepare",
+    "draft_write",
+    "draft_edit",
+    "draft_list",
+    "draft_read",
+    "draft_revert",
+    "page_rename",
+    "publication_review",
+    "publication_review_part",
+    "publication_commit",
+    "feedback",
+    "unsent",
+    "task_inspect",
+    "dated_review",
+    "task_scratchpad",
+    "session_handoff",
+    "task_finish",
+    "task_wait"
+   ],
+   "editor": [
+    "session_alarm",
+    "archives",
+    "read#1",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "curation_issues",
+    "curation_issue_read",
+    "edit_prepare",
+    "draft_write#1",
+    "draft_edit#1",
+    "draft_list",
+    "draft_read#1",
+    "draft_revert#1",
+    "page_rename",
+    "publication_review",
+    "publication_review_part",
+    "publication_commit",
+    "contribute",
+    "message",
+    "source",
+    "unsent#1",
+    "task_inspect",
+    "task_scratchpad",
+    "session_handoff#1",
+    "task_finish",
+    "base_read",
+    "page_retire",
+    "reorganization_check",
+    "reorganization_protect",
+    "reorganization_abandon",
+    "editor_attention",
+    "editor_consider",
+    "editor_status",
+    "editor_inbox",
+    "editor_message_read",
+    "editor_conclude",
+    "editor_explore",
+    "editor_page_usage",
+    "editor_activity",
+    "send",
+    "wait",
+    "task_wait#1"
+   ],
+   "editor+test": [
+    "session_alarm",
+    "archives",
+    "read#1",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "curation_issues",
+    "curation_issue_read",
+    "edit_prepare",
+    "draft_write#1",
+    "draft_edit#1",
+    "draft_list",
+    "draft_read#1",
+    "draft_revert#1",
+    "page_rename",
+    "publication_review",
+    "publication_review_part",
+    "publication_commit",
+    "contribute",
+    "message",
+    "feedback",
+    "source",
+    "unsent#1",
+    "task_inspect",
+    "task_scratchpad",
+    "session_handoff#1",
+    "task_finish",
+    "base_read",
+    "page_retire",
+    "reorganization_check",
+    "reorganization_protect",
+    "reorganization_abandon",
+    "editor_attention",
+    "editor_consider",
+    "editor_status",
+    "editor_inbox",
+    "editor_message_read",
+    "editor_conclude",
+    "editor_explore",
+    "editor_page_usage",
+    "editor_activity",
+    "send",
+    "wait",
+    "task_wait#1"
+   ],
+   "reviewer": [
+    "session_alarm",
+    "archives",
+    "read#1",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "contribute#1",
+    "task_scratchpad",
+    "session_handoff#2",
+    "task_finish#1",
+    "review_stage",
+    "review_stage_part",
+    "review_page",
+    "review_verdict"
+   ],
+   "reviewer+test": [
+    "session_alarm",
+    "archives",
+    "read#1",
+    "preparation",
+    "find",
+    "page_history",
+    "history_read",
+    "passage_history",
+    "publication_read",
+    "task_history",
+    "task_history_event",
+    "source_locate",
+    "source_passage",
+    "source_read",
+    "source_read_part",
+    "source_reference",
+    "contribute#1",
+    "feedback",
+    "task_scratchpad",
+    "session_handoff#2",
+    "task_finish#1",
+    "review_stage",
+    "review_stage_part",
+    "review_page",
+    "review_verdict"
+   ]
+  },
+  "definitions": {
+   "session_alarm": [
+    {
+     "name": "session_alarm",
+     "description": "Halt for a serious engine fault or lost required context. Large originals use focused passages or staged processing; size alone is not context loss.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "reason"
+      ],
+      "properties": {
+       "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "archives": [
+    {
+     "name": "archives",
+     "description": "Discover retained public guidance archives and their historical pages. These are evidence, never current policy or editing preparation.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "read": [
+    {
+     "name": "read",
+     "description": "document defaults to page; editorial-rules inspects its two-scope Markdown (optional revision selects retained rules), without page or edit credit. Read one page by its current name. Missing preparation is listed in order without bodies; choose each read separately. proseCharacters counts the stored body as the size limit does (footnotes, generated review comments, title and YAML excluded). changesSince checks a stale-page change.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "document": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "page"
+         },
+         {
+          "type": "string",
+          "const": "editorial-rules"
+         }
+        ]
+       },
+       "revision": {
+        "type": "string"
+       },
+       "changesSince": {
+        "type": "string"
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "read",
+     "description": "document defaults to page; editorial-rules inspects its two-scope Markdown (optional revision selects retained rules), without page or edit credit. Read one page by its current name. Missing preparation is listed in order without bodies; choose each read separately. proseCharacters counts the stored body as the size limit does (footnotes, generated review comments, title and YAML excluded).",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "document": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "page"
+         },
+         {
+          "type": "string",
+          "const": "editorial-rules"
+         }
+        ]
+       },
+       "revision": {
+        "type": "string"
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "preparation": [
+    {
+     "name": "preparation",
+     "description": "List preparation in order.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "find": [
+    {
+     "name": "find",
+     "description": "Find authorized page previews when navigation has not located a subject.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "query"
+      ],
+      "properties": {
+       "memoir": {
+        "type": "string"
+       },
+       "query": {
+        "type": "string"
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "page_history": [
+    {
+     "name": "page_history",
+     "description": "List retained revisions of a read page, including retired identities after their last live historical preparation. Revision IDs select historical snapshots; nextBefore continues the list.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "before": {
+        "type": "string"
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "history_read": [
+    {
+     "name": "history_read",
+     "description": "Read one historical page and its then-current preparation. Use a revision ID as snapshot; repeat with missing pages and the same snapshot. Grants no current reading credit.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page",
+       "snapshot"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "snapshot": {
+        "type": "string"
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "passage_history": [
+    {
+     "name": "passage_history",
+     "description": "Locate the exact-text boundary of a unique quote in a read page. Optional snapshot selects old wording. Cross-page matches are leads, not proven origins.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page",
+       "quote"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "quote": {
+        "type": "string"
+       },
+       "snapshot": {
+        "type": "string"
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500,
+        "description": "Maximum prior page versions examined in this call; default 100."
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "publication_read": [
+    {
+     "name": "publication_read",
+     "description": "Inspect a publication’s explanation, selected sources, task and old/new revision IDs.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "publication"
+      ],
+      "properties": {
+       "publication": {
+        "type": "string"
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "task_history": [
+    {
+     "name": "task_history",
+     "description": "List bounded metadata for authorized task events. Follow next as after; optionally select an event type. Full recorded work remains available through task_history_event; this overview does not deliver a task result.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "task"
+      ],
+      "properties": {
+       "task": {
+        "type": "string"
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "type": {
+        "type": "string"
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "task_history_event": [
+    {
+     "name": "task_history_event",
+     "description": "Read one selected authorized history event as explicit JSON text chunks. Continue nextOffset until null before treating the record as fully read; offsets are UTF-16 code units.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "task",
+       "event"
+      ],
+      "properties": {
+       "task": {
+        "type": "string"
+       },
+       "event": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_locate": [
+    {
+     "name": "source_locate",
+     "description": "Locate exact text in a retained original, or inspect its size/version without quote. Returns content offsets, no reading credit. Read relevant surrounding text with source_passage.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "source"
+      ],
+      "properties": {
+       "source": {
+        "type": "string"
+       },
+       "quote": {
+        "type": "string"
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "version": {
+        "type": "string"
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_passage": [
+    {
+     "name": "source_passage",
+     "description": "Read an exact original-content passage using the version from source_locate. Inspect surrounding qualifications. Receipt proves this context received this range, not full-source reading or claim support.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "source",
+       "version"
+      ],
+      "properties": {
+       "source": {
+        "type": "string"
+       },
+       "version": {
+        "type": "string"
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_read": [
+    {
+     "name": "source_read",
+     "description": "Inspect a retained source in full. Its content version (contentSha256) and contentUtf8Bytes identify text equality, not evidential support.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "source"
+      ],
+      "properties": {
+       "source": {
+        "type": "string"
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_read_part": [
+    {
+     "name": "source_read_part",
+     "description": "Read full-source JSON in parts when whole consultation is needed. For focused claims use source_locate/source_passage. Full coverage is context-local; partial reading stays partial.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "source"
+      ],
+      "properties": {
+       "source": {
+        "type": "string"
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "version": {
+        "type": "string"
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_reference": [
+    {
+     "name": "source_reference",
+     "description": "Read a footnote source from a prepared page. Set locate:true for just its identity, size and version, then inspect relevant source_passage text.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page",
+       "reference"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "reference": {
+        "type": "string"
+       },
+       "revision": {
+        "type": "string"
+       },
+       "locate": {
+        "type": "boolean"
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source_excerpt": [
+    {
+     "name": "source_excerpt",
+     "description": "Select an exact passage under a reader-safe title. Cite the returned source.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "source",
+       "title",
+       "excerpt"
+      ],
+      "properties": {
+       "source": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "excerpt": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "batch_read": [
+    {
+     "name": "batch_read",
+     "description": "Read your batch in parts: pass version and nextOffset until complete.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "version": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "item_confirm": [
+    {
+     "name": "item_confirm",
+     "description": "Confirm each item. For saved, name pages this task published; for already_saved, current pages holding it. Explain unchanged or not_saved. Give each omitted claim and reason; describe exclusions by category.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "item",
+       "result"
+      ],
+      "properties": {
+       "item": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "result": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "saved"
+         },
+         {
+          "type": "string",
+          "const": "already_saved"
+         },
+         {
+          "type": "string",
+          "const": "not_saved"
+         },
+         {
+          "type": "string",
+          "const": "unchanged"
+         }
+        ]
+       },
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "reason": {
+        "type": "string"
+       },
+       "omitted": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "claim",
+          "reason"
+         ],
+         "properties": {
+          "claim": {
+           "type": "string",
+           "minLength": 1
+          },
+          "reason": {
+           "type": "string",
+           "minLength": 1
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "curation_issue": [
+    {
+     "name": "curation_issue",
+     "description": "Record one observation for the editor. Name the affected page. For a rule problem, copy ruleRevision from edit_prepare. Dated reviews can report only rule problems. Use items for related contributions.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page",
+       "observation",
+       "outcome"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "observation": {
+        "type": "string"
+       },
+       "outcome": {
+        "type": "string"
+       },
+       "items": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "ruleRevision": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "curation_issues": [
+    {
+     "name": "curation_issues",
+     "description": "List observations for one page; open each needed record with curation_issue_read.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "after": {
+        "type": "string"
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "curation_issue_read": [
+    {
+     "name": "curation_issue_read",
+     "description": "Read an observation, its rule reference and available report evidence. Follow nextOffset and version until complete.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "issue"
+      ],
+      "properties": {
+       "issue": {
+        "type": "string"
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "version": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "edit_prepare": [
+    {
+     "name": "edit_prepare",
+     "description": "Prepare applicable editorial rules on the old and proposed paths. Applies to page prose and editorial-rules documents; unchanged rule text already delivered in this context is omitted.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "document": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "page"
+         },
+         {
+          "type": "string",
+          "const": "editorial-rules"
+         }
+        ]
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "draft_write": [
+    {
+     "name": "draft_write",
+     "description": "Save a page draft; null page creates one. Publication requires review. A new page holds at most 4,000 prose characters. Split its content by subject across linked pages; never make sentences denser to fit. An existing page has no size cap; do not trim it to fit.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page",
+       "markdown"
+      ],
+      "properties": {
+       "page": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "markdown": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "draft_write",
+     "description": "Save a page draft; null page creates one. Publication requires review. A new page holds at most 4,000 prose characters. Split its content by subject across linked pages; never make sentences denser to fit. Use document:editorial-rules for the page’s two-scope Markdown rules; both scopes empty removes them. Rules have no narrative minimum.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page",
+       "markdown"
+      ],
+      "properties": {
+       "page": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "markdown": {
+        "type": "string"
+       },
+       "document": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "page"
+         },
+         {
+          "type": "string",
+          "const": "editorial-rules"
+         }
+        ]
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "draft_edit": [
+    {
+     "name": "draft_edit",
+     "description": "Replace exact passages in the document as last read or drafted. Each old must occur once; the complete result passes the same checks as draft_write.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page",
+       "edits"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "revision": {
+        "type": "string"
+       },
+       "edits": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "old",
+          "new"
+         ],
+         "properties": {
+          "old": {
+           "type": "string"
+          },
+          "new": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "draft_edit",
+     "description": "Replace exact passages in the document as last read or drafted. Each old must occur once; the complete result passes the same checks as draft_write.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page",
+       "edits"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "document": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "page"
+         },
+         {
+          "type": "string",
+          "const": "editorial-rules"
+         }
+        ]
+       },
+       "revision": {
+        "type": "string"
+       },
+       "edits": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "old",
+          "new"
+         ],
+         "properties": {
+          "old": {
+           "type": "string"
+          },
+          "new": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "draft_list": [
+    {
+     "name": "draft_list",
+     "description": "Discover retained drafts for this task, with remaining closing steps. Follow next as after; metadata gives no reading credit.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "after": {
+        "type": "string"
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "draft_read": [
+    {
+     "name": "draft_read",
+     "description": "Read your retained document draft in this context before revising or reviewing it. diff adds a comparison; neither grants published-page reading credit. For page prose, proseCharacters counts the draft body.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "diff": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "draft_read",
+     "description": "Read your retained document draft in this context before revising or reviewing it. diff adds a comparison; neither grants published-page reading credit. For page prose, proseCharacters counts the draft body.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "document": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "page"
+         },
+         {
+          "type": "string",
+          "const": "editorial-rules"
+         }
+        ]
+       },
+       "diff": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "draft_revert": [
+    {
+     "name": "draft_revert",
+     "description": "Revert one unpublished document draft while retaining its history.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "draft_revert",
+     "description": "Revert one unpublished document draft while retaining its history.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "document": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "page"
+         },
+         {
+          "type": "string",
+          "const": "editorial-rules"
+         }
+        ]
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "page_rename": [
+    {
+     "name": "page_rename",
+     "description": "Draft a title change and its local named-link updates, retaining identity and history. Read and prepare affected pages and retained drafts named by refusals; editors also protect them. Inspect updatedLinks with draft_read and repair misleading introductions before publication.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page",
+       "title"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "publication_review": [
+    {
+     "name": "publication_review",
+     "description": "Read sys_publish before the first review. Give the public intent. Check the changes and open pages marked inspectionRequired. bounded:true splits the overview. comparePrevious:true adds an advisory comparison.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "summary",
+       "explanation",
+       "sources"
+      ],
+      "properties": {
+       "summary": {
+        "type": "string"
+       },
+       "explanation": {
+        "type": "string"
+       },
+       "sources": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "evidencePassages": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "bounded": {
+        "type": "boolean"
+       },
+       "comparePrevious": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "publication_review_part": [
+    {
+     "name": "publication_review_part",
+     "description": "Open a full candidate page, structure:true for the map, or neither for the overview. Follow next.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "token"
+      ],
+      "properties": {
+       "token": {
+        "type": "string"
+       },
+       "page": {
+        "type": "string"
+       },
+       "structure": {
+        "type": "boolean"
+       },
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "version": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "publication_commit": [
+    {
+     "name": "publication_commit",
+     "description": "Publish reviewed work; intentionalCitationRemovals confirms current warning IDs.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "token"
+      ],
+      "properties": {
+       "token": {
+        "type": "string"
+       },
+       "intentionalCitationRemovals": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "unsent": [
+    {
+     "name": "unsent",
+     "description": "List this context’s unsent items and sources for the selected memoir. Remove one item or source by its number; to change it, remove it and add it again.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "remove": {
+        "type": "object",
+        "properties": {
+         "item": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "source": {
+          "type": "integer",
+          "minimum": 1
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "unsent",
+     "description": "List this context’s unsent items and sources for the selected memoir. Remove one item or source by its number; to change it, remove it and add it again.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "remove": {
+        "type": "object",
+        "properties": {
+         "item": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "source": {
+          "type": "integer",
+          "minimum": 1
+         }
+        },
+        "additionalProperties": false
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "task_inspect": [
+    {
+     "name": "task_inspect",
+     "description": "Receive task state, complete result and publication IDs. Use full for the assignment, scratchpad and handoff.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "task"
+      ],
+      "properties": {
+       "task": {
+        "type": "string"
+       },
+       "full": {
+        "type": "boolean"
+       },
+       "memoir": {
+        "type": "string"
+       },
+       "archive": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "report-guidance"
+         },
+         {
+          "type": "string",
+          "const": "writing-guidance"
+         }
+        ]
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "dated_review": [
+    {
+     "name": "dated_review",
+     "description": "Inspect the assigned dated review and its current tag location. Metadata grants no page reading credit.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   ],
+   "task_scratchpad": [
+    {
+     "name": "task_scratchpad",
+     "description": "Save working state for this task, up to 16,000 characters. It is not copied into publication or reviewer intent; supply that explicitly in publication_review.explanation.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "text"
+      ],
+      "properties": {
+       "text": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "session_handoff": [
+    {
+     "name": "session_handoff",
+     "description": "Close this context, retaining drafts and sending your unsent items.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "text"
+      ],
+      "properties": {
+       "text": {
+        "type": "string"
+       },
+       "waitForMaintenance": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "page",
+          "task",
+          "revision"
+         ],
+         "properties": {
+          "page": {
+           "type": "string"
+          },
+          "task": {
+           "type": "string"
+          },
+          "revision": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "session_handoff",
+     "description": "Close this context, sending your unsent items, and supply direction to its successor.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "text"
+      ],
+      "properties": {
+       "text": {
+        "type": "string"
+       },
+       "waitForMaintenance": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "page",
+          "task",
+          "revision"
+         ],
+         "properties": {
+          "page": {
+           "type": "string"
+          },
+          "task": {
+           "type": "string"
+          },
+          "revision": {
+           "type": "string"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "session_handoff",
+     "description": "Close this context, sending your unsent items, and supply direction to its successor.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "text"
+      ],
+      "properties": {
+       "text": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "task_finish": [
+    {
+     "name": "task_finish",
+     "description": "Explicitly conclude the task against its original assignment, sending your unsent items.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "outcome",
+       "completion"
+      ],
+      "properties": {
+       "outcome": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "success"
+         },
+         {
+          "type": "string",
+          "const": "partial"
+         },
+         {
+          "type": "string",
+          "const": "unable"
+         }
+        ]
+       },
+       "completion": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "task_finish",
+     "description": "Explicitly conclude the task against its original assignment, sending your unsent items. First report what would hinder an AI this memoir serves, or say in completion that nothing would.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "outcome",
+       "completion"
+      ],
+      "properties": {
+       "outcome": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "success"
+         },
+         {
+          "type": "string",
+          "const": "partial"
+         },
+         {
+          "type": "string",
+          "const": "unable"
+         }
+        ]
+       },
+       "completion": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "task_wait": [
+    {
+     "name": "task_wait",
+     "description": "Wait for your publication reviewer and receive its findings.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "task"
+      ],
+      "properties": {
+       "task": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "task_wait",
+     "description": "Wait for your reviewer or another task you may inspect to finish or need attention, then receive its result. For a sent batch use wait. Waiting does not launch it again.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "task"
+      ],
+      "properties": {
+       "task": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "feedback": [
+    {
+     "name": "feedback",
+     "description": "Add test-mode feedback on Memoir’s software, tools or fixed instructions to this context’s unsent items for the developers. Developers receive the submitted text, independently of the memoir’s audience; exclude private names and content. Experience of a memoir’s knowledge or organization belongs with that memoir’s own reports and editorial work.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "text"
+      ],
+      "properties": {
+       "text": {
+        "type": "string",
+        "minLength": 1
+       },
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "contribute": [
+    {
+     "name": "contribute",
+     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Sent text and references must suit that memoir’s readers, who can inspect them in full. Useful page hints are strongly encouraged; placement stays with the scribe.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "text"
+      ],
+      "properties": {
+       "text": {
+        "type": "string",
+        "minLength": 1
+       },
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    {
+     "name": "contribute",
+     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Sent text and references must suit that memoir’s readers, who can inspect them in full. Useful page hints are strongly encouraged; placement stays with the scribe.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "text"
+      ],
+      "properties": {
+       "text": {
+        "type": "string",
+        "minLength": 1
+       },
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "message": [
+    {
+     "name": "message",
+     "description": "Add a message for the owner, or with to for another account, to your unsent items.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "text"
+      ],
+      "properties": {
+       "text": {
+        "type": "string",
+        "minLength": 1
+       },
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "to": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "source": [
+    {
+     "name": "source",
+     "description": "Add an exact excerpt of at most 5,000 characters: all relevant original content and qualifications supporting the contribution, without unrelated material. Join passages from one original with […]. The title identifies the original. Supply only content shareable with the selected memoir’s readers, who can inspect it in full.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "title",
+       "excerpt"
+      ],
+      "properties": {
+       "title": {
+        "type": "string",
+        "minLength": 1
+       },
+       "excerpt": {
+        "type": "string",
+        "minLength": 1
+       },
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "base_read": [
+    {
+     "name": "base_read",
+     "description": "Read the current published version of a page that read marks draft or derived (changed by your other drafts), after its published preparation; unchanged pages you already read count. Opens page_history and passage_history for the page; grants no writing credit.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       },
+       "document": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "page"
+         },
+         {
+          "type": "string",
+          "const": "editorial-rules"
+         }
+        ]
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "page_retire": [
+    {
+     "name": "page_retire",
+     "description": "Stage retirement of a protected, read page. Preserve useful knowledge and repair local links and requirements before review. Revert with draft_revert.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "reorganization_check": [
+    {
+     "name": "reorganization_check",
+     "description": "Record source investigation and current preservation/connection checks.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "checks"
+      ],
+      "properties": {
+       "checks": {
+        "type": "object",
+        "required": [
+         "original",
+         "preservation",
+         "connections"
+        ],
+        "properties": {
+         "original": {
+          "type": "string"
+         },
+         "preservation": {
+          "type": "string"
+         },
+         "connections": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "reorganization_protect": [
+    {
+     "name": "reorganization_protect",
+     "description": "Protect read pages, optionally with their descendants, before editing their replacement.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "pages",
+       "subtree"
+      ],
+      "properties": {
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "subtree": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "reorganization_abandon": [
+    {
+     "name": "reorganization_abandon",
+     "description": "Abandon an unpublished stage, retaining its drafts, and release its protection.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "reason"
+      ],
+      "properties": {
+       "reason": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_attention": [
+    {
+     "name": "editor_attention",
+     "description": "Read this task’s claimed editorial condition after both required indexes. Claims prevent duplicate work; other tasks may own different conditions.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_consider": [
+    {
+     "name": "editor_consider",
+     "description": "Record consideration after reading the page and all assigned issues with their available evidence. This does not clear an unmet size target.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "text"
+      ],
+      "properties": {
+       "text": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_status": [
+    {
+     "name": "editor_status",
+     "description": "Inspect this editor task’s remaining incoming messages, reviewer results and funding without message bodies. Pending lists concern this task, not the whole memoir.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_inbox": [
+    {
+     "name": "editor_inbox",
+     "description": "Preview this task’s assigned messages. Open each with editor_message_read for complete delivery. Follow a non-null next as after.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "after": {
+        "type": "string",
+        "minLength": 1
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_message_read": [
+    {
+     "name": "editor_message_read",
+     "description": "Open one assigned message in full, with any original report.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "message"
+      ],
+      "properties": {
+       "message": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_conclude": [
+    {
+     "name": "editor_conclude",
+     "description": "Conclude an assigned auxiliary notice with your actual handling or grounded deferral. It messages no one.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "message",
+       "text"
+      ],
+      "properties": {
+       "message": {
+        "type": "string",
+        "minLength": 1
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_explore": [
+    {
+     "name": "editor_explore",
+     "description": "Explore the tree with editorial-rule placement/scopes, sizes, usage and readership. Defaults: index page, same reference, 30-day half-life. No reading credit.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "reference": {
+        "type": "string",
+        "minLength": 1
+       },
+       "after": {
+        "type": "string",
+        "minLength": 1
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       },
+       "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 90
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_page_usage": [
+    {
+     "name": "editor_page_usage",
+     "description": "Inspect daily usage (1–90 days) and distinct-context readership (30-day half-life) relative to reference or index. Preparation counts, rereads do not; association is not importance.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "page"
+      ],
+      "properties": {
+       "page": {
+        "type": "string",
+        "minLength": 1
+       },
+       "days": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 90
+       },
+       "reference": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "editor_activity": [
+    {
+     "name": "editor_activity",
+     "description": "Inspect publication changes, assigned maintenance, and earlier editorRuns for this task’s same size or rule condition and exact target. Earlier runs are evidence, not assigned work. Follow a non-null next cursor using its section name and after value. Inspection does not deliver task results.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "section": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "changes"
+         },
+         {
+          "type": "string",
+          "const": "maintenance"
+         },
+         {
+          "type": "string",
+          "const": "editorRuns"
+         }
+        ]
+       },
+       "after": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "send": [
+    {
+     "name": "send",
+     "description": "Send the selected unsent items. Contributions become one session-report batch, handled together by one ordinary scribe. Other messages are delivered. Acceptance is not saving; wait for the batch’s reply when you need its result. Omit memoir to send all your destinations.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "memoir": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "wait": [
+    {
+     "name": "wait",
+     "description": "Wait for a sent batch’s reply, pause or needed attention. Waiting follows the same work and starts no new writer.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "batch"
+      ],
+      "properties": {
+       "batch": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "review_stage": [
+    {
+     "name": "review_stage",
+     "description": "Identify the exact stage and its old/proposed comparison pages. Request those pages with review_page; preparationRequired describes current needs, not a fixed ancestor checklist.",
+     "parameters": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+     }
+    }
+   ],
+   "review_stage_part": [
+    {
+     "name": "review_stage_part",
+     "description": "Read exact review-stage JSON in bounded parts when review_stage is too large. Start at offset 0, then pass version and nextOffset until complete before reading pages. Page reads change the unread list and invalidate unfinished part coverage.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "offset": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 16000
+       },
+       "version": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "review_page": [
+    {
+     "name": "review_page",
+     "description": "Request one whole old or proposed snapshot page. Unchanged preparation already read is credited across versions. If withheld, read the missing pages in order, then retry the target; nextRead names the first. proseCharacters counts the frozen body.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "version",
+       "page"
+      ],
+      "properties": {
+       "version": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "old"
+         },
+         {
+          "type": "string",
+          "const": "proposed"
+         }
+        ]
+       },
+       "page": {
+        "type": "string"
+       },
+       "diff": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "review_verdict": [
+    {
+     "name": "review_verdict",
+     "description": "Assess the review ID returned by review_stage. Quote each unsupported or weakened statement beside the source wording it changes. Follow reviewScope: rules means only applicable rule compliance; structural also checks preservation, reader experience and rule adaptations. After a first rejection wait for correction. On lastReview finish with task_finish even if corrections remain; the writer has final judgment.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "review",
+       "approved",
+       "findings"
+      ],
+      "properties": {
+       "review": {
+        "type": "string"
+       },
+       "approved": {
+        "type": "boolean"
+       },
+       "findings": {
+        "type": "object",
+        "required": [
+         "original",
+         "preservation",
+         "connections"
+        ],
+        "properties": {
+         "original": {
+          "type": "string"
+         },
+         "preservation": {
+          "type": "string"
+         },
+         "connections": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ]
+  }
+ }
+}

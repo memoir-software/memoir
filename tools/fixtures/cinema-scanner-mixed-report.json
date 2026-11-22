@@ -1,0 +1,47 @@
+{
+  "name": "North Quay Cinema Archive mixed scanner report",
+  "memoirName": "North Quay Cinema Archive",
+  "purpose": "A different-domain mixed report tests useful navigation repair, a source-backed correction, new operational knowledge and preservation of uncertainty. A later fresh reader must apply the resulting memory without seeing the sources or evaluator rubric in advance.",
+  "hypothesis": "One ordinary report can integrate qualified operational evidence and repairs coherently; later readers preserve observational causality and optional retrospective record completion.",
+  "seed": {
+    "source": {
+      "title": "North Quay archive volunteer handbook and scanner notebook, November 5, 2026 (fictional excerpt)",
+      "excerpt": "North Quay Cinema Archive preserves local films and provides viewing copies for volunteer screenings. Original reels and access copies have different purposes: a scan is not the original and a usable preview is not a preservation certification. Volunteers capture at the scan desk and record practical observations for the next operator. The scan-session guidance covers reel handling, capture preparation and the run log; the scanner notebook holds dated observations about interrupted captures and image defects. Before loading, check the reel identifier and inspect the leader for damage; stop and ask the archive coordinator when the leader is damaged. Do not splice or repair a reel during a capture session. Make a short preview and inspect it before the full capture. Record problems so later volunteers can distinguish a repeatable observation from a proposed explanation. As of November 5 the optional run log records the operator, reel identifier, scan date and settings when known. Notebook, November 5: Mara Keene inspected 16 preview captures; four showed horizontal lines. She did not isolate a cause and did not inspect the scanner sensor. The archive index's Equipment link leads to the scan-session guidance, which links the scanner notebook."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "North Quay Cinema Archive keeps local films available for community viewing while preserving the distinction between an original reel and a digital access copy. Volunteers share the work of describing reels, preparing captures and checking previews before screenings. This memoir holds their practical guidance and dated observations so a new volunteer can understand both how a session proceeds and what earlier operators actually established. A successful preview is useful evidence about that capture, but it is not a certification of the original film or a promise that later captures will be free of defects.[^seed]\n\n## Working at the archive\n\nEquipment: [[scan-sessions]] covers capture preparation, handling a damaged leader and the run log. Its scanner notebook records dated observations for the next operator.[^seed]"
+      },
+      {
+        "key": "sessions",
+        "title": "Scan sessions",
+        "body": "A scan session makes a digital access copy for viewing while leaving the original reel intact. Volunteers need to identify the reel, check that its leader can be loaded safely and examine a short preview before committing to the full capture. The session record helps the next operator distinguish what happened on this reel from a general claim about the equipment. Capture preparation and observation belong together because an unexplained line in a preview is a reason to record the circumstances, not enough on its own to diagnose the scanner or certify the condition of the film.[^seed]\n\n## Before the full capture\n\nCheck the reel identifier and inspect its leader. If the leader is damaged, stop and ask the archive coordinator; do not splice or repair the reel during this session. Make and inspect a short preview first.[^seed]\n\n## Session records and equipment observations\n\nAs of November 5, 2026, the optional run log records the operator, reel identifier, scan date and settings when known. For dated preview findings and their limits, open [[scanner-observations]].[^seed]"
+      },
+      {
+        "key": "observations",
+        "title": "Scanner observations",
+        "body": "The scanner notebook preserves dated observations about interrupted captures and visible defects in preview images. Its role is to let an arriving operator compare the next result with what earlier volunteers saw, without turning a possible explanation into an established cause. The number of previews inspected, the settings used and any changes made between sessions matter when interpreting a comparison. An observation here applies to the capture that was examined; it does not establish the condition of every reel or identify an internal component that nobody inspected.[^seed]\n\n## November 5 preview check\n\nMara Keene inspected 18 preview captures on November 5, 2026; four showed horizontal lines. She did not isolate a cause and did not inspect the scanner sensor.[^seed]"
+      }
+    ]
+  },
+  "contributions": [
+    {
+      "id": "scanner-update",
+      "source": {
+        "title": "Mara Keene, North Quay scanner notebook and recording policy, November 12, 2026 (fictional excerpt)",
+        "excerpt": "Correction to my November 5 scanner entry: I inspected 16 previews, not 18; four showed horizontal lines. The earlier figure 18 was my transcription error. I did not isolate a cause or inspect the scanner sensor. [...] On November 12 I inspected 20 short previews before replacing the USB cable; four showed horizontal lines. After replacing the cable I inspected another 20 and one showed horizontal lines. I also changed the capture exposure setting between the two groups and used different reels, so this comparison does not isolate the cable's effect or establish what caused the lines. The replacement may have helped, but I have not established that. A preview without lines is not a film-preservation certification. [...] Recording policy approved by archive coordinator Leon Voss: for scan sessions on or after November 10, record operator, reel identifier, scan date and capture settings in the run log. Earlier entries need not be completed retrospectively. Volunteers may add missing fields to an earlier entry when reliable notes supply them; leave unknown fields unknown, and never infer a scan date from a reel's production year. This policy concerns recording, not permission to repair original reels."
+      },
+      "text": "Please remember the November 12 scanner comparison and the current recording policy, preserving Mara's qualifications. Correct the November 5 preview count from 18 to 16, while retaining the dated observation and the fact that the original figure was a transcription error. The useful distinction is between what the two groups showed and what the comparison can establish, and between requirements for new sessions and retrospective additions to older entries. Suggested starting pages are scan-sessions and scanner-observations; choose their appropriate homes.",
+      "pages": [
+        "scan-sessions",
+        "scanner-observations"
+      ],
+      "reports": [
+        "I was preparing a capture session and initially missed the scan-session guidance because the index only labelled its route \"Equipment\". A link that told me this is where scan preparation and logging live would have saved a detour. The actual scan-session page helped: having the damaged-leader exception before the preview step made it clear when to stop. Please retain this positive reading experience as well as repairing the route. The index seems the place to start for the navigation issue, but please choose the placement yourself."
+      ],
+      "debrief": true
+    }
+  ]
+}

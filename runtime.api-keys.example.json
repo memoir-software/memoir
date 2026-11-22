@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "connections": {
+    "scribe-key": {
+      "adapter": "api-key",
+      "provider": "openai",
+      "credentialRef": "env:MEMOIR_SCRIBE_KEY"
+    },
+    "editor-key": {
+      "adapter": "api-key",
+      "provider": "openai",
+      "credentialRef": "env:MEMOIR_EDITOR_KEY"
+    }
+  },
+  "workloads": {
+    "scribe": {
+      "connection": "scribe-key",
+      "model": "gpt-6.2-sol",
+      "thinkingLevel": "medium"
+    },
+    "editor": {
+      "connection": "editor-key",
+      "model": "gpt-6.2-sol",
+      "thinkingLevel": "medium"
+    },
+    "system-test": {
+      "connection": "scribe-key",
+      "model": "gpt-5.6-luna",
+      "thinkingLevel": "medium"
+    },
+    "reviewer": {
+      "connection": "editor-key",
+      "model": "gpt-6.2-sol",
+      "thinkingLevel": "medium"
+    }
+  }
+}

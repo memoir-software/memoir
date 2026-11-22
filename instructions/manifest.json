@@ -1,0 +1,16 @@
+{
+  "index": "index",
+  "roles": {
+    "external": "external",
+    "report": "report",
+    "editor": "editor",
+    "reviewer": "reviewer"
+  },
+  "testMode": "testing",
+  "phases": {
+    "ordinaryPublication": "publish",
+    "structuralPublication": "publish",
+    "ordinaryContinuation": "continuation",
+    "resourceNotice": "resource-state"
+  }
+}

@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {shortHandles} from '../src/handles.ts';
+import {setup,worker,prepare,workshopMarkdown,source as admit} from './helpers.ts';
+import {MemoirError} from '../src/store.ts';
+import {workerTools} from '../src/runner.ts';
+const error=(code:string)=>(e:unknown)=>e instanceof MemoirError&&e.code===code;
+
+test('an ordinary reader follows a delivered footnote to its whole source; fresh and stale contexts cannot reuse it',()=>{
+ const {e,m,a,s}=setup();try{
+  const source={source:admit(e,s.token,'Venue instructions','Deliveries must finish by 17:00.',m.memoir)};
+  const save=(body:string,key:string)=>{
+   const w=worker(e,m.memoir);prepare(e,w.token,m.index);
+   e.prepareEdit(w.token,m.index);e.draft(w.token,m.index,workshopMarkdown('Index',body),key);
+   const r=e.review(w.token,'Preserve instructions','Retain the venue instructions.',[source.source],key+'r');
+   e.publish(w.token,r.token,key+'p');
+  };
+  save(`The venue instructions require deliveries to finish by 17:00.[^venue]\n\n[^venue]: ${source.source} Venue instructions.`,'first');
+  const delivered=e.read(s.token,m.index);assert.equal(delivered.status,'delivered');
+  assert.doesNotMatch(delivered.markdown!,new RegExp(source.source));
+  const cited=e.sourceReadReference(s.token,m.index,'venue',delivered.revision!);
+  assert.equal(cited.source.id,source.source);assert.equal(cited.source.content,'Deliveries must finish by 17:00.');
+  assert.throws(()=>e.sourceReadReference(s.token,m.index,'absent',delivered.revision!),error('reference_unavailable'));
+  const fresh=e.contexts.open(a.token,'fresh');prepare(e,fresh.token,fresh.entry);
+  // The refusal names the unread page, which this reader may read, and how to read it (#466).
+  assert.throws(()=>e.sourceReadReference(fresh.token,m.index,'venue',delivered.revision!),(failure:unknown)=>{
+   assert.ok(error('reference_preparation')(failure));const detail=JSON.parse((failure as Error).message);
+   assert.deepEqual(detail.missing,[{id:m.index,title:'Index'}]);assert.deepEqual(detail.nextRead,{operation:'read',arguments:{page:m.index}});
+   assert.equal(detail.page,m.index);assert.doesNotMatch((failure as Error).message,new RegExp(source.source));return true;});
+  save(`The venue instructions require deliveries to finish by 17:00.[^deadline]\n\n[^deadline]: ${source.source} Venue instructions.`,'second');
+  assert.throws(()=>e.sourceReadReference(s.token,m.index,'venue',delivered.revision!),error('stale_reference'));
+  const updated=e.read(s.token,m.index);
+  assert.equal(e.sourceReadReference(s.token,m.index,'deadline',updated.revision!).source.id,source.source);
+ }finally{e.close();}
+});
+
+test('reference lookup refuses inaccessible pages and newly revoked preparation without exposing source data',()=>{
+ const {e,m,s}=setup();try{
+  const w=worker(e,m.memoir);prepare(e,w.token,m.index);
+  const source={source:admit(e,s.token,'Fictional record','Complete retained testimony.',m.memoir)};
+  e.prepareEdit(w.token,e.store.unit.ordinary.root);const p=e.draft(w.token,null,workshopMarkdown('Detail',`The record supplies testimony.[^1]\n\n[^1]: ${source.source}`),'detail');
+  e.prepareEdit(w.token,m.index);e.draft(w.token,m.index,workshopMarkdown('Index',`This memoir preserves workshop testimony.\n\n[[${p.page}]] explains the record.`),'root');
+  e.prepareEdit(w.token,p.page);const r=e.review(w.token,'Retain record','Keep a discoverable source route.',[source.source],'r');e.publish(w.token,r.token,'p');
+  const a=e.createAccount(m.memoir,'Reader');const reader=e.contexts.open(a.token,'reader');prepare(e,reader.token,reader.entry);prepare(e,reader.token,p.page);
+  const delivered=e.read(reader.token,p.page);
+  assert.equal(e.sourceReadReference(reader.token,p.page,'1',delivered.revision!).source.id,source.source);
+  e.revokeCredential(a.account);
+  assert.throws(()=>e.sourceReadReference(reader.token,p.page,'1',delivered.revision!),error('unavailable'));
+  assert.throws(()=>e.sourceReadReference(reader.token,'nonexistent','1','revision'),error('unavailable'));
+ }finally{e.close();}
+});
+
+test('adjacent footnotes preserve both source routes through repair and publication',()=>{
+ const {e,m,s}=setup();try{
+ const deadline={source:admit(e,s.token,'Delivery instructions','Deliveries end at 17:00.',m.memoir)};
+ const venue={source:admit(e,s.token,'Venue clarification','Cedar Gallery is the booked venue.',m.memoir)};
+ const w=worker(e,m.memoir);prepare(e,w.token,m.index);
+ const text=`The exhibition is at Cedar Gallery.[^venue] Deliveries end at 17:00.[^delivery]\n\n[^venue]: ${venue.source}\n[^delivery]: ${deadline.source}`;
+ e.prepareEdit(w.token,m.index);e.draft(w.token,m.index,workshopMarkdown('Index',text),'draft');
+ const reviewsBefore=e.store.list('review').length;
+ assert.throws(()=>e.review(w.token,'Clarify venue','Keep both sources.',[venue.source],'missing'),failure=>{
+  assert.ok(failure instanceof MemoirError);assert.equal(failure.code,'commit_evidence');const detail=JSON.parse(failure.message);
+  assert.equal(detail.reviewCreated,false);assert.equal(detail.error,'commit_evidence');assert.equal(detail.page,m.index);
+  assert.equal(detail.reference,'delivery');assert.equal(detail.source,deadline.source);assert.equal(detail.token,undefined);
+  assert.deepEqual(detail.next,{operation:'source_read',arguments:{source:deadline.source}});assert.match(detail.message,/No publication review was created/);return true;
+ });
+ assert.equal(e.store.list('review').length,reviewsBefore);
+ assert.throws(()=>e.publish(w.token,'commit_evidence','bogus-token'),failure=>{
+  assert.ok(failure instanceof MemoirError);const detail=JSON.parse(failure.message);assert.equal(detail.error,'unavailable');assert.equal(detail.publicationCreated,false);assert.equal(detail.next.operation,'publication_review');assert.equal(detail.token,undefined);return true;
+ });
+ const r=e.review(w.token,'Clarify venue','Keep both sources.',[venue.source,deadline.source],'review');e.publish(w.token,r.token,'publish');
+ const p=e.read(s.token,m.index);
+ assert.equal(e.sourceReadReference(s.token,m.index,'venue',p.revision!).source.content,'Cedar Gallery is the booked venue.');
+ assert.equal(e.sourceReadReference(s.token,m.index,'delivery',p.revision!).source.content,'Deliveries end at 17:00.');
+ assert.doesNotMatch(p.markdown!,/\[\^(venue|delivery)\]:/);
+ }finally{e.close();}
+});
+
+test('creation receipt supplies a usable name without changing or publishing the parent',()=>{
+ const {e,m}=setup();try{
+  const w=worker(e,m.memoir);prepare(e,w.token,m.index);const before=structuredClone(e.store.get(m.index));
+  e.prepareEdit(w.token,e.store.unit.ordinary.root);const created=e.draft(w.token,null,workshopMarkdown('Tool care','Tool care explains how to choose maintenance.'),'new-care');
+  assert.equal(created.name,'tool-care');assert.equal(created.title,'Tool care');assert.equal(created.status,'draft');
+  assert.match(created.next!,/canonical link/);assert.match(created.next!,/reason to visit/);
+  assert.deepEqual(e.store.get(m.index),before);assert.equal(e.store.get(created.page),undefined);
+  e.prepareEdit(w.token,m.index);const edited=e.draft(w.token,m.index,workshopMarkdown('Index',before!.data.body+'\n\nFor choosing maintenance, [['+created.name+']] explains the care options.'),'link');
+  assert.equal(edited.next,undefined);assert.equal(edited.name,undefined);
+  e.prepareEdit(w.token,created.page);const review=e.review(w.token,'Add useful tool-care route','Give new readers a reason to explore tool care.',[],'review');e.publish(w.token,review.token,'publish');
+  assert.equal(e.store.get(m.index)!.data.links[0].target,created.page);
+ }finally{e.close();}
+});
+
+
+test('publication evidence diagnostics do not expose a foreign source',()=>{
+ const {e,m,s}=setup();try{
+  const other={memoir:m.editor},source=admit(e,s.token,'Private description canary','Private complete source content.',m.editor);
+  const w=worker(e,m.memoir);prepare(e,w.token,m.index);const before=e.store.list('review').length;
+  assert.throws(()=>{e.prepareEdit(w.token,m.index);e.draft(w.token,m.index,workshopMarkdown('Index',`Unsupported foreign citation.[^private]\n\n[^private]: ${source}`),'foreign');e.review(w.token,'Foreign','Must refuse without diagnostic details.',[],'review');},failure=>{
+   assert.ok(failure instanceof MemoirError);assert.equal(failure.code,'source_audience');
+   // Refused when cited. It names where the writer cited it and echoes the writer's own ID, nothing about the source.
+   const detail=JSON.parse(failure.message);assert.equal(detail.page,m.index);assert.equal(detail.reference,'private');assert.equal(detail.source,source);
+   assert.doesNotMatch(JSON.stringify({...detail,source:''}),new RegExp(source+'|Private description canary|'+other.memoir));return true;
+  });assert.equal(e.store.list('review').length,before);
+ }finally{e.close();}
+});
+
+
+test('unknown and another context publication reviews have the same safe refusal',()=>{
+ const {e,m}=setup();try{
+  const first=worker(e,m.memoir);prepare(e,first.token,m.index);e.prepareEdit(first.token,m.index);e.draft(first.token,m.index,workshopMarkdown('Index','A fictional retained note.'),'draft');const review=e.review(first.token,'Retain','A fictional note.',[],'review');
+  const second=worker(e,m.memoir);prepare(e,second.token,m.index);const before=e.store.list('publication').length;
+  const refusal=(id:string,key:string)=>{try{e.publish(second.token,id,key);assert.fail('Expected refusal');}catch(error){assert.ok(error instanceof MemoirError);assert.equal(error.code,'unavailable');return error.message;}};
+  const unknown=refusal('commit_evidence','unknown'),foreign=refusal(review.token,'foreign');assert.equal(foreign,unknown);assert.doesNotMatch(foreign,new RegExp(review.token));assert.equal(e.store.list('publication').length,before);assert.equal(e.store.get(review.token)!.state,'active');
+ }finally{e.close();}
+});
+
+test('evidence is required only for sources cited more often, and every missing source is named at once',()=>{
+ const {e,m,s}=setup();try{
+  const venue=admit(e,s.token,'Venue clarification','Cedar Gallery is the booked venue.',m.memoir);
+  const deadline=admit(e,s.token,'Delivery instructions','Deliveries end at 17:00.',m.memoir);
+  const defs=`[^venue]: ${venue}\n[^delivery]: ${deadline}`;
+  const seed=worker(e,m.memoir);prepare(e,seed.token,m.index);
+  e.prepareEdit(seed.token,m.index);e.draft(seed.token,m.index,workshopMarkdown('Index',`The exhibition is at Cedar Gallery.[^venue] Deliveries end at 17:00.[^delivery]\n\n${defs}`),'seed');
+  e.publish(seed.token,e.review(seed.token,'Seed','Seed.',[venue,deadline],'seed-review').token,'seed-publish');e.tasks.finish(seed.token,'success','Seeded.','seed-finish');
+  // Rewording and splitting keep every count: no evidence, no warning.
+  const reword=worker(e,m.memoir);prepare(e,reword.token,m.index);
+  const reworded=`Read this before visiting. Cedar Gallery hosts the exhibition.[^venue]\n\nDeliveries must end at 17:00.[^delivery]`;
+  e.prepareEdit(reword.token,m.index);e.draft(reword.token,m.index,workshopMarkdown('Index',`${reworded}\n\n${defs}`),'reword');
+  const r=e.review(reword.token,'Reword','Reword.',[],'reword-review');
+  assert.deepEqual(r.warnings,[],'A reworded sentence that keeps its citation is not lost evidence.');
+  e.publish(reword.token,r.token,'reword-publish');e.tasks.finish(reword.token,'success','Reworded.','reword-finish');
+  // Citing both sources again for new claims needs both, named in one refusal.
+  const add=worker(e,m.memoir);prepare(e,add.token,m.index);
+  e.prepareEdit(add.token,m.index);e.draft(add.token,m.index,workshopMarkdown('Index',`${reworded}\n\nThe gallery opens at nine.[^venue] Late deliveries are refused.[^delivery]\n\n${defs}`),'add');
+  assert.throws(()=>e.review(add.token,'Add','Add.',[],'add-review'),failure=>{
+   assert.ok(failure instanceof MemoirError);assert.equal(failure.code,'commit_evidence');const detail=JSON.parse(failure.message);
+   assert.deepEqual(detail.missing,[venue,deadline]);assert.equal(detail.source,venue);assert.deepEqual(detail.passages.map((p:any)=>[p.source,p.references]),[[venue,['venue']],[deadline,['delivery']]],'Only the new citations are shown; the preserved ones are omitted.');return true;
+  });
+  assert.deepEqual(e.review(add.token,'Add','Add.',[venue,deadline],'add-review-2').warnings,[]);
+ }finally{e.close();}
+});
+
+// #119: an internal worker, like an outside reader, may omit the revision it read.
+test('an internal worker follows a footnote of the page it read without naming the revision',async()=>{
+ const {e,m,s}=setup();try{
+  const source={source:admit(e,s.token,'Venue instructions','Deliveries must finish by 17:00.',m.memoir)};
+  const w=worker(e,m.memoir);prepare(e,w.token,m.index);
+  e.prepareEdit(w.token,m.index);e.draft(w.token,m.index,workshopMarkdown('Index',`Deliveries finish by 17:00.[^venue]\n\n[^venue]: ${source.source}`),'draft');
+  const r=e.review(w.token,'Preserve instructions','Retain the venue instructions.',[source.source],'review');e.publish(w.token,r.token,'publish');
+  const reader=worker(e,m.memoir);prepare(e,reader.token,m.index);
+  const tool=workerTools(e,reader.token).find(t=>t.name==='source_reference')!;
+  assert.ok(!(tool.parameters as any).required.includes('revision'));
+  const result=await tool.execute('call',{page:'index',reference:'venue'});
+  assert.equal(JSON.parse((result.content[0] as any).text).source.id,shortHandles(e.store,source.source));
+ }finally{e.close();}
+});

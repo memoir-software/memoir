@@ -1,0 +1,158 @@
+import {attachFixtureResources} from './helpers.ts';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {setup,prepare,fixtureScribe} from './helpers.ts';
+import {openUnitEngine} from '../src/unit-engine.ts';
+import {dirname} from 'node:path';
+import {MemoirError,row} from '../src/store.ts';
+import {memoirAvailability,availabilityIncidents,availabilityMemoir,recordAvailabilityIncident,requireProcessing,recordUnexpectedFailure,serviceFailure,incidentAvailability,processingPausedMessage,unavailableMessage} from '../src/availability.ts';
+
+import {releasedStorage} from './released-storage.ts';
+import {accountMonitor} from '../src/account-monitor.ts';
+import {runConfiguredWorker} from '../src/configured-runner.ts';
+import {ConnectionError,CatalogUnavailable} from '../src/connection-error.ts';
+import {parseRuntimeConfig} from '../src/runtime-config.ts';
+import {PROVIDER_RECOVERY_MS} from '../src/provider-retry.ts';
+const code=(expected:string)=>(error:unknown)=>error instanceof MemoirError&&error.code===expected;
+const confirmation={processesStopped:true,effectsReviewed:true,causeRepaired:true,evidence:'Fictional provider credentials repaired; retained effects inspected.'};
+const config=parseRuntimeConfig({version:1,connections:{fictional:{adapter:'api-key',provider:'openai',credentialRef:'fictional'}},workloads:Object.fromEntries(['scribe','editor','system-test'].map(role=>[role,{connection:'fictional',model:'fixture',thinkingLevel:'medium'}]))});
+
+test('a known failure pauses the native ordinary memoir and its private editor work, preserving reading and intake',()=>{
+ const {e,m,s,path}=setup();try{
+  prepare(e,s.token,m.index);
+  const other=setup();try{
+  const editor=e.store.get(m.memoir)!.data.editor;
+  recordAvailabilityIncident(e.store,{memoir:editor,state:'processing_paused',code:'connection_auth_failed',origin:'connection',at:e.now()});
+  for(const memoir of [m.memoir,editor])assert.throws(()=>requireProcessing(e.store,memoir),code('processing_paused'));
+  assert.equal(memoirAvailability(other.e.store,other.m.memoir),null);
+  assert.equal(e.read(s.token,m.index).status,'delivered');
+  e.unsent.add(s.token,m.memoir,{kind:'report',text:'Keep this fictional request queued.'},'item');
+  const batch=e.unsent.send(s.token,m.memoir,'send').batches[0].batch;
+  assert.equal(e.batches.wait(s.token,batch).progress,'paused');
+  const restarted=openUnitEngine(dirname(path));attachFixtureResources(restarted,restarted.databasePath+'.host.sqlite');try{assert.equal(memoirAvailability(restarted.store,m.memoir)?.state,'processing_paused');}finally{restarted.close();}}finally{other.e.close();}
+ }finally{e.close();}
+});
+
+test('a task alarm pauses its memoir\'s processing while reading and contributions continue',()=>{
+ const {e,m,s,a}=setup();try{
+  const other=setup();try{
+  prepare(e,s.token,m.index);
+  const task=fixtureScribe(e,m.memoir,{assignment:'Fictional task.'});
+  const {incident}=e.tasks.alarm(task.task,'Unknown fictional worker failure');
+  assert.equal(e.tasks.status(task.task).state,'fault');
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'processing_paused');
+  assert.equal(memoirAvailability(e.store,m.memoir)?.message,processingPausedMessage);
+  assert.equal(e.read(s.token,m.index).status,'delivered');
+  assert.ok(e.currentPagesForAccount(a.token));
+  assert.ok(e.contexts.open(a.token,'new'));
+  e.unsent.add(s.token,m.memoir,{kind:'report',text:'Keep this fictional request queued.'},'item');
+  const batch=e.unsent.send(s.token,m.memoir,'send').batches[0].batch;
+  assert.equal(e.batches.wait(s.token,batch).progress,'paused');
+  // Processing stays held for this memoir until an administrator repairs it.
+  assert.throws(()=>requireProcessing(e.store,m.memoir),code('processing_paused'));
+  assert.equal(e.editor.eligibility(m.memoir).reason,'serious_alarm');
+  assert.equal(e.store.get(incident)?.state,'active');
+  assert.equal(accountMonitor(e,a.token,{view:'open'}).processingHealth?.state,'attention_required');
+  assert.equal(memoirAvailability(other.e.store,other.m.memoir),null);}finally{other.e.close();}
+ }finally{e.close();}
+});
+
+test('a task incident stored without availability before this policy holds only processing; others fail closed',()=>{
+ const {e,m,s,a}=setup();try{
+  const alarmed=fixtureScribe(e,m.memoir,{assignment:'Fictional alarmed task.'}),stranded=fixtureScribe(e,m.memoir,{assignment:'Fictional editor task.'});
+  // The exact shapes live databases hold: a task alarm (here held by another
+  // incident) and a stranded protection, neither with an availability field.
+  e.store.put(row('incident','incident:legacy-alarm',m.memoir,{task:alarmed.task,reason:'Fictional reviewer alarm.',at:e.now(),heldBy:{incident:'incident:other',task:null,at:null,reason:'Fictional earlier hold.'}},'host',alarmed.task));
+  e.store.put(row('incident','incident:legacy-stranded',m.memoir,{task:stranded.task,reason:'Stranded reorganization protection requires host recovery.',cause:'stranded_protection',at:e.now()},'host',stranded.task));
+  for(const id of ['incident:legacy-alarm','incident:legacy-stranded'])assert.equal(incidentAvailability(e.store.get(id)!),'processing_paused');
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'processing_paused');
+  assert.equal(e.read(s.token,m.index).status,'delivered');
+  assert.ok(e.contexts.open(a.token,'legacy'));
+  assert.throws(()=>requireProcessing(e.store,m.memoir),code('processing_paused'));
+  // An explicit availability is authoritative, even on a task incident.
+  assert.equal(incidentAvailability(row('incident','incident:explicit',m.memoir,{availability:'unavailable',scope:'memoir',code:'connection_catalog_failed',origin:'connection',task:alarmed.task,at:e.now()},'host',alarmed.task)),'unavailable');
+  // A published-integrity incident has no task and no availability: it stops serving.
+  e.store.put(row('incident','incident:integrity',m.memoir,{kind:'published-integrity',scope:'instance',at:e.now(),evidence:{}},'host'));
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'unavailable');
+  assert.throws(()=>e.read(s.token,m.index),code('memoir_unavailable'));
+ }finally{e.close();}
+});
+
+test('an unexpected host failure still stops reading and contributions beside a task alarm',()=>{
+ const {e,m,s,a}=setup();try{
+  const task=fixtureScribe(e,m.memoir,{assignment:'Fictional task.'});
+  e.tasks.alarm(task.task,'Unknown fictional worker failure');
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'processing_paused');
+  recordUnexpectedFailure(e.store,'reader',e.now());
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'unavailable');
+  assert.equal(memoirAvailability(e.store,m.memoir)?.message,unavailableMessage);
+  assert.throws(()=>e.read(s.token,m.index),code('memoir_unavailable'));
+  assert.throws(()=>e.currentPagesForAccount(a.token),code('memoir_unavailable'));
+  assert.throws(()=>e.contexts.open(a.token,'new'),code('memoir_unavailable'));
+ }finally{e.close();}
+});
+
+test('unexpected service failure persists a whole-instance stop, ordinary validation does not',()=>{
+ const {e,m,s}=setup();try{
+  serviceFailure(e.store,new MemoirError('invalid_arguments','Correct the arguments.'),'fixture');
+  assert.equal(memoirAvailability(e.store,m.memoir),null);
+  const failure=serviceFailure(e.store,new Error('private detail must not escape'),'fixture');
+  assert.equal(failure.status,503);assert.ok(!JSON.stringify(failure).includes('private detail'));
+  assert.throws(()=>e.read(s.token,m.index),code('memoir_unavailable'));
+  const before=e.store.list('incident').length;recordUnexpectedFailure(e.store,'fixture');
+  assert.equal(e.store.list('incident').length,before);
+ }finally{e.close();}
+});
+
+test('raw historical availability classification preserves ordinary and auxiliary scope and changes no retained row',()=>{
+ const f=releasedStorage();try{
+  const first=recordAvailabilityIncident(f.store,{memoir:f.m.memoir,state:'processing_paused',code:'fictional-auth',origin:'connection',at:'2026-10-01T00:00:00Z'});
+  const before=f.store.db.prepare('SELECT * FROM records ORDER BY id').all();
+  assert.ok(availabilityIncidents(f.store).some(r=>r.id===first));
+  for(const memoir of [f.m.memoir,f.m.manager,f.m.guidance,f.m.writing])assert.equal(availabilityMemoir(f.store,memoir),f.m.memoir);
+  assert.deepEqual(f.store.db.prepare('SELECT * FROM records ORDER BY id').all(),before,'historical inspection neither releases a cause nor starts work');
+ }finally{f.store.close();}
+});
+
+test('permanent pre-session connection failure leaves the task pending and pauses the whole memoir',async()=>{
+ const {e,m}=setup();try{
+  const task=fixtureScribe(e,m.memoir,{assignment:'Fictional task.'});
+  const connections=new Map([['fictional',{resolve:async()=>{throw new ConnectionError('connection_auth_failed');}}]]);
+  await assert.rejects(runConfiguredWorker(e,task.task,config,connections,()=>{throw Error('must not start');}),code('processing_paused'));
+  assert.equal(e.tasks.status(task.task).state,'pending');assert.equal(e.store.list('runner').length,0);assert.equal(e.store.list('usage').length,0);
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'processing_paused');
+ }finally{e.close();}
+});
+
+test('pre-session temporary recovery stays quiet and expires despite no successful requests',async()=>{
+ let now=Date.parse('2026-01-01T00:00:00Z');const {e,m}=setup(()=>new Date(now).toISOString());try{
+  const task=fixtureScribe(e,m.memoir,{assignment:'Fictional task.'});
+  const connections=new Map([['fictional',{resolve:async()=>{throw new CatalogUnavailable(503);}}]]);
+  const run=()=>runConfiguredWorker(e,task.task,config,connections,()=>{throw Error('must not start');});
+  await assert.rejects(run(),code('resource_pause'));
+  assert.equal(memoirAvailability(e.store,m.memoir),null);assert.equal(e.store.list('message').length,0);
+  now+=PROVIDER_RECOVERY_MS;
+  await assert.rejects(run(),code('processing_paused'));
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'processing_paused');
+ }finally{e.close();}
+});
+
+test('typed retained-content corruption stops serving instead of becoming an ordinary refusal',()=>{
+ const {e,m,s}=setup();try{
+  const page=e.store.get(m.index)!;page.data.body='Long fictional retained memory. '.repeat(200);e.store.put(page);
+  e.store.db.prepare("UPDATE content SET body=X'00'").run();
+  let failure:unknown;try{e.read(s.token,m.index);}catch(error){failure=error;}
+  assert.ok(failure instanceof MemoirError);assert.equal(failure.code,'content_integrity');
+  assert.equal(serviceFailure(e.store,failure,'fictional_read').status,503);
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'unavailable');
+ }finally{e.close();}
+});
+
+test('failed native incident storage leaves a persistent cross-process stop',t=>{
+ const {e,m,path}=setup();try{
+  const transaction=t.mock.method(e.store,'transaction',()=>{throw Error('fictional disk failure');});
+  recordUnexpectedFailure(e.store,'fictional_storage');transaction.mock.restore();
+  const next=openUnitEngine(dirname(path));attachFixtureResources(next,next.databasePath+'.host.sqlite');try{assert.equal(memoirAvailability(next.store,m.memoir)?.state,'unavailable');}finally{next.close();}
+
+ }finally{e.close();}
+});

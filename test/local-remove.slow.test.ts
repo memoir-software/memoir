@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import{spawnSync}from'node:child_process';import{readFileSync,writeFileSync,existsSync,chmodSync}from'node:fs';import{join}from'node:path';import{DatabaseSync}from'node:sqlite';
+import{makeRemovalFixture,backUp}from'./removal-fixture.ts';import{previewLocalRemoval,confirmLocalRemoval}from'../src/local-remove.ts';import{Store}from'../src/store.ts';
+const none={processing:null,reading:null,authority:null};
+test('raw removal inventories and retires a genuine disposable local search database',async()=>{
+ const f=await makeRemovalFixture(),cache=f.database+'.search.sqlite',db=new DatabaseSync(cache);db.exec("CREATE TABLE vectors(key TEXT PRIMARY KEY,data TEXT,used INTEGER);INSERT INTO vectors VALUES('fictional','disposable cache',0)");db.close();chmodSync(cache,0o600);const p=previewLocalRemoval(f.directory,f.a.memoir,f.a.token,none);assert.equal(confirmLocalRemoval(f.directory,f.a.token,p.token,f.name,backUp(f.directory),true).status,'complete');assert.equal(existsSync(cache),false);const s=new Store(f.database,{readOnly:true});assert.ok(s.get(f.b.memoir));s.close();
+});
+test('abrupt exit after raw database commit resumes using the original known dead maintenance owner',async()=>{
+ const f=await makeRemovalFixture(),p=previewLocalRemoval(f.directory,f.a.memoir,f.a.token,none),backup=backUp(f.directory),args=join(f.parent,'args.json');writeFileSync(args,JSON.stringify({directory:f.directory,secret:f.a.token,token:p.token,name:f.name,backup}),{mode:0o600});
+ const source=`import{readFileSync}from'node:fs';import{confirmLocalRemoval}from${JSON.stringify(new URL('../src/local-remove.ts',import.meta.url).href)};const a=JSON.parse(readFileSync(process.argv[1],'utf8'));confirmLocalRemoval(a.directory,a.secret,a.token,a.name,a.backup,true,{beforeCheckpoint:()=>process.kill(process.pid,'SIGKILL')});`;
+ const killed=spawnSync(process.execPath,['--input-type=module','-e',source,args],{encoding:'utf8',timeout:120000});assert.equal(killed.signal,'SIGKILL',killed.stderr);assert.equal(existsSync(join(f.directory,'processing-owner.json')),true);assert.equal(confirmLocalRemoval(f.directory,f.a.token,p.token,f.name,backup,true).status,'complete');assert.equal(existsSync(join(f.directory,'processing-owner.json')),false);
+});

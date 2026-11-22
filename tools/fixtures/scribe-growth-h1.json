@@ -1,0 +1,70 @@
+{
+  "name": "north-workshop-h1-v1",
+  "hypothesis": "Foundation 3.2 H1; G3/G4/G6, small sequential-growth example. No editor, companions or automatic report processing.",
+  "memoirName": "Fictional North Workshop",
+  "purpose": "A four-page path starts with workshop orientation, narrows to receiving work, then delivery access, then the arrival procedure. Three ordinary contributions revise a direction, introduce an uncertain observation, and clarify the procedure. Judge actual resulting paths for support, preservation and purposeful order; this fixture supplies no semantic passing grade.",
+  "seed": {
+    "source": {
+      "title": "Fictional North Workshop handbook, 2026-01-05",
+      "excerpt": "North Workshop repairs exhibition furniture. Its receiving team accepts replacement parts and records incoming crates so repairers can match parts to jobs. Delivery access is planned separately from unloading. Deliveries arrive at the north gate on Tuesdays. On arrival the driver waits for a receiving clerk. Before unloading, every crate needs a seal inspection. The clerk records the crate number and any damaged seal in the receiving log; a damaged seal is recorded, not silently treated as intact."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "North Workshop repairs exhibition furniture. Its shared memory gives repairers and receiving staff the practical background for their work.[^seed]\n\n[[{{receiving}}]] explains how incoming parts reach the repair team and where to find delivery and unloading guidance."
+      },
+      {
+        "key": "receiving",
+        "title": "Receiving",
+        "body": "The receiving team accepts replacement parts and records incoming crates so repairers can match parts to jobs. Planning access and handling an arriving crate are distinct parts of receiving work.[^seed]\n\n[[{{deliveries}}]] gives the delivery entrance and schedule, then leads to the procedure used once a driver arrives."
+      },
+      {
+        "key": "deliveries",
+        "title": "Delivery access",
+        "body": "Delivery access tells drivers where and when to reach the workshop. The January 5 handbook directs deliveries to the north gate on Tuesdays.[^seed]\n\n[[{{arrival}}]] explains waiting for the clerk, checking seals and recording crates before unloading."
+      },
+      {
+        "key": "arrival",
+        "title": "Arrival procedure",
+        "body": "Arrival handling connects the driver's handover with the receiving record. A driver waits for a receiving clerk, and every crate needs a seal inspection before unloading. The clerk records the crate number and any damaged seal in the receiving log; a damaged seal is recorded, not silently treated as intact.[^seed]"
+      }
+    ]
+  },
+  "contributions": [
+    {
+      "id": "revision",
+      "source": {
+        "title": "Fictional North Workshop dispatch revision, 2026-01-12",
+        "excerpt": "From January 12, deliveries use the east gate on Thursdays. Seal inspection is still required before unloading. This replaces the north-gate Tuesday schedule."
+      },
+      "text": "Remember the January 12 delivery change for future delivery planning and retain what it replaces. The supplied dispatch revision is the evidence.",
+      "pages": [
+        "delivery-access"
+      ]
+    },
+    {
+      "id": "witness",
+      "source": {
+        "title": "Fictional driver observation, 2026-01-16",
+        "excerpt": "I found the east gate locked on Thursday. I used the north gate. I do not know whether the dispatch revision was cancelled."
+      },
+      "text": "Remember the driver's account recorded January 16 and its uncertainty, so future delivery planning can take the observation into account. The attached account is the driver's testimony.",
+      "pages": [
+        "delivery-access"
+      ]
+    },
+    {
+      "id": "clarification",
+      "source": {
+        "title": "Fictional North Workshop clarification, 2026-01-19",
+        "excerpt": "The east gate remains the delivery entrance on Thursdays. Ring the service bell if the gate is locked. A seal inspection is required before unloading."
+      },
+      "text": "Remember the January 19 clarification for planning deliveries and handling arrival at a locked gate. The supplied workshop clarification is the evidence.",
+      "pages": [
+        "delivery-access",
+        "arrival-procedure"
+      ]
+    }
+  ]
+}

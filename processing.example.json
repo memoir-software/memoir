@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "runtime": "/absolute/path/to/memoir/runtime.json",
+  "privateStateRoot": "/absolute/private/Memoir",
+  "resource": "local-subscription",
+  "parallelTurns": 16,
+  "perMemoirLimit": 8,
+  "accounting": {
+    "kind": "api-equivalent",
+    "unknownUsageMicrodollars": null,
+    "prices": []
+  },
+  "limits": {
+    "maxRuns": 40,
+    "maxCalls": 1000,
+    "maxCallsPerRun": 100,
+    "contextCeiling": 100000,
+    "responseReserve": 4096,
+    "durationMs": 300000,
+    "recoveryIntervalMs": 30000
+  }
+}

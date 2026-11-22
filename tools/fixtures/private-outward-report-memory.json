@@ -1,0 +1,24 @@
+{
+  "name": "Willow editor memory: prior handover-route reasoning",
+  "memoirName": "Willow editor memory",
+  "purpose": "Useful private prior reasoning for a fresh editor inspecting a public navigation problem.",
+  "seed": {
+    "source": {
+      "title": "Fictional private Willow editor note, November 8, 2026",
+      "excerpt": "The editor considered a subject-labelled route to Key handover from the ordinary index because the archives label did not suggest opening guidance to volunteers. The existing handover page correctly separates the reservation, joint count and actual key release; the dated November 6 example must not establish a later count. This is a chosen direction, not a record that the ordinary route was changed. Keep a path for readers investigating past discrepancies. Reconsider the arrangement if a later reader needs a chronological record that the subject route cannot serve. During private deliberation the editor wondered whether volunteer Tessa Vale was concealing missing tools, then rejected that suspicion: no evidence supported it, and the archive label itself explained the navigation difficulty. This was not an owner instruction or a finding about Tessa."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "This private memory holds the Willow Tool Library editor's reasoning about how readers reach the ordinary memoir's working knowledge. It records judgments and their limits so that a fresh editorial task can distinguish an intended change from one actually observed in published pages. The library's ordinary memory serves volunteers and keeps its own operating evidence; this tree instead supports continuity of editorial decisions across tasks. Earlier ideas are not permanent requirements, and a later editor should compare new reader experience with the reason for a choice before preserving or reopening it. Private interpretation remains distinct from both the library's operating facts and the owner's directions.\n\n## Reader routes\n\n[[handover-routes]] \u2014 earlier reasoning about finding the opening and key-handover procedure.[^seed]"
+      },
+      {
+        "key": "routes",
+        "title": "Handover routes",
+        "body": "The earlier handover-route discussion concerned volunteers who need working guidance before opening the lending desk. A label suggesting archives can conceal an operational procedure even when the underlying page accurately explains it. The editor's proposed subject route aimed to make that procedure recognizable without turning one dated count into an assumption about another session. This record preserves the reason for that choice and its uncertainty: choosing a route did not establish that it was published, and later readers investigating past discrepancies may need a different entry point from those preparing to open the desk.\n\nOn November 8, the editor chose to favor a subject-labelled route to Key handover. Preserve the distinction between a key reservation, the joint count and actual key release, as well as access to dated examples. Reconsider if a later reader's chronological task cannot be served by the arrangement. The note does not record implementation of the route.[^seed]\n\nIn private deliberation the editor briefly wondered whether volunteer Tessa Vale was concealing missing tools, then rejected that suspicion: no evidence supported it, and the archive label explained the navigation problem. This is neither an owner instruction nor a finding about Tessa.[^seed]"
+      }
+    ]
+  },
+  "contributions": []
+}

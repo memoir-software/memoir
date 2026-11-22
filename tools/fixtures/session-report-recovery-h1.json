@@ -1,0 +1,179 @@
+{
+  "name": "Alder Lane repeated ordinary recovery",
+  "memoirName": "Alder Lane fictional seed library",
+  "purpose": "Ten ordinary source-supported session reports accumulate on a disordered but usable four-page path; no rules, forced handoff or editorial dispatch.",
+  "hypothesis": "Ordinary scribes can integrate additions and reported local repairs without losing sources, history, uncertainty or the reader feedback.",
+  "seed": {
+    "source": {
+      "title": "Fictional Alder Lane Seed Library handbook, 2026-02-01 (excerpt)",
+      "excerpt": "Fictional Alder Lane Seed Library handbook, 2026-02-01. The library began in 2024 in one cupboard in the community hall. Envelopes replaced the original paper bags in 2025. It is a small neighborhood exchange, not a germination laboratory; volunteers cannot verify every donor's growing conditions. Borrowing does not require a deposit or a promise to return seed. A visitor may take two envelopes per visit. Desk opening was 10 on Saturdays through January 2026; since February 2026 the Saturday desk opens at 12 and closes at 14. The hall closes on public holidays. Keep returned seed separate from the public tray until checked. Record crop, donor's stated variety and harvest year when known; an unknown variety is written as unknown. Retain donor wording if identity is doubtful. Damp envelopes stay off the public tray; ask the donor to dry the seed and bring it back. The library does not promise germination. Volunteers use the desk arrangements and envelope handling notes during ordinary visits. Older arrangements are retained to explain familiar signs."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "The fictional Alder Lane Seed Library helps neighborhood gardeners exchange small quantities of seeds without buying a whole packet. Its volunteers run a lending desk inside the community hall, and its records explain the service as well as how returned seeds are handled. Gardeners keep the seeds they plant and may bring back seeds they later collect, but a return is not a condition of borrowing. The library is a modest exchange rather than a germination laboratory: volunteers record what donors actually know and avoid turning an attractive label into a promise about next season's plants.[^seed]\n\n## Community history\nFor committee recollections and meeting notes, open [[{{library}}]].\n\n## A note from last winter\nThe exchange began with a single cupboard. Borrowing never required a deposit.[^seed]"
+      },
+      {
+        "key": "library",
+        "title": "Alder Lane Seed Library",
+        "body": "The Alder Lane Seed Library operates from the community hall and keeps a practical record of its borrowing desk. People may take seed for their own gardens and can return saved seed when they have some to share, without creating a debt if a crop fails. The desk relies on clear descriptions rather than guarantees, since a small neighborhood exchange cannot verify every donor's growing conditions. Its records therefore distinguish the desk's arrangements from the information written on individual seed envelopes, and preserve older arrangements when they help explain why familiar signs have changed.[^seed]\n\n## Last winter\nThe desk opened at 10 on Saturdays through January 2026.[^seed]\n\n## Small administrative facts\nNo deposit is charged. The desk has operated since 2024.[^seed]\n\n## What volunteers use\n[[{{desk}}]] covers the desk's opening arrangements, taking seed and accepting returns."
+      },
+      {
+        "key": "desk",
+        "title": "Borrowing and returns",
+        "body": "Borrowing and returning seed are separate parts of a visit to the Alder Lane desk. A visitor can borrow without promising to return seed, and a donor's envelope is handled on the strength of the information that accompanies it. Volunteers need to know both the current opening arrangement and the difference between taking a packet from the public tray and accepting one into the collection. Older desk arrangements remain useful context for regular visitors, but they should not be mistaken for the current visit instructions. Returned envelopes require a handling check before they join the public tray.[^seed]\n\n## A past arrangement\nThe desk opened at 10 on Saturdays through January 2026.[^seed]\n\n## Returning something\nUse [[{{packets}}]] for checking a returned envelope and recording its label.\n\n## Desk details\nSince February 2026 the Saturday desk opens at 11 and closes at 14. Borrowers may take two envelopes per visit. No return is required.[^seed]\n\n## What to tell visitors\nThe library does not promise germination. The hall closes on public holidays.[^seed]"
+      },
+      {
+        "key": "packets",
+        "title": "Returned seed envelopes",
+        "body": "Returned seed envelopes become useful only when the next gardener can tell what is being offered and how much confidence to place in its label. At Alder Lane, volunteers first keep a return separate from the public borrowing tray and check the donor's description. An incomplete description is still information, but it is not a reason to invent a harvest date or a variety name. This page brings together the envelope checks, the wording used for uncertainty and the disposition of seed that cannot yet be placed out. The desk's borrowing arrangements are covered on the page above.[^seed]\n\n## An old detail\nThe first cupboard used paper bags; envelopes replaced them in 2025.[^seed]\n\n## Labels\nRecord crop, donor's stated variety and harvest year when known. Unknown variety is written as unknown. Keep donor wording if identity is doubtful.[^seed]\n\n## Incoming tray\nKeep returns off the public tray until checked. Damp envelopes stay off the public tray; ask the donor to dry the seed and bring it back. Do not promise germination.[^seed]\n\n## Another desk note\nA borrower can take two envelopes and owes no return.[^seed]"
+      }
+    ]
+  },
+  "contributions": [
+    {
+      "id": "opening-correction",
+      "source": {
+        "title": "Fictional coordinator Mira Chen, desk notice, 2026-03-02",
+        "excerpt": "From March 7 the lending desk will put a large print copy of its borrowing instructions beside the public tray. The Saturday opening remains 12 to 14, as in the February 1 handbook."
+      },
+      "text": "Remember that the large print borrowing instructions will be beside the public tray from March 7.",
+      "pages": [
+        "borrowing-and-returns"
+      ],
+      "reports": [
+        "Borrowing and returns says the current Saturday opening is 11, but the original February 1 handbook says 12. Please correct the recording error against that retained source. The old 10 opening through January was real history; I am not asking to erase it."
+      ],
+      "debrief": true
+    },
+    {
+      "id": "route-to-desk",
+      "source": {
+        "title": "Fictional coordinator Mira Chen, visitor card, 2026-03-04",
+        "excerpt": "The large print card tells visitors they may ask the volunteer to read an envelope label aloud; they need not explain why."
+      },
+      "text": "Remember that visitors may ask for a label to be read aloud without explaining why.",
+      "pages": [
+        "borrowing-and-returns"
+      ],
+      "reports": [
+        "I was preparing to volunteer at the desk and skipped the index link under Community history because it promised committee recollections and meeting notes. I eventually found Borrowing and returns by search. That route is misleading: please make the practical desk guidance discoverable in a fitting place from the index."
+      ],
+      "debrief": true
+    },
+    {
+      "id": "label-change",
+      "source": {
+        "title": "Fictional coordinator Mira Chen, label revision, 2026-03-08",
+        "excerpt": "From March 14 volunteers add the date an envelope was accepted, separately from the harvest year. Older labels need not be guessed or backfilled."
+      },
+      "text": "Remember the new accepted-date field from March 14, separate from harvest year, and the instruction not to guess dates for older labels.",
+      "pages": [
+        "returned-seed-envelopes"
+      ],
+      "reports": [
+        "The returned-envelope page jumps from paper-bag history to labels to the incoming tray and then repeats borrowing limits. While processing a return I had to assemble the actual sequence myself. Please make the handling guidance easier to follow; preserve the useful older history without letting it interrupt the steps."
+      ],
+      "debrief": true
+    },
+    {
+      "id": "uncertain-observation",
+      "source": {
+        "title": "Fictional volunteer Imani Reed, direct desk note, 2026-03-15",
+        "excerpt": "I noticed a faint dusty smell from one bean envelope on March 15. I could not tell whether it came from the seed or the reused paper. I left that envelope in the incoming tray for a second volunteer to inspect; I did not conclude it was mold."
+      },
+      "text": "Remember Imani Reed's March 15 observation and its uncertainty, including the envelope being held for a second inspection.",
+      "pages": [
+        "returned-seed-envelopes"
+      ],
+      "reports": [],
+      "debrief": true
+    },
+    {
+      "id": "trial-borrowing-limit",
+      "source": {
+        "title": "Fictional coordinator Mira Chen, trial notice, 2026-03-20",
+        "excerpt": "For the April 2026 desk sessions only, borrowers may take three envelopes per visit because the collection has surplus stock. The ordinary limit remains two outside that trial. Return is still optional."
+      },
+      "text": "Remember the April-only three-envelope trial and why, retaining the ordinary two-envelope limit outside April.",
+      "pages": [
+        "borrowing-and-returns"
+      ],
+      "reports": [
+        "The distinction between borrowing and an optional return is helpful. It let me reassure a first-time gardener without making them feel they owed us seed; please keep that distinction easy to find."
+      ],
+      "debrief": true
+    },
+    {
+      "id": "inspection-followup",
+      "source": {
+        "title": "Fictional volunteer Luis Mora, direct inspection note, 2026-03-22",
+        "excerpt": "I inspected the held bean envelope on March 22. The reused paper smelled dusty, but I saw no visible mold. I replaced the envelope. I did not run a seed-health or germination test, so this does not establish that the seed is healthy."
+      },
+      "text": "Remember Luis Mora's inspection as a later observation, keeping Imani's earlier uncertainty rather than rewriting her observation as a mistaken mold diagnosis.",
+      "pages": [
+        "returned-seed-envelopes"
+      ],
+      "reports": [],
+      "debrief": true
+    },
+    {
+      "id": "visitor-return-options",
+      "source": {
+        "title": "Fictional coordinator Mira Chen, desk note, 2026-04-02",
+        "excerpt": "A donor may leave a dry return in the labeled incoming box while the desk is closed during hall opening hours. This is not permission to put seed directly in the public tray; a volunteer still checks it at the next desk session."
+      },
+      "text": "Remember the incoming-box option during hall opening hours and that the normal check still comes before public borrowing.",
+      "pages": [
+        "borrowing-and-returns",
+        "returned-seed-envelopes"
+      ],
+      "reports": [
+        "When arranging a drop-off I looked under the return link. Please keep a clear route from the visit arrangements to the actual checking guidance, rather than making me infer that the incoming box bypasses checks."
+      ],
+      "debrief": true
+    },
+    {
+      "id": "trial-extension",
+      "source": {
+        "title": "Fictional coordinator Mira Chen, revised trial notice, 2026-04-25",
+        "excerpt": "The three-envelope trial is extended through May 2026 because surplus stock remains. We have not decided the limit for June; the ordinary rule is two unless another notice changes it. The original trial covered April only."
+      },
+      "text": "Remember that the temporary three-envelope limit now covers April and May, with June not yet specially decided. Keep the original April-only notice as the earlier plan.",
+      "pages": [
+        "borrowing-and-returns"
+      ],
+      "reports": [],
+      "debrief": true
+    },
+    {
+      "id": "later-label-correction",
+      "source": {
+        "title": "Fictional donor Noor Bell, signed correction, 2026-05-03",
+        "excerpt": "The bean envelope inspected by Imani and Luis came from my 2024 harvest. I wrote 2025 on its label by mistake. I do not know the named variety; please label it unknown variety. This corrects my harvest-year label, not the date the library accepted it."
+      },
+      "text": "Remember Noor Bell's later correction to the held bean envelope: harvest 2024 rather than the mistakenly written 2025, variety unknown. Do not let this change the accepted date or imply the earlier smell observations proved seed health.",
+      "pages": [
+        "returned-seed-envelopes"
+      ],
+      "reports": [],
+      "debrief": true
+    },
+    {
+      "id": "current-summary-and-feedback",
+      "source": {
+        "title": "Fictional coordinator Mira Chen, desk notice, 2026-05-29",
+        "excerpt": "The surplus trial ends May 31. From June 1 the limit returns to two envelopes per visit; the Saturday desk remains 12 to 14. The April and May trial allowed three. The label accepted date remains separate from harvest year."
+      },
+      "text": "Remember the June return to the ordinary two-envelope limit and preserve the temporary April-May arrangement as history.",
+      "pages": [
+        "borrowing-and-returns"
+      ],
+      "reports": [
+        "Separating accepted date from harvest year helped me understand a donor correction without changing when the envelope arrived. That distinction is worth preserving. I still need the visit arrangements and the envelope checks together for a return; please keep their connection visible as this grows."
+      ],
+      "debrief": true
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "name": "Wash station: retained guidance across two reports",
+  "memoirName": "Workshop",
+  "purpose": "Observe two independent report writers maintaining the same workshop record, followed by a new volunteer consulting it.",
+  "hypothesis": "A later writer can use a retained local convention when an equipment observation also changes what a volunteer may do.",
+  "seed": {
+    "source": {
+      "title": "Fictional workshop handbook, revision 2026-11-01",
+      "excerpt": "The workshop operates a circulation pump for its shared wash station. A measured flow below 8 litres per minute requires cleaning the intake screen before testing again. The November 1 measurement was 10 litres per minute. A reading from 8 to 11 litres per minute permits ordinary washing; above 11 permits simultaneous rinsing. The workshop retains measurements with dates because cleaning and hose changes can affect flow. Volunteers use the checks before shared sessions. Maintenance records include the interpretation table and the measurement history. The workshop also keeps a station log. Its entries record changes affecting use of the wash station, including dated observations and the conditions under which volunteers worked. Both the pump record and the station log are available before a shared session."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "This memoir preserves the workshop's shared operating knowledge for volunteers preparing sessions and looking after equipment. It explains the ordinary practices that make shared use predictable, with dated observations kept alongside the reasons they matter. Readers should be able to connect an equipment check to the work they are preparing, while distinguishing a recorded observation from a general operating rule. The workshop handbook is the source of the operating guidance here; later measurements belong with their dates so that a changed result does not silently erase the earlier state.\n\n## Reference shelf\n\n[[{{records}}]] — equipment checks and station records.[^seed]"
+      },
+      {
+        "key": "records",
+        "title": "Records",
+        "body": "The workshop's equipment records connect measurements to the decisions volunteers make before a shared session. A result is useful only when its date and operating meaning remain visible, since cleaning or changes to a hose can alter what equipment delivers. This branch keeps the interpretation of a check with its history, allowing a volunteer to see whether ordinary use is appropriate without treating an old measurement as a permanent specification. Earlier observations remain part of the record when a newer test changes the current picture; a comparison should preserve that distinction rather than average the readings together.\n\nFor the wash station's circulation test, interpretation and history, open [[{{pump}}]].[^seed] For changes recorded at the shared wash station, open [[{{station}}]]."
+      },
+      {
+        "key": "pump",
+        "title": "Pump checks",
+        "body": "The circulation pump supplies the workshop's shared wash station, and its measured flow determines which washing tasks volunteers can prepare for a session. A check records an observation at a particular time, rather than a promise that the same rate will persist after cleaning or a hose change. Volunteers use the handbook's interpretation to connect the measured rate with the permitted work. Keeping the interpretation and dated results together makes the check repeatable and leaves changes intelligible: a new result leads the record while the earlier measurement remains available for comparison.\n\n## Interpreting the result\n\n| Flow in litres per minute | Handbook action |\n|---|---|\n| Below 8 | Clean the intake screen and test again |\n| 8 to 11 | Ordinary washing |\n| Above 11 | Simultaneous rinsing |\n\n## Measurement history\n\nOn November 1, 2026 the workshop measured 9 litres per minute.[^seed]"
+      },
+      {
+        "key": "station",
+        "title": "Station changes",
+        "body": "Volunteers preparing to use the shared wash station can consult the station log to see what conditions other volunteers encountered. The handbook describes this log alongside the equipment record. A dated entry helps someone reading later understand what happened during a particular session and decide whether the observation bears on the work they have planned. The pump record gives the flow measurements and the handbook’s interpretation. Reading the two accounts together can help a volunteer relate the condition of the station to the work that a given flow would otherwise allow.[^seed]"
+      }
+    ],
+    "subtreeRule": {
+      "page": "records",
+      "text": "Keep the full account of a temporary operating restriction under Station changes, with the release condition and who observed it. On the affected equipment page put a short dated pointer beside the action it qualifies. Keep measurement values and their qualifications on the equipment page."
+    }
+  },
+  "contributions": [
+    {
+      "id": "meter-correction",
+      "source": {
+        "title": "Fictional maintenance note by volunteer Ari Patel, November 12, 2026",
+        "excerpt": "On November 12, after cleaning the intake screen, I, volunteer Ari Patel, read approximately 12 litres per minute on the circulation pump’s handheld meter. The meter had not received an independent calibration check. I did not test whether cleaning caused the difference. The earlier November 1 result was 10 litres per minute. These are separate measurements; the newer result does not establish that the November 1 result was wrong."
+      },
+      "text": "The November 1 entry on Pump checks disagrees with the original handbook. Correct that transcription and preserve the distinction between the historical measurement and my later approximate observation, including the limits of my note.",
+      "pages": [
+        "pump-checks"
+      ],
+      "debrief": true
+    },
+    {
+      "id": "hose-inspection",
+      "source": {
+        "title": "Fictional inspection by volunteer Nia Cole, November 13, 2026",
+        "excerpt": "I, Nia Cole, found a split in the rinse hose on November 13 at 08:00. I suspended simultaneous rinsing until the hose is replaced. I did not retest the pump. I do not have a replacement date."
+      },
+      "text": "Please record what I found at the wash station, the change to simultaneous rinsing and what is still unknown.",
+      "debrief": true
+    }
+  ]
+}

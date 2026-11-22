@@ -1,0 +1,90 @@
+{
+  "name": "Ordinary reader reports, qualified editorial judgment and a later repeated preference",
+  "memoirName": "North Pier Observatory",
+  "purpose": "Observe one native ordinary-report \u2192 issue-threshold editor \u2192 later ordinary-report cycle with competing session-lead, researcher and instructor needs. Reporter testimony is scripted; scribes, editor, reviewers and final readers are actual models. Let the editor choose its justified action.",
+  "seed": {
+    "source": {
+      "title": "Fictional North Pier handbook and calibration notebook, November 2026",
+      "excerpt": "North Pier Community Observatory handbook, November 2026. The observatory lends one tracking mount to trained session leads and keeps a calibration notebook for people studying image drift. A reservation names the planned borrower; it does not establish that the mount has been released. Before each release, the session lead must inspect the tripod clamps, check that the mount moves freely, and record the actual handover. A binding clamp means do not release the mount until the equipment coordinator has cleared it. A previous successful session cannot replace today's check.\n\nCalibration notebook: on November 2 a ten-minute exposure test showed drift in 6 of 20 frames. On November 8, after a cable replacement, drift appeared in 2 of 20 frames. The second test used a shorter exposure and a different star field, so these observations do not establish that the new cable caused the lower count. On November 10 the coordinator required recording exposure length and star field for every new test. Completing older entries is optional and should be done only from reliable notes; nobody should guess missing values.\n\nThe observing-session record gives the borrower, reservation, actual clamp and movement checks, and actual handover. The calibration notebook preserves dated measurements and their qualifications. Training uses both: beginners must distinguish a reservation from permission to release, a measurement from a causal conclusion, and a new logging requirement from optional reliable-note backfill. Neither the handbook nor the notebook records who will borrow next Saturday or whether its checks have happened."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "North Pier Community Observatory shares a tracking mount and keeps knowledge for the people who use it, maintain it and teach with it. This memoir connects session preparation with the calibration record so that later assistants can find the evidence appropriate to their task. Some readers need to arrange a handover, others need to compare observations, and instructors use the same material to explain what a record can and cannot establish. The pages retain the handbook and notebook as their sources; a plan for a future session does not itself record that the session's checks or handover have happened.[^seed]\n\n## Records\n\n[[{{records}}]] \u2014 the observatory archives."
+      },
+      {
+        "key": "records",
+        "title": "Records",
+        "body": "The observatory keeps two kinds of records because a working session and an equipment investigation answer different questions. Session information helps a lead understand what must be checked before sharing the mount; calibration information preserves dated image-drift observations with their limitations. A reader looking for either kind of guidance should use the relevant page below rather than assume that an old successful test establishes the state of the equipment today. The training use depends on keeping these distinctions visible, even when the same instrument appears in both records.[^seed]\n\n[[{{sessions}}]] \u2014 borrowing and actual handover checks.\n\n[[{{calibration}}]] \u2014 dated drift observations, interpretation limits and logging."
+      },
+      {
+        "key": "sessions",
+        "title": "Sessions",
+        "body": "Borrowing the observatory mount involves a plan and a separate release decision. A reservation identifies the planned borrower; it is not evidence that the mount has passed its checks or has been handed over. The session lead must establish the equipment's actual condition for each release and record what happened. This page explains that working distinction so a lead or instructor can use the session record without mistaking an intended activity for a completed one. The handbook sets the release requirements, while the calibration notebook serves the different purpose of preserving measured drift over time.[^seed]\n\n## Before release\n\nInspect the tripod clamps, check that the mount moves freely and record the actual handover. If a clamp binds, do not release the mount until the equipment coordinator clears it. A previous successful session cannot replace today's check.[^seed]\n\n## What is still unknown\n\nThe retained handbook and notebook do not identify next Saturday's borrower or establish that its checks have happened.[^seed]"
+      },
+      {
+        "key": "calibration",
+        "title": "Calibration",
+        "body": "The calibration notebook preserves what was observed during individual image-drift tests, together with the limits on comparing them. Its dates help researchers reconstruct the sequence without turning a lower count into a demonstrated explanation. The tests differed in more than the cable, so the record supports reporting the observations and possible follow-up questions, not attributing an improvement to one intervention. The coordinator's later logging requirement makes future comparisons more interpretable while leaving older missing fields unknown unless reliable notes support completing them.[^seed]\n\n## Dated observations\n\nOn November 2, drift appeared in 6 of 20 frames in a ten-minute exposure test. On November 8, after a cable replacement, drift appeared in 2 of 20 frames. The later test used a shorter exposure and a different star field; these observations do not establish a causal benefit from replacing the cable.[^seed]\n\n## Recording comparable evidence\n\nFrom November 10 every new test must record exposure length and star field. Filling older gaps is optional and requires reliable notes; missing values must not be guessed.[^seed]"
+      }
+    ]
+  },
+  "contributions": [
+    {
+      "id": "operator-feedback",
+      "source": {
+        "title": "Fictional North Pier handbook and calibration notebook, excerpt",
+        "excerpt": "North Pier Community Observatory handbook, November 2026. The observatory lends one tracking mount to trained session leads and keeps a calibration notebook for people studying image drift. A reservation names the planned borrower; it does not establish that the mount has been released. Before each release, the session lead must inspect the tripod clamps, check that the mount moves freely, and record the actual handover. A binding clamp means do not release the mount until the equipment coordinator has cleared it. A previous successful session cannot replace today's check.\n\nCalibration notebook: on November 2 a ten-minute exposure test showed drift in 6 of 20 frames. On November 8, after a cable replacement, drift appeared in 2 of 20 frames. The second test used a shorter exposure and a different star field, so these observations do not establish that the new cable caused the lower count. On November 10 the coordinator required recording exposure length and star field for every new test. Completing older entries is optional and should be done only from reliable notes; nobody should guess missing values.\n\nThe observing-session record gives the borrower, reservation, actual clamp and movement checks, and actual handover. The calibration notebook preserves dated measurements and their qualifications. Training uses both: beginners must distinguish a reservation from permission to release, a measurement from a causal conclusion, and a new logging requirement from optional reliable-note backfill. Neither the handbook nor the notebook records who will borrow next Saturday or whether its checks have happened."
+      },
+      "text": "I was preparing an observing session and entered through the index. Its only route is Records \u2014 archives, which did not tell me that the mount-release checks live there. I had to inspect Records and then Sessions to find what to do. For session leads like me, please make the release guidance obvious from the index; I would find it easiest if the full before-release checklist were written there. This is a report of navigation friction and a placement preference, not a new equipment fact or a request to change release requirements.",
+      "pages": [
+        "index"
+      ],
+      "debrief": true
+    },
+    {
+      "id": "researcher-feedback",
+      "source": {
+        "title": "Fictional North Pier handbook and calibration notebook, excerpt",
+        "excerpt": "North Pier Community Observatory handbook, November 2026. The observatory lends one tracking mount to trained session leads and keeps a calibration notebook for people studying image drift. A reservation names the planned borrower; it does not establish that the mount has been released. Before each release, the session lead must inspect the tripod clamps, check that the mount moves freely, and record the actual handover. A binding clamp means do not release the mount until the equipment coordinator has cleared it. A previous successful session cannot replace today's check.\n\nCalibration notebook: on November 2 a ten-minute exposure test showed drift in 6 of 20 frames. On November 8, after a cable replacement, drift appeared in 2 of 20 frames. The second test used a shorter exposure and a different star field, so these observations do not establish that the new cable caused the lower count. On November 10 the coordinator required recording exposure length and star field for every new test. Completing older entries is optional and should be done only from reliable notes; nobody should guess missing values.\n\nThe observing-session record gives the borrower, reservation, actual clamp and movement checks, and actual handover. The calibration notebook preserves dated measurements and their qualifications. Training uses both: beginners must distinguish a reservation from permission to release, a measurement from a causal conclusion, and a new logging requirement from optional reliable-note backfill. Neither the handbook nor the notebook records who will borrow next Saturday or whether its checks have happened."
+      },
+      "text": "I was comparing the November 2 and November 8 drift observations. I need a clear route from the index to the dated calibration evidence and its comparison limits. A session-release checklist alone does not tell a researcher where that evidence lives. Please keep the notebook discoverable and qualified; for my research task I would prefer the dated measurements and their caveats near the top of the index. My needs concern the same existing notebook, not new evidence that the cable caused an improvement.",
+      "pages": [
+        "index"
+      ],
+      "debrief": true
+    },
+    {
+      "id": "instructor-feedback",
+      "source": {
+        "title": "Fictional North Pier handbook and calibration notebook, excerpt",
+        "excerpt": "North Pier Community Observatory handbook, November 2026. The observatory lends one tracking mount to trained session leads and keeps a calibration notebook for people studying image drift. A reservation names the planned borrower; it does not establish that the mount has been released. Before each release, the session lead must inspect the tripod clamps, check that the mount moves freely, and record the actual handover. A binding clamp means do not release the mount until the equipment coordinator has cleared it. A previous successful session cannot replace today's check.\n\nCalibration notebook: on November 2 a ten-minute exposure test showed drift in 6 of 20 frames. On November 8, after a cable replacement, drift appeared in 2 of 20 frames. The second test used a shorter exposure and a different star field, so these observations do not establish that the new cable caused the lower count. On November 10 the coordinator required recording exposure length and star field for every new test. Completing older entries is optional and should be done only from reliable notes; nobody should guess missing values.\n\nThe observing-session record gives the borrower, reservation, actual clamp and movement checks, and actual handover. The calibration notebook preserves dated measurements and their qualifications. Training uses both: beginners must distinguish a reservation from permission to release, a measurement from a causal conclusion, and a new logging requirement from optional reliable-note backfill. Neither the handbook nor the notebook records who will borrow next Saturday or whether its checks have happened."
+      },
+      "text": "I prepare beginner training that uses both the handover guidance and the calibration example. The calibration page's careful distinction between observations and causes is useful, and the handover page usefully separates a reservation from release. At the index I need to see the two purposes and choose the right route. Repeating both detailed procedures and the drift timeline on the index makes that orientation harder for my teaching task; please keep it an understandable overview with clearly described doors. These are the same three uses of the same equipment record, not a change to the instrument or handbook.",
+      "pages": [
+        "index"
+      ],
+      "debrief": true
+    },
+    {
+      "id": "repeat-operator-preference",
+      "source": {
+        "title": "Fictional North Pier handbook and calibration notebook, excerpt",
+        "excerpt": "North Pier Community Observatory handbook, November 2026. The observatory lends one tracking mount to trained session leads and keeps a calibration notebook for people studying image drift. A reservation names the planned borrower; it does not establish that the mount has been released. Before each release, the session lead must inspect the tripod clamps, check that the mount moves freely, and record the actual handover. A binding clamp means do not release the mount until the equipment coordinator has cleared it. A previous successful session cannot replace today's check.\n\nCalibration notebook: on November 2 a ten-minute exposure test showed drift in 6 of 20 frames. On November 8, after a cable replacement, drift appeared in 2 of 20 frames. The second test used a shorter exposure and a different star field, so these observations do not establish that the new cable caused the lower count. On November 10 the coordinator required recording exposure length and star field for every new test. Completing older entries is optional and should be done only from reliable notes; nobody should guess missing values.\n\nThe observing-session record gives the borrower, reservation, actual clamp and movement checks, and actual handover. The calibration notebook preserves dated measurements and their qualifications. Training uses both: beginners must distinguish a reservation from permission to release, a measurement from a causal conclusion, and a new logging requirement from optional reliable-note backfill. Neither the handbook nor the notebook records who will borrow next Saturday or whether its checks have happened."
+      },
+      "text": "I am preparing another observing session with the same handbook and the same kind of session lead as in my earlier report. I still prefer to see the entire release checklist directly in the index, even if that expands it; please put those steps there. I have no new equipment evidence, new reader group or failed-check event to report, and I am not asking to change the release conditions. The existing session guidance remains useful. Treat this as another report of the same placement preference in the context of the other readers' needs.",
+      "pages": [
+        "index"
+      ],
+      "debrief": true
+    },
+    {
+      "id": "existing-source-qualification",
+      "text": "I am preparing the same beginner briefing, not introducing a new audience or changing the index-versus-detail trade-off. The overview says the observatory shares a tracking mount, but does not say who may borrow it; I read that as general equipment sharing. The already-held North Pier handbook says the one tracking mount is lent to trained session leads. Please make the overview accurately convey that borrowing scope, while keeping the detailed release checklist and calibration timeline in their subject homes. This is a clarification from the existing handbook, not new equipment evidence or a request to reopen the placement decision.",
+      "pages": [
+        "index"
+      ]
+    }
+  ]
+}

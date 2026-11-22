@@ -1,0 +1,62 @@
+{
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+		}
+	}
+}
+
+# One public host (#1212): the Memoir MCP client's MCP path, its OAuth login and
+# fixed brand icons, and each memoir server's one command surface under
+# /m/NAME/v1/commands. Every service stays bound to loopback.
+# Copy to /etc/caddy/Caddyfile after checking DNS, the MCP client's --listen
+# port and each reader's port. Add one @server_NAME block per server.
+memoir.example {
+	@client path /v1/mcp /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/v1/mcp /.well-known/oauth-authorization-server /oauth/authorize /oauth/token /oauth/register /oauth/revoke /icon.svg /icon.png /favicon.png /apple-touch-icon.png /favicon.ico
+	handle @client {
+		request_body {
+			max_size 4194304
+		}
+		reverse_proxy 127.0.0.1:41003 {
+			# Preserve the entire bounded body across a failed dial (Caddy 2.11.7).
+			# One extra byte lets an exact-limit body reach EOF while buffering.
+			request_buffers 4194305
+			# A failed dial has sent no request; wait across a short restart.
+			lb_try_duration 45s
+			lb_try_interval 250ms
+			# A POST already sent upstream must never be replayed.
+			lb_retry_match method GET
+			header_up X-Memoir-Peer {http.request.remote.host}
+			transport http {
+				dial_timeout 1s
+				keepalive off
+				response_header_timeout 120s
+			}
+		}
+	}
+	# The workshop memoir server's /v1/commands. The same proxy rules, but a
+	# complete readable_export captures before its response headers.
+	@server_workshop path /m/workshop/v1/commands
+	handle @server_workshop {
+		request_body {
+			max_size 4194304
+		}
+		rewrite * /v1/commands
+		reverse_proxy 127.0.0.1:4339 {
+			request_buffers 4194305
+			lb_try_duration 45s
+			lb_try_interval 250ms
+			lb_retry_match method GET
+			header_up X-Memoir-Peer {http.request.remote.host}
+			transport http {
+				dial_timeout 1s
+				keepalive off
+				response_header_timeout 600s
+			}
+		}
+	}
+	handle {
+		respond 404
+	}
+}

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b100e" />
+    <title>Memoir Atlas</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/editorial.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true"></div>
+    <div id="atlas">
+      <header class="masthead">
+        <a class="wordmark" href="/" aria-label="Memoir Atlas home"
+          ><svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M6 24 10 8l12 4 4 12M6 24l16-12M10 8l16 16" />
+            <circle cx="10" cy="8" r="2.5" />
+            <circle cx="22" cy="12" r="2.5" />
+            <circle cx="6" cy="24" r="2.5" />
+            <circle cx="26" cy="24" r="2.5" /></svg
+          ><span>Memoir <em>Atlas</em></span></a
+        >
+        <div class="account">
+          <span id="mode" class="badge">Connecting</span
+          ><label class="sr-only" for="memoir-select">Memoir</label
+          ><select id="memoir-select" hidden></select>
+        </div>
+      </header>
+      <nav class="sections" aria-label="Explore memoir">
+        <button id="tab-map" aria-current="page">Pages</button>
+        <button id="tab-reading" hidden>Reading sessions</button>
+        <button id="tab-activity" hidden>Editorial activity</button>
+      </nav>
+      <main>
+        <div id="catalog-error" role="status" hidden></div>
+        <section id="map-view" aria-label="Page map">
+          <div class="library-heading"><h1 id="library-title">Pages</h1>
+            <label id="library-control" hidden>Library <select id="library-select" aria-label="Library"></select></label>
+          </div>
+          <button id="return-view" class="text-button" hidden></button>
+        <div class="view-controls">
+          <div id="layout-switch" class="scope-switch" aria-label="Page layout">
+            <button id="layout-map" aria-pressed="true">Map</button>
+            <button id="layout-outline" aria-pressed="false">Outline</button>
+          </div>
+          <nav id="breadcrumbs" aria-label="Memoir path" hidden></nav>
+          <h2 id="page-title" class="sr-only" tabindex="-1">Loading…</h2>
+          <div class="view-actions">
+            <button id="collapse-all" class="text-button" hidden>Collapse branches</button>
+            <button id="refresh" class="icon-button" aria-label="Refresh memoir" title="Refresh memoir">↻</button>
+            <details class="map-key">
+              <summary aria-label="About this view" title="About this view">i</summary>
+              <div>
+                <p><strong>Size · pages</strong><br>The number includes this page and all its descendants. Sizes are relative to the center; Focus resets that reference.</p>
+                <p id="usage-key">Read activity is unavailable on this connection.</p>
+                <p>Select a page to expand it. Read opens its text; Focus brings a branch into view.</p>
+              </div>
+            </details>
+          </div>
+        </div>
+        <div id="readership-legend" class="readership-legend" hidden>
+          <svg class="legend-symbols" viewBox="0 0 112 74" aria-hidden="true">
+            <circle class="legend-circle outer" cx="29" cy="36" r="25" />
+            <circle class="legend-circle middle" cx="29" cy="44" r="17" />
+            <circle class="legend-circle inner" cx="29" cy="52" r="9" />
+            <rect class="legend-bar-track" x="68" y="11" width="7" height="50" rx="3.5" />
+            <path class="legend-bar-fill" d="M69 37H74V57.5A2.5 2.5 0 0 1 69 57.5Z" />
+            <text x="82" y="17">100%</text>
+            <text x="82" y="63">0%</text>
+          </svg>
+          <div class="legend-definitions">
+            <p><strong>Circle size · total pages</strong><span>Number = this page + all its subpages.</span></p>
+            <p><strong>Bar fill · AI readership</strong><span id="legend-readership-description">Share of the center’s AI sessions that read this page.</span></p>
+          </div>
+        </div>
+        <div id="notice" role="status" hidden></div>
+        <div id="stage">
+          <section class="map-shell" aria-label="Page constellation">
+            <div id="outline" hidden aria-label="Page outline"></div>
+            <div id="map">
+              <div id="constellation" aria-label="Expandable page graph"></div>
+              <p id="map-empty">Loading constellation…</p>
+            </div>
+          </section>
+          <aside id="reader" aria-label="Page reader" hidden></aside>
+        </div>
+        </section>
+        <section id="reading-view" aria-label="Reading sessions" hidden></section>
+        <section id="activity-view" aria-label="Editorial activity" hidden></section>
+      </main>
+      <p id="status" class="sr-only" role="status" aria-live="polite">Connecting to Memoir…</p>
+    </div>
+  </body>
+</html>

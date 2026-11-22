@@ -1,0 +1,29 @@
+{
+  "name": "Willow key handover: private editor reports an ordinary navigation problem",
+  "memoirName": "Willow Tool Library",
+  "purpose": "A new private-editor task inspects and reports an ordinary navigation problem. The receiving actors choose wording, evidence and repair.",
+  "seed": {
+    "source": {
+      "title": "Fictional Willow Tool Library handover guide, November 6, 2026",
+      "excerpt": "Willow Tool Library volunteers use the opening checklist before each lending session. The incoming opener receives the cabinet key after the outgoing closer and incoming opener compare the returned-tool count with the return sheet. A reservation for the key is not confirmation that handover is complete. If the count differs, the incoming opener records the discrepancy and contacts the shift lead before releasing loans. November 6: the return sheet recorded 24 tools and the joint count was 24; the key was handed over at 09:10. This dated example does not establish the count or handover time for a later session."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "Willow Tool Library lends shared tools through volunteer-run sessions. This memoir preserves the working guidance volunteers need when opening the lending desk, handing responsibility to the next shift and making sense of the records left by earlier sessions. It keeps routine procedures distinct from dated examples so that an earlier successful handover does not become assumed evidence about today's tools or key. The library's handover guide supplies the operating procedure here; individual session records describe what happened on their dates and remain useful for understanding discrepancies without turning those observations into standing rules.\n\n## Reference shelf\n\n[[records]] \u2014 archives.[^seed]"
+      },
+      {
+        "key": "records",
+        "title": "Records",
+        "body": "The library's handover records connect the return sheet with the checks volunteers make before opening the lending desk. A reservation indicates who expects to receive the key, but it does not prove that the outgoing and incoming volunteers completed their joint count. These records keep the procedure and dated examples close enough to compare while preserving their different meanings. A matching count on one date describes that session only; a later opener must still perform the check for the tools actually present. When there is a mismatch, recording it and involving the shift lead protects the continuity of the lending record.\n\nFor the cabinet-key procedure and a dated handover example, open [[key-handover]].[^seed]"
+      },
+      {
+        "key": "handover",
+        "title": "Key handover",
+        "body": "The cabinet key changes hands as part of the tool library's opening check, rather than simply when a volunteer reserves it. The outgoing closer and incoming opener compare the returned tools with the return sheet so that the next lending session begins with an intelligible record. Keeping the practical rule beside dated observations helps an opener distinguish what must be checked now from what was established at a previous session. A difference in the count requires a recorded discrepancy and contact with the shift lead before loans are released; an earlier matching count cannot remove that obligation for a later session.\n\n## Before loans begin\n\nThe incoming opener receives the cabinet key after the joint returned-tool count is compared with the return sheet. A key reservation is not a completed handover. If the count differs, record the discrepancy and contact the shift lead before releasing loans.[^seed]\n\n## Dated example\n\nOn November 6, 2026, the return sheet and joint count each recorded 24 tools. The key was handed over at 09:10. These observations establish that session's count and handover time only.[^seed]"
+      }
+    ]
+  },
+  "contributions": []
+}

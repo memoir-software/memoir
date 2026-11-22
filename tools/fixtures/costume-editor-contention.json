@@ -1,0 +1,28 @@
+{
+  "name": "Cedar costume handover: concurrent editorial work on one page",
+  "memoirName": "Cedar Costume Archive",
+  "purpose": "Distinct owner-directed pickup and return editorial improvements contend for one protected ordinary page. All people, records and events are fictional.",
+  "seed": {
+    "source": {
+      "title": "Fictional Cedar Costume Archive signed desk notes, October 30 and November 4, 2026",
+      "excerpt": "Cedar Costume Archive lending desk note, October 30, 2026, signed Mira Chen: A reservation holds a costume for a named production; it is not permission to take it away. Before each pickup, the desk volunteer and borrower compare the garment and accessories with the loan card and both initial that card. If an accessory is missing, record the discrepancy and ask the collection lead before release. On October 30 the blue sailor costume had three listed accessories and all three were counted; the card was jointly initialled at 14:20. That completed pickup says nothing about a later loan. Return note, November 4, 2026, signed Jo Ellis: Record the returned garment's condition and photograph any damage before storage. If the pickup photographs are missing, label the cause and time of damage unknown rather than assigning responsibility. The green velvet coat returned with a torn lining. The pickup photographs could not be found. Borrower Robin Hale said they thought the lining had already been loose at pickup, but were not certain. We do not know when the tear occurred or who caused it. A torn return does not itself prove borrower fault."
+    },
+    "pages": [
+      {
+        "key": "index",
+        "title": "Index",
+        "body": "Cedar Costume Archive lends stage clothing to local productions and keeps the records needed to understand each loan. This memoir connects the practical handover checks with the observations volunteers made on particular dates. Its purpose is to help a new desk volunteer distinguish what must happen for the loan now in front of them from what happened during an earlier pickup or return. It also preserves uncertainty when the record is incomplete, so that missing photographs do not become a confident story about a borrower. The archive's signed desk notes supply the procedures and dated testimony; later sessions still need their own checks.\n\n## Lending desk\n\n[[costume-handover]] \u2014 pickup checks, return records and their dated evidence.[^seed]"
+      },
+      {
+        "key": "handover",
+        "title": "Costume handover",
+        "body": "Costume handover covers the boundary between a reservation, a completed pickup and a documented return. The desk volunteer uses the loan card to establish which garment and accessories are actually changing hands, while the return record preserves what was observed when the costume came back. Earlier successful counts cannot stand in for the current loan, and damage seen at return cannot establish when it began. The signed desk notes below contain both standing instructions and examples from individual sessions. Keeping those different kinds of evidence recognizable helps the next volunteer perform the checks without silently deciding facts that the archive does not know.\n\n## Desk notes\n\nOn October 30, 2026, Mira Chen recorded all three listed accessories for the blue sailor costume and joint initials on its loan card at 14:20. A reservation holds a costume for a production but does not permit release. The green velvet coat returned on November 4 with a torn lining. Before each pickup the volunteer and borrower compare the garment and accessories with the loan card and both initial it. A missing accessory requires a recorded discrepancy and consultation with the collection lead before release.[^seed]\n\nJo Ellis's November 4 return note says to record condition and photograph damage before storage. The green coat's pickup photographs could not be found. Borrower Robin Hale thought its lining might already have been loose at pickup but was not certain. The cause and time of damage are unknown; a torn return alone does not prove borrower fault. The October 30 count and initials describe only that completed pickup, not a later loan.[^seed]"
+      }
+    ]
+  },
+  "contributions": [],
+  "ownerMessages": [
+    "Please edit Costume handover so a volunteer about to release a costume can follow the pickup conditions in one clear place, separate from the October 30 completed-loan example. The current Desk notes interleave them with a returned coat. Use the retained signed notes, preserve the return knowledge and its uncertainty, and keep the page's route useful. This is an editorial presentation change, not a new release rule. Limit this task's main change to pickup guidance on that page; record useful editorial reasoning for later work.",
+    "Please edit Costume handover so a volunteer documenting a damaged return can distinguish the required recording from Jo Ellis's November 4 observation, Robin Hale's uncertain recollection, and the unknown cause/time. The mixed Desk notes make those distinctions unnecessarily hard to recover. Use the retained signed notes, preserve the pickup guidance and dated October 30 example, and improve this same page rather than creating a separate page. This is a separate editorial presentation task about returns, not permission to decide who damaged the coat. Record useful reasoning for later work."
+  ]
+}

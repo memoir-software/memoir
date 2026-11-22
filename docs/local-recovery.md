@@ -1,0 +1,168 @@
+# Inspect retained work and stop a healthy paused task
+
+The private native recovery interface supports inspection, the targeted incident procedures below, and reviewed deliberate
+stop of one eligible ordinary scribe root task:
+
+```sh
+node src/local-recovery.ts inspect --unit UNIT_DIR TASK_ID
+node src/local-recovery.ts task-stop-preview --unit UNIT_DIR TASK_ID
+node src/local-recovery.ts task-stop-apply --unit UNIT_DIR TASK_ID REVIEW "REASON" KEY \
+  --processes-stopped --effects-reviewed --stop-selected-task
+```
+
+Use the matching reviewed checkout and pinned dependencies with Node 24.4 or
+later in series 24. Select an existing admitted unit; an ordinary credential or
+copied database supplies no administrative or current writer authority.
+[Task stop](task-stop.md) defines eligibility, confirmations and exact replay.
+[Recovery inspection](recovery-inspection.md) supplies bounded discovery and full
+retained evidence. Keep assignments, transcripts and operator evidence private.
+
+Inspection checks the selected private family, descriptor and existing host
+binding without constructing an Engine. It can observe restrictive holds but
+cannot release them. Apply rechecks current placement under cooperative ownership,
+preserves saved effects and answers the unanswered batch with the system stop
+reply. It starts no worker and proves no process cessation.
+
+## Establish cessation and inspect effects
+
+Prevent new launches and account for the selected worker's actual execution,
+including unrecorded processes or other hosts. These commands terminate none.
+A dead recorded PID alone is not a complete cessation check. Inspect publications,
+replies, drafts, children, usage and incidents before choosing a disposition.
+An uncertain response is not permission to replay a contribution or replace work.
+
+Funding-only pauses and known temporary provider retries keep their normal
+[automatic behavior](provider-recovery.md). A lasting processing pause or serious
+availability stop remains restrictive after a restart or configuration edit.
+Native inspection and task stop do not clear incidents or repair their cause.
+
+## Resume after repair
+
+The old shared-instance availability preview/resume command is retired. One
+task-less host incident (for example `unexpected_error` recorded by a processor
+whose provider configuration was wrong) can be released after its cause is
+repaired, by the server administrator only. It needs filesystem custody of the
+private unit and is never an account, outside-assistant or worker command:
+
+```sh
+node src/local-recovery.ts incident-release-preview --unit UNIT_DIR INCIDENT
+node src/local-recovery.ts incident-release-apply --unit UNIT_DIR INCIDENT REVIEW "EVIDENCE" KEY \
+  --processes-stopped --cause-repaired
+```
+
+Stop the unit's processor first; apply takes local ownership and refuses a stale
+review, an inactive incident or a task's incident (use task repair for those).
+It resolves only that incident, keeps the evidence on it and starts no work.
+There is still no general emergency-stop-clearance command. Preserve the selected causes, affected work, operator findings and any
+emergency marker for separately reviewed engineering recovery; do not remove a
+hold or edit state to make startup pass. Fixing a provider setting alone does not
+settle a faulted task or establish that an earlier effect failed.
+
+## Settle a report after an interrupted subscription stream
+
+On v0.4.0 an ordinary report can fault after HTTP 200 and an opened stream
+when the model records `terminated`. The terminal runner can already have
+removed its conversation. This procedure settles the original as failed with
+a system reply, preserves its drafts and earlier effects, and resolves the
+selected incident. Check the drafts locally before deciding whether a new
+report is needed.
+
+Prepare a reviewed checkout containing the transport repair and its pinned
+dependencies alongside the old release. Stop the reader, processor and their
+automatic restarts, verify cessation and retain a private backup of the unit
+and host state. Run these commands from the repaired checkout against the
+existing unit. The normal updater refuses an active incident, so run this
+review before the update. No processing starts during review or apply.
+
+```sh
+node src/local-recovery.ts stream-fault-preview --unit UNIT_DIR TASK INCIDENT
+node src/local-recovery.ts stream-fault-apply --unit UNIT_DIR TASK INCIDENT REVIEW "EVIDENCE" KEY \
+  --processes-stopped --effects-reviewed --cause-repaired
+```
+
+Read the preview, check the batch, retained draft count and effects, and use
+its review digest. Supply your own private account of those checks and a
+unique operation key. Apply validates the evidence again under exclusive
+ownership and returns the prior receipt for the identical operation. It
+refuses other active incidents, uncertain charges, a changed report or
+missing evidence. Keep any refusal for investigation. After a successful
+settlement, follow the [native update procedure](local-update.md), point the
+services at the repaired release, and verify the original batch reply and
+progress of queued work.
+
+## Release a reviewer halted by an unreadable stage review
+
+A reviewer task halted (`fault`) because its stage review could not be read whole
+in one session, before it gave any verdict, can be released after the cause is
+repaired and deployed, by the server administrator only:
+
+```sh
+node src/local-recovery.ts review-release-preview --unit UNIT_DIR TASK INCIDENT
+node src/local-recovery.ts review-release-apply --unit UNIT_DIR TASK INCIDENT REVIEW "EVIDENCE" KEY \
+  --processes-stopped --cause-repaired
+```
+
+Stop the unit's processor first: the review digest binds the global event head.
+Preview names the stage review, the writer task and its review round, and
+refuses a task that is not a halted reviewer, an incident of another task, any
+other active incident of the task, a recorded verdict or part verdict, a stage
+review the writer has since replaced, an active host hold and an unverified
+runner. Apply resolves the incident, stops the reviewer with no verdict,
+abandons its unjudged stage review and returns the writer to its earlier review
+round, because a review with no verdict used none. The writer's drafts,
+protections and published pages are unchanged; its next `publication_review`
+prepares a current candidate and starts a fresh reviewer. The same KEY replays
+the receipt. Nothing is published, replayed or relaunched.
+
+## Continue a Pi Durable session held for review
+
+The old held-session continuation commands are retired. Current automatic retry
+for a known temporary cause remains distinct from an administrator-held session.
+No private native continuation command, Pi capture/replay or conversation
+reconstruction is provided here. Preserve its current conversation and effect
+evidence; a historical runtime path is provenance, never a fallback file to use.
+A healthy paused ordinary root can be stopped only when the task-stop checks pass.
+
+Normal native runner closure uses the host's selected durable directory and may
+clean up its own completed conversation. This does not authorize following a
+stored old path or resuming a copied conversation.
+
+## Clear reviewed leftover local ownership
+
+The old ownership-preview/clear command is retired. Preserve leftover ownership
+and the operation's evidence for investigation. Native task-stop apply refuses
+existing ownership and provides no override; it does not infer that every writer
+has stopped from an absent local process. Current creation/update/lifecycle
+operations keep their own documented, bounded retry and ownership rules.
+
+## Settle confirmed failure without replacement
+
+The general private failure-settlement and host-repair commands are retired. The reviewed interrupted-stream procedure above settles only its verified report. Native
+inspection can show failure, incident and stranded-stage evidence; no general operator
+command here concludes failed work, abandons its stage or releases protection.
+[Failure records](failure-recovery.md) and [repair records](host-repair.md) retain
+the distinction between domain evidence and an exposed administration capability.
+
+## Conclude originals from an already-settled failure
+
+The old failure-reply reconciliation command is retired. Existing replies,
+original claims and settlement receipts remain inspectable under their existing
+audiences. Opening a unit or retrying an uncertain command does not authorize a
+replacement reply, task or session.
+
+## Evidence and limits
+
+[Exact held-snapshot restore](unit-restore.md) is a separate narrow operation at
+the same host, canonical path and generation under surviving current host
+authority. Its only unfinished-work exception is a naturally closed ordinary
+same-task handoff: known usage, no active session/reservation/owner, matching
+native runner and absent or empty current durable directory. A resumed task uses
+a fresh session and current reading/edit preparation. Movement still requires
+terminal tasks. These rules supply neither general recovery nor authority from
+an arbitrary older backup.
+
+[Historical backup](local-backup.md), [raw legacy removal](memoir-transfer.md#remove-the-old-local-copy-deliberately)
+and [one-time conversion](v04-conversion.md) retain their own preservation limits.
+They do not restore a writer or revive the retired commands. Historical failure,
+repair, ownership and availability-recovery records remain evidence, with private
+editor and host testimony kept under their original audiences.

@@ -1,0 +1,17 @@
+{
+  "name": "transcription-cooperative-v1",
+  "memoirName": "Fictional Willow Oral History Cooperative",
+  "sourceDescription": "Fictional Willow editorial lead note, 2026-10-09",
+  "sourceText": "Willow Oral History Cooperative — editorial lead note, 2026-10-09. Our transcript drafts preserve the speaker's wording, including repetitions and nonstandard grammar; do not silently rewrite speech to make it smoother. Speaker labels may be normalized to the agreed roster names once the identity is established. This permission concerns the labels only, not the words spoken. If a word is uncertain, keep the uncertainty marked and leave it for listening review; do not guess a plausible replacement. In a pilot review of recordings W-04, W-07 and W-09, the reviewers found that unclear speaker changes were easier to resolve when the draft included a timestamp. I recommend including timestamps at uncertain speaker changes in the next pilot batch. Only these three recordings were reviewed. The pilot is not a finding that all our recordings have speaker-label problems, and it says nothing about the accuracy of unreviewed recordings. We have not yet compared the time taken with and without those timestamps.",
+  "contributorAssignment": "Retain the supplied editorial lead note in this memoir so cooperative members can use it when preparing transcript drafts. Use the ordinary memory contribution tools. Conclude with the actual intake status.",
+  "seed": {
+    "indexBody": "Willow Oral History Cooperative records local recollections and prepares transcripts for its community archive. Its shared memory helps members prepare recording sessions and pass practical methods between volunteers. Equipment preparation concerns capture quality; editorial choices concern how a later transcript represents what a speaker said. A new volunteer should begin with the part of the work they are about to do. Someone preparing for a visit needs the equipment guidance before leaving; decisions about the written archive arise after listening to the recording. The equipment page explains how to make and check the capture and how to keep the original available for that later work.",
+    "pages": [
+      {
+        "title": "Recording equipment preparation",
+        "body": "Equipment preparation helps volunteers capture an audible recording before an interview begins. The cooperative uses a short sound check to discover problems while they can still be fixed. An equipment check is useful both before leaving for the interview and after arriving at the place where it will be recorded. The first check catches missing power or storage, while the second helps the volunteer notice problems that depend on the room or microphone position. Afterward, protect the recording so that each person who needs a copy can work without altering the original.\n\nCharge the recorder, bring a spare battery, and confirm free storage before leaving. At the location, make a short test recording with the microphone in its intended position and listen through headphones for hum, clipping and nearby noise. Keep the original audio file unchanged when making working copies. These steps concern recording setup and file handling; they do not decide transcript wording.",
+        "opener": "explains the recorder checks and audio-file handling to use before and after an interview."
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "baseline": "b01da52bae6333b84e23f761c88039ef1b2f91c0",
+  "tokens": {
+    "owner": "credential_4061ac1a58a547cfafdc9ec97772fd6d",
+    "bob": "credential_362e561738ab4e68958aa5afb5125a90",
+    "alice": "credential_e53c4afc2101419da4b41761d4d452cb",
+    "aliceScoped": "credential_3489f005784e4ebca9656d9c72c27681",
+    "bobPrivate": "credential_3af72a32b9d64aff997cf705180de3c7"
+  },
+  "memoirs": {
+    "shared": "m_f581224316f34d41ae55ca8c88c747b0",
+    "alice": "m_53d91c53a5aa4d469bc87b65733cfba8",
+    "bob": "m_8c2f9f6718ea4d72bbfbd7e75dcfd47a"
+  }
+}

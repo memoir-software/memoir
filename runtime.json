@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "connections": {
+    "personal-plan": {
+      "adapter": "chatgpt-subscription",
+      "provider": "openai",
+      "credentialRef": "chatgpt"
+    }
+  },
+  "workloads": {
+    "scribe": {
+      "connection": "personal-plan",
+      "model": "gpt-6.2-sol",
+      "thinkingLevel": "medium"
+    },
+    "editor": {
+      "connection": "personal-plan",
+      "model": "gpt-6.2-sol",
+      "thinkingLevel": "medium"
+    },
+    "system-test": {
+      "connection": "personal-plan",
+      "model": "gpt-5.6-luna",
+      "thinkingLevel": "medium"
+    },
+    "reviewer": {
+      "connection": "personal-plan",
+      "model": "gpt-6.2-sol",
+      "thinkingLevel": "medium"
+    }
+  }
+}

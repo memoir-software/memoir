@@ -1,0 +1,312 @@
+import test from 'node:test';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
+import type {AddressInfo} from 'node:net';
+import assert from 'node:assert/strict';
+import {createModels,type AssistantMessage} from '@earendil-works/pi-ai';
+import {openaiProvider} from '@earendil-works/pi-ai/providers/openai';
+import {chatgptSubscriptionConnection} from '../src/chatgpt-connection.ts';
+import {AuthUnavailable,ConnectionError} from '../src/connection-error.ts';
+import {Engine} from '../src/engine/core.ts';
+import {openUnitEngine} from '../src/unit-engine.ts';
+import {localRecovery} from '../src/local-recovery.ts';
+import {streamFaultPlan} from '../src/stream-fault-recovery.ts';
+import {memoirAvailability} from '../src/availability.ts';
+import {workshopOpening,markdown} from './helpers.ts';
+import {dirname} from 'node:path';
+import type {Dispatcher} from '../src/dispatcher.ts';
+import type {InferenceStream} from '../src/inference-attempt.ts';
+import {setup,attachFixtureResources,runWorker,sendReport,fixtureScribe,dispatcher} from './helpers.ts';
+const models=createModels();models.setProvider(openaiProvider());
+const model=models.getModel('openai','gpt-5.5')!;
+const charge=(m:AssistantMessage)=>['error','aborted'].includes(m.stopReason)?null:1;
+const options={model,thinkingLevel:'medium' as const,maxCalls:20,contextCeiling:32000,charge};
+const event=(data:any)=>`event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`;
+function response(items:any[]){return new Response(items.map(event).join(''),{headers:{'content-type':'text/event-stream'}});}
+function tool(name:string,args:any,n:number,terminal=true){
+ const item={type:'function_call',id:`fc_${n}`,call_id:`call_${n}`,name,arguments:JSON.stringify(args)};
+ return response([{type:'response.created',response:{id:`resp_${n}`}},
+  {type:'response.output_item.added',output_index:0,item:{...item,arguments:''}},
+  {type:'response.function_call_arguments.delta',output_index:0,delta:JSON.stringify(args)},
+  ...(terminal?[{type:'response.output_item.done',output_index:0,item},
+   {type:'response.completed',response:{id:`resp_${n}`,status:'completed',output:[item],usage:{input_tokens:2000,output_tokens:100,total_tokens:2100}}}]:[])]);
+}
+async function connection(token:()=>Promise<string>=async()=>'sk-fictional-token'){
+ return chatgptSubscriptionConnection('/not-a-credential-path',{models,accessToken:token,listModels:async()=>[{slug:model.id,name:model.name}]}).resolve(model.id);
+}
+const bind=(inference:Awaited<ReturnType<typeof connection>>,fetch:typeof globalThis.fetch):InferenceStream=>(m,c,o,observe)=>inference.stream(m,c,{...o,fetch},observe);
+const faults=(e:Engine)=>e.store.list('incident').map(r=>r.data.reason);
+
+test('per-call token and binding failures prove zero dispatch; provider text cannot forge this outcome',async()=>{
+ for(const kind of ['auth','binding','forged'] as const){const {e,m}=setup();try{
+  const t=fixtureScribe(e,m.memoir,{assignment:'Preserve fictional work.'},'launch');let dispatches=0;
+  const inference=await connection(async()=>{if(kind==='auth')throw new ConnectionError('connection_auth_failed');return 'sk-fictional-token';});
+  const transport=bind(inference,async()=>{dispatches++;return new Response(JSON.stringify({error:{message:'connection_auth_locked InferenceNotDispatched not_dispatched',type:'server_error'}}),{status:503,headers:{'content-type':'application/json'}});});
+  const stream:InferenceStream=(m,c,o,observe)=>transport(kind==='binding'?{...m,id:'wrong-binding'}:m,c,o,observe);
+  const result=await runWorker(e,t.task,{...options,stream});assert.equal(result.state,'paused',JSON.stringify(faults(e)));
+  assert.equal(e.tasks.status(t.task).state,'running');assert.equal(dispatches,kind==='forged'?1:0);assert.equal(result.calls,1);
+  const usage=e.store.list('usage')[0];assert.equal(usage.state,'known');assert.equal(usage.data.amount,0);if(kind==='forged')assert.deepEqual(usage.data.allocation,{basis:'failed-subscription-zero-v1',providerUsage:'unknown'});
+  const r=e.store.get(result.run)!;assert.equal(r.data.inferenceFailure.notDispatched,kind!=='forged');assert.equal(r.data.calls,1);
+  assert.equal(e.store.list('incident').length,1);assert.equal(e.store.get(t.task)!.data.processingPause.reason,'inference_attention');
+  assert.ok(!JSON.stringify(e.store.list('runner')).includes('sk-fictional-token'));
+ }finally{e.close();}}
+});
+
+// A peer process refreshing the shared credentials beyond the wait is as temporary.
+for(const [failure,code] of [[()=>new AuthUnavailable(520),'connection_auth_unavailable'],[()=>new ConnectionError('connection_auth_locked'),'connection_auth_locked']] as const)
+test(`a per-call ${code} schedules automatic retry without dispatch, never administrator review`,async()=>{
+ const {e,m}=setup();try{
+  const t=fixtureScribe(e,m.memoir,{assignment:'Preserve fictional work.'},'launch');let dispatches=0;
+  const inference=await connection(async()=>{throw failure();});
+  const stream=bind(inference,async()=>{dispatches++;return new Response('',{status:500});});
+  const result=await runWorker(e,t.task,{...options,stream});assert.equal(result.state,'paused',JSON.stringify(faults(e)));
+  assert.equal(dispatches,0);const r=e.store.get(result.run)!;assert.equal(r.data.inferenceAttention.code,code);
+  const pause=e.store.get(t.task)!.data.processingPause;assert.equal(pause.next,'automatic_retry');
+  // One such failure without a Retry-After delays only its own task.
+  assert.equal(r.data.providerRetry.nextRetryAt,pause.nextRetryAt);assert.equal(e.resource(e.store.get(t.task)!.data.resource)!.data.providerRetry,undefined);
+ }finally{e.close();}
+});
+
+test('a per-call refresh Retry-After lengthens the shared automatic retry delay',async()=>{
+ const {e,m}=setup();try{
+  const t=fixtureScribe(e,m.memoir,{assignment:'Preserve fictional work.'},'launch');
+  const inference=await connection(async()=>{throw new AuthUnavailable(503,120000);});
+  const result=await runWorker(e,t.task,{...options,stream:bind(inference,async()=>new Response('',{status:500}))});assert.equal(result.state,'paused');
+  const retry=e.resource(e.store.get(t.task)!.data.resource)!.data.providerRetry;
+  assert.equal(Date.parse(retry.nextRetryAt)-Date.parse(retry.at),120000);
+  assert.equal(e.store.get(t.task)!.data.processingPause.nextRetryAt,retry.nextRetryAt);
+ }finally{e.close();}
+});
+
+for(const failureKind of ['socket-tool','unterminated-tool','named-text','named-tool','structured-text','structured-tool','successful-tool-control'])
+test(failureKind==='successful-tool-control'?'a completed recovery proposal actually changes the scratchpad and finishes the report':`pinned Pi preserves effects and context across ${failureKind} retry without executing failed proposals`,async tc=>{
+ tc.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T00:00:00Z')});
+ const fixture=setup();let e=fixture.e;const {m,path}=fixture;
+ try{
+  const request=sendReport(e,fixture.s.token,'Investigate and reply without a page change.',{sources:[{title:'Fictional no-change evidence',content:'The fixture requires no new page.'}],pages:['index']}).batch;
+  const t=fixtureScribe(e,m.memoir,{assignment:'Inspect fictional memory and finish without changes.',batch:request},'launch');
+  const replacement='The completed seventh call deliberately replaces the prior scratchpad.';
+  assert.equal(e.store.get(request)!.data.kind,'report');assert.equal(e.store.get(t.task)!.data.role,'report');
+  const inference=await connection();let dispatches=0;
+  const stream=bind(inference,async(_url,init)=>{
+   dispatches++;
+   const actions:[string,any][]=[['read',{page:'sys_index'}],['read',{page:'sys_report'}],['task_scratchpad',{text:'Prior durable work must survive.'}],
+    ['batch_read',{}],['batch_read',{}],
+    ['item_confirm',{item:1,result:'not_saved',reason:'The fictional investigation concluded with no page change.'}],['task_scratchpad',{text:replacement}],['task_finish',{outcome:'success',completion:'Completed the same report after the seventh call.'}]];
+   const [name,args]=actions[dispatches-1];
+   if(dispatches===7 && failureKind==='socket-tool'){
+    const partial=await tool(name,args,dispatches,false).text();
+    const server=createServer((_req,res)=>{
+     res.writeHead(200,{'content-type':'text/event-stream'});res.write(partial);
+    });
+    server.listen(0,'127.0.0.1');await once(server,'listening');
+    tc.after(()=>server.close());
+    const opened=await fetch('http://127.0.0.1:'+ (server.address() as AddressInfo).port);
+    // Headers and proposal bytes have arrived. No terminal event follows.
+    setTimeout(()=>server.closeAllConnections(),30);
+    return opened;
+   }
+   if(dispatches!==7||failureKind==='unterminated-tool'||failureKind==='successful-tool-control')return tool(name,args,dispatches,dispatches!==7||failureKind==='successful-tool-control');
+   const text=failureKind.endsWith('text'),item=text
+    ?{type:'message',id:'partial_message',role:'assistant',content:[]}
+    :{type:'function_call',id:'fc_7',call_id:'call_7',name,arguments:JSON.stringify(args)};
+   return response([{type:'response.created',response:{id:'resp_7'}},
+    {type:'response.output_item.added',output_index:0,item},
+    ...(text?[{type:'response.content_part.added',output_index:0,content_index:0,part:{type:'output_text',text:''}},
+     {type:'response.output_text.delta',output_index:0,content_index:0,delta:'Fictional failed assistant text'}]:
+     [{type:'response.output_item.done',output_index:0,item}]),
+    failureKind.startsWith('named')?{type:'error',code:null,message:'An error occurred while processing your request. You can retry your request.',param:null,sequence_number:5}:
+     {type:'response.failed',response:{id:'resp_7',status:'failed',error:{code:'server_error',message:'Fictional server failure.'},usage:null}}]);
+  });
+  const result=await runWorker(e,t.task,{...options,stream});
+  const toolResults=e.store.db.prepare("SELECT data FROM events WHERE subject=? AND type='tool_result' ORDER BY seq").all(t.task).map(r=>JSON.parse(String(r.data)));
+  for(const [i,prior] of toolResults.entries())assert.equal(prior.isError,false,`Call ${i+1} must have succeeded: ${JSON.stringify(prior)}`);
+  assert.deepEqual(toolResults.map(prior=>prior.name),['read','read','task_scratchpad','batch_read','batch_read','item_confirm',...(failureKind==='successful-tool-control'?['task_scratchpad','task_finish']:[])]);
+  const results=toolResults.map(prior=>prior.result);
+  if(failureKind==='successful-tool-control'){
+   // Same actor, report and six preceding calls as each failed proposal. This
+   // proves call seven can change state; an invalid draft would prove nothing.
+   assert.equal(result.state,'finished',JSON.stringify(faults(e)));assert.equal(result.calls,8);assert.equal(dispatches,8);assert.equal(results.length,8);
+   assert.equal(e.store.get(t.task)!.data.scratchpad,replacement);assert.equal(e.store.get(request)!.state,'replied');
+   assert.equal(e.store.get(request)!.data.confirmations[1].result,'not_saved');
+   assert.equal(e.store.list('draft').length,0);assert.equal(e.store.list('publication').length,0);
+   assert.equal(e.store.list('usage').length,8);assert.equal(e.store.get(t.task)!.data.spent,8);
+   assert.equal(e.store.db.prepare("SELECT COUNT(*) n FROM events WHERE subject=? AND type='reply'").get(t.task)!.n,1);return;
+  }
+  assert.equal(result.state,'paused',JSON.stringify(e.store.get(result.run)!.data.inferenceFailure));assert.equal(results.length,6);
+  const r=e.store.get(result.run)!,session=r.data.session;
+  assert.equal(r.data.calls,7);
+  assert.equal(e.store.get(t.task)!.data.scratchpad,'Prior durable work must survive.');assert.equal(e.store.list('draft').length,0);
+  assert.equal(e.store.db.prepare("SELECT COUNT(*) n FROM events WHERE subject=? AND type='tool_result'").get(t.task)!.n,6);
+  const confirmation=e.store.get(request)!.data.confirmations[1];assert.ok(confirmation);
+  const priorResults=results.map(result=>result.content[0].text);
+  assert.deepEqual(JSON.parse(priorResults[2]),{saved:true}); // The original scratchpad call actually succeeded.
+  const links=e.store.list('read-links',{actor:session});assert.deepEqual(links.map(r=>r.parent).sort(),['sys_index','sys_report']);
+  const reads=JSON.stringify(links),credits=e.store.db.prepare('SELECT * FROM credits WHERE session=? ORDER BY page').all(session);assert.deepEqual(credits.map(r=>r.page),['sys_index','sys_report']);
+  const failed=e.store.db.prepare("SELECT data FROM events WHERE subject=? AND type='model_message' ORDER BY seq DESC LIMIT 1").get(t.task)!,last=JSON.parse(String(failed.data));
+  if(failureKind==='socket-tool'){
+   assert.equal(last.errorMessage,'terminated');
+   assert.ok(r.data.inferenceFailure.facts.some((f:any)=>f.type==='stream_interrupted'&&f.code==='UND_ERR_SOCKET'));
+  }
+  assert.equal(last.stopReason,'error');assert.ok(last.content.some((x:any)=>x.type===(failureKind.endsWith('text')?'text':'toolCall')));
+  if(!failureKind.endsWith('text')){const proposal=last.content.find((x:any)=>x.type==='toolCall');assert.equal(proposal.name,'task_scratchpad');assert.deepEqual(proposal.arguments,{text:replacement});}
+  assert.equal(r.data.inferenceFailure.facts.some((x:any)=>x.type==='terminal'),failureKind.startsWith('structured'));
+  assert.equal(e.store.get(t.task)!.data.processingPause.next,'automatic_retry');
+  assert.ok(r.data.inferenceFailure.facts.some((x:any)=>x.type==='stream_open'));
+  e.close();e=openUnitEngine(dirname(path));attachFixtureResources(e,fixture.hostPath);let auto=0;
+  const supervisor=dispatcher(e,undefined,async()=>{auto++;},()=>{throw Error('Unexpected supervisor error');});
+  try{
+   for(let i=0;i<4;i++){e.notifyResourceChange();e.fund(m.memoir,1,`extra-${i}`);await supervisor.reconcile();await supervisor.idle();}
+   assert.equal(auto,0);assert.equal(dispatches,7);
+   // Policy charge is known zero; funding notifications cannot bypass backoff.
+   assert.equal(e.store.get(`usage:${t.task}:${result.run}:7`)!.data.amount,0);await supervisor.reconcile();await supervisor.idle();assert.equal(auto,0);
+  }finally{supervisor.dispose();}
+  tc.mock.timers.tick(30000);
+  let resumed=0;
+  const continued=await runWorker(e,t.task,{...options,resumeRun:result.run,stream:bind(inference,async(_url,init)=>{
+   const payload=JSON.parse(String(init?.body));resumed++;
+   if(resumed===1){
+    for(const text of priorResults)assert.ok(payload.input.some((x:any)=>x.type==='function_call_output'&&x.output===text),text);
+    assert.ok(payload.input.some((x:any)=>x.role==='user'&&JSON.stringify(x).includes('inference_continuation')));
+    assert.ok(!payload.input.some((x:any)=>x.call_id==='call_7'));assert.ok(!JSON.stringify(payload).includes('No result provided'));
+    assert.ok(!JSON.stringify(payload).includes('Fictional failed assistant text'));
+    assert.equal(e.store.get(t.task)!.data.processingPause,undefined);
+   }
+   return tool('task_finish',{outcome:'success',completion:'Completed the same task with prior work preserved.'},8);
+  })});
+  assert.equal(continued.state,'finished',JSON.stringify(faults(e)));assert.equal(continued.calls,8);assert.equal(resumed,1);
+  assert.equal(e.store.get(result.run)!.data.session,session);assert.equal(e.store.get(t.task)!.data.scratchpad,'Prior durable work must survive.');
+  assert.equal(JSON.stringify(e.store.list('read-links',{actor:session})),reads);
+  assert.deepEqual(e.store.db.prepare('SELECT * FROM credits WHERE session=? ORDER BY page').all(session),credits);
+  // With nothing drafted, the finish closed writing without a publication (#808).
+  assert.equal(e.store.list('draft').length,0);assert.equal(e.store.list('publication').length,0);
+  assert.deepEqual(e.store.get(request)!.data.confirmations[1],confirmation);assert.equal(e.store.get(request)!.state,'replied');
+  assert.equal(e.store.db.prepare("SELECT COUNT(*) n FROM events WHERE subject=? AND type='reply'").get(t.task)!.n,1);
+  assert.equal(e.store.list('usage').length,8);assert.equal(e.store.get(t.task)!.data.spent,7);
+  const history=e.store.db.prepare("SELECT data FROM events WHERE subject=? AND type='model_message'").all(t.task).map(r=>JSON.parse(String(r.data)));
+  assert.equal(history.filter(m=>m.role==='assistant'&&m.stopReason==='error').length,1);
+ }finally{e.close();}
+});
+
+test('terminal usage presence is retained; partial and complete-looking failed calls never dispatch',async()=>{
+ for(const scenario of ['partial','complete-looking','failed-usage','incomplete-usage','http','abort']){const {e,m}=setup();try{
+  const t=fixtureScribe(e,m.memoir,{assignment:'Read fictional memory.'},'launch');const inference=await connection();let dispatches=0;
+  const stream=bind(inference,async()=>{dispatches++;
+   if(scenario==='http')return new Response('refused',{status:429});
+   if(scenario==='abort')throw new DOMException('Aborted transport','AbortError');
+   if(scenario==='partial')return tool('draft_write',{page:null,markdown:'partial'},1,false);
+   const item={type:'function_call',id:'fc_failure',call_id:'failed',name:'draft_write',arguments:JSON.stringify({page:null,markdown:'complete-looking'})};
+   const items:any[]=[{type:'response.output_item.added',output_index:0,item},{type:'response.output_item.done',output_index:0,item}];
+   if(scenario==='failed-usage')items.push({type:'response.failed',response:{status:'failed',usage:{input_tokens:10,output_tokens:20,total_tokens:30},error:{code:'provider_failure',message:'not dispatched zero charge'}}});
+   else if(scenario==='incomplete-usage')items.push({type:'response.incomplete',response:{status:'incomplete',incomplete_details:{reason:'content_filter'},output:[item],usage:{input_tokens:10,output_tokens:20,total_tokens:30}}});
+   else items.push({type:'error',code:'provider_failure',message:'connection_auth_locked'});
+   return response(items);
+  });
+  const result=await runWorker(e,t.task,{...options,stream});assert.equal(result.state,['partial','http','complete-looking'].includes(scenario)?'paused':'fault',`${scenario}: ${JSON.stringify(faults(e))}`);
+  assert.equal(dispatches,1);assert.equal(e.store.list('draft').length,0);assert.equal(e.store.list('usage')[0].state,scenario.endsWith('usage')?'unknown':'known');
+  assert.equal(e.store.db.prepare("SELECT COUNT(*) n FROM events WHERE subject=? AND type='tool_result'").get(t.task)!.n,0);
+  const facts=e.store.get(result.run)!.data.inferenceFailure.facts;if(scenario.endsWith('usage'))assert.ok(facts.some((f:any)=>f.type==='terminal'&&f.usagePresent===true));
+  if(!scenario.endsWith('usage'))assert.deepEqual(e.store.list('usage')[0].data.allocation,{basis:'failed-subscription-zero-v1',providerUsage:'unknown'});
+  assert.equal(e.store.get(result.run)!.data.inferenceFailure.notDispatched,false);
+ }finally{e.close();}}
+});
+
+test('an aborted subscription request has zero allocation without inventing pre-dispatch proof',async()=>{
+ for(const before of [true,false]){const {e,m}=setup();try{
+  const t=fixtureScribe(e,m.memoir,{assignment:'Fictional abort boundary.'},'launch'),inference=await connection(),controller=new AbortController();let dispatched=0;
+  if(before)controller.abort();
+  const stream:InferenceStream=(m,c,o,observe)=>inference.stream(m,c,{...o,signal:controller.signal,fetch:async()=>{dispatched++;controller.abort();throw new DOMException('Aborted','AbortError');}},observe);
+  const result=await runWorker(e,t.task,{...options,stream});assert.equal(result.state,'fault');assert.equal(dispatched,before?0:1);
+  const r=e.store.get(result.run)!;// Pi Models' lazy auth/setup wrapper flattens an already-aborted signal to
+  // error; the opened provider path reports aborted. Neither spelling proves a charge.
+  const last=JSON.parse(String(e.store.db.prepare("SELECT data FROM events WHERE subject=? AND type='model_message' ORDER BY seq DESC LIMIT 1").get(t.task)!.data));
+  assert.equal(last.stopReason,before?'error':'aborted');assert.equal(r.data.inferenceFailure.notDispatched,false);assert.equal(e.store.list('usage')[0].state,'known');assert.equal(e.store.list('usage')[0].data.allocation.providerUsage,'unknown');assert.equal(e.store.list('draft').length,0);
+ }finally{e.close();}}
+});
+
+
+test('successful unknown charges and non-subscription failures do not inherit failure allocation',async()=>{
+ for(const subscription of [false,true]){const {e,m}=setup();try{
+  const task=fixtureScribe(e,m.memoir,{assignment:'Fictional allocation boundary.'},'launch').task;
+  const inference=await connection();
+  const stream=subscription?bind(inference,async()=>tool('read',{page:'sys_index'},1)):
+    async()=>{throw new Error('subscription_route failed-subscription-zero-v1');};
+  await runWorker(e,task,{...options,charge:()=>null,stream});
+  const usage=e.store.list('usage')[0];assert.equal(usage.state,'unknown');assert.equal(usage.data.amount,null);assert.equal(usage.data.allocation,undefined);
+ }finally{e.close();}}
+});
+
+test('trusted fetch connection failures schedule recovery, while arbitrary throws and aborts do not',async()=>{
+ for(const code of ['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EAI_AGAIN','UNCLASSIFIED','AbortError']){
+  const {e,m}=setup();try{
+   const task=fixtureScribe(e,m.memoir,{assignment:'Fictional provider connection failure.'},'launch').task;
+   const inference=await connection();
+   const result=await runWorker(e,task,{...options,stream:bind(inference,async()=>{
+    if(code==='AbortError')throw new DOMException('Operator abort','AbortError');
+    throw new TypeError('fetch failed',{cause:{code}});
+   })});
+   const r=e.store.get(result.run)!;
+   assert.equal(!!r.data.providerRetry,!['UNCLASSIFIED','AbortError'].includes(code),code);
+   assert.equal(e.store.list('usage')[0].state,'known');assert.equal(e.store.list('incident').length,['UNCLASSIFIED','AbortError'].includes(code)?1:0);
+  }finally{e.close();}
+ }
+});
+
+test('explicit exhausted quota, billing and identity failures override HTTP retry status',async()=>{
+ for(const message of ['insufficient_quota: You exceeded your current quota.','Billing limit reached.','Invalid API key.','Permission denied.']){
+  const {e,m}=setup();try{
+   const task=fixtureScribe(e,m.memoir,{assignment:'Fictional unavailable entitlement.'},'launch').task;
+   const inference=await connection();
+   const result=await runWorker(e,task,{...options,stream:bind(inference,async()=>new Response(JSON.stringify({error:{message,code:'insufficient_quota'}}),{status:429,headers:{'content-type':'application/json'}}))});
+   assert.equal(e.store.get(result.run)!.data.providerRetry,undefined,message);assert.equal(e.store.get(task)!.data.processingPause.next,'administrator_review');
+  }finally{e.close();}
+ }
+});
+
+test('a v0.4.0 interrupted subscription report can be settled once while retaining four drafts',async()=>{
+ const {e,m,s,directory}=setup();
+ const batch=sendReport(e,s.token,'Retain fictional workshop notes.',{pages:['index']}).batch;
+ const task=e.tasks.launchBatch(batch,'launch').task;
+ let calls=0;
+ const inference=await connection();
+ const result=await runWorker(e,task,{...options,stream:bind(inference,async()=>{
+   calls++;
+   if(calls===1)return tool('read',{page:m.index},calls);
+   if(calls<=5)return tool('draft_write',{page:null,markdown:markdown('Workshop '+calls,workshopOpening)},calls);
+   // v0.4.0 retained the flat error and the opened response, without a
+   // trusted socket code. A generic body error models that historical record.
+   return new Response(new ReadableStream({pull(c){c.error(Error('terminated'));}}),{headers:{'content-type':'text/event-stream'}});
+ })});
+ try{
+  assert.equal(result.state,'fault');
+  const incident=e.store.list('incident')[0].id;
+  const drafts=e.store.list('draft');assert.equal(drafts.length,4);
+  const plan=streamFaultPlan(e.store.db,task,incident);
+  assert.deepEqual(plan.blockers,[]);assert.equal(plan.retainedDrafts,4);
+  const usage=e.store.get('usage:'+task+':'+result.run+':6')!;
+  usage.state='unknown';e.store.put(usage);
+  assert.ok(streamFaultPlan(e.store.db,task,incident).blockers.includes('stream_fault_unverified_attempt'));
+  usage.state='known';e.store.put(usage);
+  assert.throws(()=>e.store.transaction(()=>{
+   const other=e.tasks.alarm(task,'Different fault.').incident;
+   assert.ok(streamFaultPlan(e.store.db,task,incident).blockers.includes('stream_fault_other_incidents'));
+   assert.ok(streamFaultPlan(e.store.db,task,other).blockers.includes('stream_fault_incident'));
+   throw Error('rollback negative control');
+  }),/rollback negative control/);
+  const preview:any=await localRecovery(['stream-fault-preview','--unit',directory,task,incident]);
+  assert.equal(preview.eligible,true);assert.equal(preview.retainedDrafts,4);
+  const apply=['stream-fault-apply','--unit',directory,task,incident,preview.review,'Reviewed the four retained drafts and installed the transport repair.','settle-once',
+   '--processes-stopped','--effects-reviewed','--cause-repaired'];
+  await assert.rejects(()=>localRecovery(apply.slice(0,-1)),{code:'recovery_usage'});
+  await assert.rejects(()=>localRecovery(apply.map(x=>x===preview.review?'outdated':x)),{code:'stale_release_review'});
+  const receipt:any=await localRecovery(apply);
+  assert.deepEqual(receipt.answered,[batch]);assert.equal(receipt.relaunched,false);
+  assert.deepEqual(await localRecovery(apply),receipt);
+  assert.equal(e.store.get(task)!.state,'failed');assert.equal(e.store.get(batch)!.data.reply.failed,true);
+  assert.deepEqual(e.store.list('draft'),drafts);assert.equal(e.store.list('publication').length,0);
+  assert.equal(e.store.get(incident)!.state,'resolved');assert.equal(memoirAvailability(e.store,m.memoir),null);
+  assert.equal(e.store.list('runner').length,1);assert.equal(e.store.list('task').filter(t=>t.data.batch===batch).length,1);
+  const next=sendReport(e,s.token,'A separate queued request.').batch;
+  assert.ok(e.tasks.launchBatch(next,'fresh-report').task);
+ }finally{e.close();}
+});

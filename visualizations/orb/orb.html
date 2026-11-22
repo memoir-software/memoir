@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Memoir Orb</title>
+<style>
+* { box-sizing: border-box }
+html,body { height:100%; margin:0; background:#080d14; color:#e2ede9; font:15px/1.45 Inter,system-ui,sans-serif }
+main { position:relative; height:100%; min-height:360px; overflow:hidden }
+canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab }
+canvas:active { cursor:grabbing }
+header,footer { position:absolute; left:clamp(20px,5vw,82px); right:clamp(20px,5vw,82px); display:flex; align-items:center; justify-content:space-between; gap:18px; pointer-events:none }
+header { top:clamp(18px,4vh,46px); border-bottom:1px solid #a8bcc52e; padding-bottom:16px }
+h1 { font-family:Georgia,serif; font-size:clamp(29px,4vw,46px); letter-spacing:-.055em; font-weight:400; line-height:1; margin:0 }
+h1 i { color:#a8d9ce; font-weight:400 }
+footer { bottom:clamp(16px,4vh,44px); align-items:end }
+p { margin:3px 0; color:#aebfc6; font-size:clamp(11px,1.3vw,14px) }
+strong { font:400 clamp(22px,3vw,37px)/1.15 Georgia,serif; color:#e6ecea }
+button { pointer-events:auto; color:#e2ede9; border:1px solid #a8bcc55c; background:#111b25; border-radius:24px; padding:8px 15px; cursor:pointer; font:inherit; white-space:nowrap }
+button:focus-visible,canvas:focus-visible { outline:2px solid #a8d9ce; outline-offset:-3px }
+@media(max-width:520px) { footer {align-items:center} footer p {max-width:225px} button {font-size:13px} }
+</style>
+<main>
+<canvas tabindex="0" aria-label="Page connections in three dimensions. Drag or use the arrow keys to rotate."></canvas>
+<header><h1>Memoir <i>Orb</i></h1><button id="save">Save image</button></header>
+<footer><div><p><!-- snapshot label --></p><strong id="count"></strong><p>Each light is a page. Warm lights changed in the past week.</p></div><button id="motion"></button></footer>
+</main>
+<script type="application/json" id="shape">/* numeric snapshot */</script>
+<script>/* drawing code */</script>
+</html>
