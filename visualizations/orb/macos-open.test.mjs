@@ -10,7 +10,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {snapshotLocation} from './macos-open.mjs';
 
-test('macOS opens the matching cached Orb before refresh and preserves it on failure',{skip:process.platform!=='darwin'},async t=>{
+test('macOS opens the matching cached Orb before refresh and preserves it on failure',{skip:!['darwin','linux'].includes(process.platform)},async t=>{
   const dir=await mkdtemp(join(tmpdir(),'orb-menu-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   let reject=false,openedBeforeRefresh=false;
@@ -37,7 +37,9 @@ test('macOS opens the matching cached Orb before refresh and preserves it on fai
   const setToken=token=>writeFile(connection,JSON.stringify({endpoint:'http://127.0.0.1:'+server.address().port+'/v1/commands',token}),{mode:0o600});
   await setToken('fictional-first');
   await writeFile(hook,`import cp from 'node:child_process';import {syncBuiltinESMExports} from 'node:module';import {writeFileSync} from 'node:fs';
-const run=cp.spawnSync;cp.spawnSync=(cmd,args,opts)=>{if(cmd==='/usr/bin/open'){writeFileSync(process.env.ORB_TEST_OPEN,args[0]);return {status:0};}return run(cmd,args,opts);};syncBuiltinESMExports();`);
+const run=cp.spawnSync;cp.spawnSync=(cmd,args,opts)=>{if(cmd==='/usr/bin/open'){writeFileSync(process.env.ORB_TEST_OPEN,args[0]);return {status:0};}
+if(cmd==='/usr/bin/lockf'&&process.platform==='linux')return run('flock',['-w',args[2],...args.slice(3)],opts);
+return run(cmd,args,opts);};syncBuiltinESMExports();`);
   const cli=fileURLToPath(new URL('macos-open.mjs',import.meta.url));
   const launch=(...args)=>promisify(execFile)(process.execPath,[cli,'--connection',connection,'--directory',dir,...args],{
     env:{...process.env,NODE_OPTIONS:'--import='+pathToFileURL(hook).href,ORB_TEST_OPEN:opened},
