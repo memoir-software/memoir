@@ -4,9 +4,12 @@
  * versions hold only the commit and report its short hash as the version. A
  * development checkout has no RELEASE and reports null for both. */
 import {readFileSync} from 'node:fs';
+export function isReleaseCommit(value:unknown):value is string {
+  return typeof value==='string'&&value.length===40&&/^[0-9a-f]{40}$/.test(value);
+}
 export function parseRelease(text:string):{version:string;commit:string}|null{
   const words=text.trim().split(/\s+/),commit=words.at(-1)??'';
-  if(!/^[0-9a-f]{40}$/.test(commit))return null;
+  if(!isReleaseCommit(commit))return null;
   if(words.length===1)return {version:commit.slice(0,7),commit};
   return words.length===2&&/^v\d+(\.\d+)*$/.test(words[0])?{version:words[0],commit}:null;
 }

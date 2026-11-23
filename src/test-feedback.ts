@@ -1,6 +1,7 @@
 import type {Engine,Context} from './engine/core.ts';
 import {digest,fail,id,row,type RecordRow} from './store.ts';
 import {feedbackDeliveryRecord,type SubmittedFeedback} from './feedback-delivery.ts';
+import {isReleaseCommit,release} from './release.ts';
 
 /** Explicit host opt-in. A multi-memoir native context shares one obligation. */
 export function enrollDogfood(e:Engine,session:string,context=`internal:${session}`){
@@ -38,7 +39,7 @@ export function closeDogfood(e:Engine,session:string,completed:boolean|'stop_obs
  * for the instance developers. Only deliberately submitted text enters shared
  * storage, with its sender's account and memoir IDs in its data, never its
  * columns, so no per-memoir selection carries it. */
-export function recordFeedback(e:Engine,session:RecordRow<Context>,text:string,submission?:{key:string;at:string}) {
+export function recordFeedback(e:Engine,session:RecordRow<Context>,text:string,submission?:{key:string;at:string;intakeRelease?:string}) {
  return e.store.transaction(()=>{
  const status=dogfoodStatus(e,session.id);if(!status.enabled)fail('dogfood_not_enabled');
  const feedback=submission?'feedback_'+digest(JSON.stringify([session.memoir,session.id,submission.key])).slice(0,32):id('feedback');
@@ -46,8 +47,15 @@ export function recordFeedback(e:Engine,session:RecordRow<Context>,text:string,s
  const submitted:SubmittedFeedback={text,at:submission?.at??e.now(),role:session.data.role,account:session.actor,memoir:session.memoir,...(host?{host}:{})};
  e.feedbackStore.transaction(()=>{
   const prior=e.feedbackStore.get(feedback);
-  if(prior){if(JSON.stringify(prior.data)!==JSON.stringify(submitted))fail('feedback_operation_reused');return;}
-  e.feedbackStore.put(row('developer-feedback',feedback,'',submitted,'',status.context!,'shared'));
+  if(prior){
+    // A cross-store replay preserves the original observation of the build.
+    const {intakeRelease:_,...original}=prior.data;
+    if(JSON.stringify(original)!==JSON.stringify(submitted))fail('feedback_operation_reused');
+    return;
+  }
+  const intakeRelease=submission?submission.intakeRelease:release;
+  const retained=isReleaseCommit(intakeRelease)?{...submitted,intakeRelease}:submitted;
+  e.feedbackStore.put(row('developer-feedback',feedback,'',retained,'',status.context!,'shared'));
   e.feedbackStore.put(feedbackDeliveryRecord(feedback,submitted));
  });
  e.store.event(session.memoir,session.actor,['report'].includes(session.data.role)?'memoir':'private',session.data.task??session.id,'test_feedback',

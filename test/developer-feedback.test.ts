@@ -29,13 +29,13 @@ test('feedback inspector is read-only and allowlisted; it names the sender, whil
   const sent=send('A generalized refusal should identify the next operation.','stable');assert.deepEqual(send('A generalized refusal should identify the next operation.','stable'),sent);
   const first={feedback:e.feedbackStore.list('developer-feedback')[0].id};
   send('Everything went smoothly; no further suggestions.','second');closeDogfood(e,s.session,true);
-  const stored=e.feedbackStore.get(first.feedback)!;stored.data.secret='SECRET_EXTRA_FIELD';stored.data.transcript='PRIVATE_TRANSCRIPT';e.feedbackStore.put(stored);
+  const stored=e.feedbackStore.get(first.feedback)!;stored.data.intakeRelease='PRIVATE_INVALID_RELEASE';stored.data.secret='SECRET_EXTRA_FIELD';stored.data.transcript='PRIVATE_TRANSCRIPT';e.feedbackStore.put(stored);
   e.store.put(row('unrelated','private-row',m.editor,{text:'RAW_PRIVATE_MEMORY'}));
   e.feedbackStore.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');const before=readFileSync(path);
   const view=inspectDeveloperFeedback(path,0,1),text=JSON.stringify(view);assert.ok(view.next);assert.equal(view.items.length,1);assert.equal(inspectDeveloperFeedback(path,Number(view.next)).items.length,1);
   assert.deepEqual(view.items[0].sender,{account:a.account});
   assert.equal(view.recentContexts[0].status,'completed');assert.equal(view.recentContexts[0].reflection,'retained');
-  for(const privateText of ['OLD_PRIVATE_TEXT','SECRET_EXTRA_FIELD','PRIVATE_TRANSCRIPT','RAW_PRIVATE_MEMORY',a.token,s.session])assert.equal(text.includes(privateText),false,privateText);
+  for(const privateText of ['OLD_PRIVATE_TEXT','PRIVATE_INVALID_RELEASE','SECRET_EXTRA_FIELD','PRIVATE_TRANSCRIPT','RAW_PRIVATE_MEMORY',a.token,s.session])assert.equal(text.includes(privateText),false,privateText);
   assert.deepEqual(readFileSync(path),before);assert.throws(()=>inspectDeveloperFeedback(path,-1));assert.throws(()=>inspectDeveloperFeedback(path,0,101));
   assert.equal(e.store.db.prepare("SELECT count(*) n FROM events WHERE type='test_feedback' AND json_extract(data,'$.text')='OLD_PRIVATE_TEXT'").get()!.n,1);
  }finally{e.close();}
