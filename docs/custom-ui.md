@@ -298,7 +298,7 @@ should carry, so they are separate operations of the same surface, not commands
   `NAME.md` and Obsidian resolves its `[[NAME]]` links. Validate filenames and
   constrain writes to a new private staging directory. Preserve the previous
   copy and local edits; never silently overwrite or delete an existing vault.
-- `{"operation":"reading_history"}` returns a private `memoir-reading-history-1` result. Its `sessions` array covers up to 50 dated external reading contexts for the signed-in account in its home memoir, newest first. Each entry contains `startedAt` (UTC), `pages` (current local page IDs), and `ordered`. When every included page has a recorded delivery event, `ordered` is true and pages follow their first delivery. Otherwise the IDs describe membership. Display the start time in the viewer’s timezone. The operation takes no arguments and creates no AI reading credit.
+- `{"operation":"reading_history"}` returns a private `memoir-reading-history-1` result. Its `sessions` array covers up to 50 dated external reading contexts for the signed-in account in its home memoir, newest first. Each entry contains `startedAt` (UTC), `pages` (current local page IDs), and `ordered`. When every included page has a recorded delivery event, `ordered` is true and pages follow their first delivery. Otherwise the IDs describe membership. Display the start time in the viewer’s timezone. Owners and members receive only their own dated sessions. Account and memoir overrides are refused. The operation takes no arguments and creates no AI reading credit.
 - `{"operation":"readable_export"}`: the complete readable package, with
   optional `memoir` and `linkRoot`. The response,
   `application/vnd.memoir-readable-export-1`, streams frames: one JSON

@@ -33,6 +33,17 @@ test('a member generates an offline snapshot through the real account endpoint',
     endpoint: 'http://127.0.0.1:' + service.address().port + '/v1/commands',
     token: member.token,
   }), {mode:0o600});
+  const second = engine.createAccount(unit.memoir, 'Another fictional reader', false);
+  const history = (token, args={}) => fetch('http://127.0.0.1:'+service.address().port+'/v1/commands',{
+    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({operation:'reading_history',...args}),
+  });
+  assert.deepEqual((await (await history(second.token)).json()).result.sessions,[]);
+  for (const args of [{account:engine.accountCredential(member.token).id},{memoir:unit.memoir},{scope:'memoir'}]) {
+    const response=await history(second.token,args);
+    assert.equal(response.ok,false);
+    assert.ok(!(await response.text()).includes(root));
+  }
   const run = () => exec(process.execPath, [cli, '--connection', connection, '--out', out]);
   await run();
   const html = await readFile(out, 'utf8');

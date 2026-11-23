@@ -266,6 +266,10 @@ test('account telemetry filters group membership and start dates before counting
       {startedAt:now,ordered:false,pages:[mine.id]},
     ]);
     assert.deepEqual(f.e.readingHistoryForAccount(f.owner.token).sessions,[]);
+    const ownerSession=f.e.contexts.open(f.owner.token,'owner-orb-context').session;
+    seedRead(f.e.store,memoir,other.id,ownerSession,now);
+    assert.deepEqual(f.e.readingHistoryForAccount(f.owner.token).sessions,[{startedAt:now,ordered:false,pages:[other.id]}]);
+    assert.ok(f.e.readingHistoryForAccount(f.a.token).sessions.every(history=>!history.pages.includes(other.id)));
     const credential=f.e.store.get(digest(f.a.token))!;credential.state='revoked';f.e.store.put(credential);
     assert.equal(f.call('reading_sample').value.error,'unavailable');
   }finally{f.close();}
