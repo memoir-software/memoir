@@ -37,7 +37,7 @@ test('a member generates an offline snapshot through the real account endpoint',
   await run();
   const html = await readFile(out, 'utf8');
   const data = JSON.parse(html.match(/window\.MEMOIR_DATA=(.+?);<\/script>/)[1]);
-  assert.ok(data.memoirs.personal.pages.length > 0);
+  assert.ok(Object.values(data.memoirs)[0].pages.length > 0);
   for (const text of [member.token, unit.ordinary.root, unit.memoir, 'Fictional secret workshop']) {
     assert.ok(!html.includes(text));
   }
@@ -51,4 +51,54 @@ test('a member generates an offline snapshot through the real account endpoint',
   assert.equal(privateData.memoirs.personal.pages.find(p=>p.id===root).body, engine.page(root).body);
   assert.ok(!detailed.includes(member.token));
   assert.equal(await readFile(out, 'utf8'), html);
+});
+
+test('a named connection catalog offers ordinary memoirs separately and samples only its home', async t => {
+  const {createServer} = await import('node:http');
+  const dir = await mkdtemp(join(tmpdir(), 'orb-chooser-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const requests = [];
+  const server = createServer(async (req,res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const {operation, input, memoir} = JSON.parse(body);
+    const account = req.headers.authorization.slice(7);
+    requests.push({operation, command:input?.command, memoir, account});
+    let result;
+    if (operation === 'current_pages') {
+      const id = memoir || account;
+      result = {format:'memoir-current-pages-1',memoir:{id,name:id,index:'root'},pages:[
+        {id:'root',title:id+' index',name:'index',parent:null,body:'Opening of '+id,links:[]},
+      ]};
+    } else if (operation === 'contract') result = {api:'fiction',teaching:'fiction',version:1};
+    else {
+      const catalog = {format:'memoir-catalog-1',items:[
+        {id:account,home:true,tree:true,kind:'ordinary'},
+        {id:'editor',tree:true,kind:'editor'},
+        {id:'system',tree:false,kind:'system'},
+        ...(account==='north'?[{id:'field',tree:true,kind:'ordinary'}]:[]),
+      ]};
+      const packet = input.command==='memoirs'?catalog:input.command==='structure'
+        ?{readActivity:{available:false}}:{format:'memoir-reading-sample-1',scope:'mine',nodes:[]};
+      result={result:{content:[{type:'text',text:JSON.stringify(packet)}]}};
+    }
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify({result}));
+  });
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  for (const name of ['north','south']) {
+    await writeFile(join(dir,name),JSON.stringify({endpoint:'http://127.0.0.1:'+server.address().port+'/v1/commands',token:name}),{mode:0o600});
+  }
+  const config=join(dir,'routes'),out=join(dir,'index.html');
+  await writeFile(config,JSON.stringify({connections:{north:'north',south:'south'}}),{mode:0o600});
+  await exec(process.execPath,[cli,'--connection',config,'--private-details','--out',out]);
+  const html=await readFile(out,'utf8');
+  const data=JSON.parse(html.match(/window\.MEMOIR_DATA=(.+?);<\/script>/)[1]);
+  assert.deepEqual(Object.values(data.memoirs).map(m=>m.name),['north','field','south']);
+  assert.deepEqual(requests.filter(r=>r.operation==='current_pages').map(r=>[r.account,r.memoir]),[
+    ['north',undefined],['north','field'],['south',undefined],
+  ]);
+  assert.equal(requests.filter(r=>r.command==='reading_sample').length,2);
+  assert.ok(!html.includes('data-scene="both"'));
 });
