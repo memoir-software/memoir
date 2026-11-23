@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadConnection, accountCommand } from '../atlas/server.mjs';
 import { applyViewerBrand } from '../brand.mjs';
-import { orbGraph, crossLinks, demo, sessionSamples } from './graph.mjs';
+import { orbGraph, crossLinks, demo } from './graph.mjs';
 
 // The default account export keeps only relationships and coarse recency.
 export function shapeOf(snapshot, now = Date.now()) {
@@ -37,14 +37,26 @@ function portableMemoir(shape) {
   return { name: 'Memoir snapshot', index: pages.find(p => p.p === null)?.id, portable: true, pages };
 }
 
-async function currentPages(account, memoir) {
+async function inspectAccount(account, request) {
   const response = await fetch(account.endpoint, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
-    headers: { Authorization: 'Bearer ' + account.token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ operation: 'current_pages', memoir }),
+    method:'POST', redirect:'error', signal:AbortSignal.timeout(60000),
+    headers:{Authorization:'Bearer '+account.token,'Content-Type':'application/json'},
+    body:JSON.stringify(request),
   });
-  if (!response.ok) throw new Error('Memoir refused the snapshot (HTTP ' + response.status + ').');
-  const result = (await response.json()).result;
+  if (!response.ok) throw Error('Memoir refused the request (HTTP '+response.status+').');
+  return (await response.json()).result;
+}
+
+async function sessionHistory(account) {
+  try {
+    const result = await inspectAccount(account, {operation:'reading_history'});
+    if (result?.format === 'memoir-reading-history-1' && Array.isArray(result.sessions)) return result.sessions;
+  } catch { /* Older servers can supply the graph without chronological history. */ }
+  return null;
+}
+
+async function currentPages(account, memoir) {
+  const result = await inspectAccount(account, {operation:'current_pages', memoir});
   if (result?.format !== 'memoir-current-pages-1' || !Array.isArray(result.pages)) {
     throw new Error('The server returned an unsupported current-page snapshot.');
   }
@@ -170,11 +182,7 @@ async function main() {
           continue;
         }
         const key = id ? slot+'/'+id : slot;
-        const signal = AbortSignal.timeout(8000);
-        const sessions = id ? [] : await sessionSamples(async () => {
-          const packet = await accountCommand(account, 'reading_sample', {scope:'mine', ids:true}, fetch, signal);
-          return JSON.parse(packet.content[0].text);
-        });
+        const sessions = id ? null : await sessionHistory(account);
         entries[key] = {result, reads:id ? null : await readership(account), sessions};
       }
     }

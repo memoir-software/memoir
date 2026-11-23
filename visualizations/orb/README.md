@@ -18,6 +18,8 @@ Replace `--demo` with `--connection /private/connection.json`. A named connectio
 
 The default portable snapshot contains numbered pages, relationships and coarse recency. Add **`--private-details`** for a private reading copy. It contains the selected memoir's name, identifiers, titles, complete page bodies including footnote definitions, update times, and available reading activity. Keep this HTML with your private data.
 
-The detailed snapshot requests up to six reading samples for the signed-in account in each connection’s home memoir. Each sample lights the delivered pages and the branches connecting them. When the server supplies first-visit order, the lights arrive in that order. When history contains membership alone, the subtree lights together. Identical sampled traces appear once. The branches depict the current tree. The snapshot can show the graph even when no session history is available. Viewing a snapshot creates no AI reading credit.
+The graph opens at rest. Cross-reference sparks appear when a page is hovered or selected. **Replay sessions** appears when the signed-in account has dated history. It starts at the newest session and continues toward the oldest, with each session’s start time in the viewer’s local timezone. A wave lights the visited subtree while the surrounding tree dims. Pause, resume, or stop at any point. Playback stops after the last session.
+
+Private snapshots include up to 50 recent dated external reading contexts for each configured account’s home memoir. First deliveries determine visit order where retained. With only delivery membership, the wave expands by depth through the current hierarchy. Earlier servers without the `reading_history` operation still supply the graph. Viewing the snapshot creates no AI reading credit.
 
 The renderer, layout and fictional demonstration are based on Seb Boyer's original Orb.

@@ -46,7 +46,10 @@ test('a member generates an offline snapshot through the real account endpoint',
   await exec(process.execPath, [cli, '--connection', connection, '--private-details', '--out', privateOut]);
   const detailed = await readFile(privateOut, 'utf8');
   const privateData = JSON.parse(detailed.match(/window\.MEMOIR_DATA=(.+?);<\/script>/)[1]);
-  assert.deepEqual(privateData.memoirs.personal.sessions, [{ordered:true, pages:[root]}]);
+  const [replay] = privateData.memoirs.personal.sessions;
+  assert.ok(Number.isFinite(Date.parse(replay.startedAt)));
+  assert.deepEqual(replay.pages,[root]);
+  assert.equal(replay.ordered,true);
   assert.ok(!detailed.includes(session));
   assert.equal(privateData.memoirs.personal.pages.find(p=>p.id===root).body, engine.page(root).body);
   assert.ok(!detailed.includes(member.token));
@@ -70,7 +73,8 @@ test('a named connection catalog offers ordinary memoirs separately and samples 
       result = {format:'memoir-current-pages-1',memoir:{id,name:id,index:'root'},pages:[
         {id:'root',title:id+' index',name:'index',parent:null,body:'Opening of '+id,links:[]},
       ]};
-    } else if (operation === 'contract') result = {api:'fiction',teaching:'fiction',version:1};
+    } else if (operation === 'reading_history') result = {format:'memoir-reading-history-1',sessions:[]};
+    else if (operation === 'contract') result = {api:'fiction',teaching:'fiction',version:1};
     else {
       const catalog = {format:'memoir-catalog-1',items:[
         {id:account,home:true,tree:true,kind:'ordinary'},
@@ -99,6 +103,6 @@ test('a named connection catalog offers ordinary memoirs separately and samples 
   assert.deepEqual(requests.filter(r=>r.operation==='current_pages').map(r=>[r.account,r.memoir]),[
     ['north',undefined],['north','field'],['south',undefined],
   ]);
-  assert.equal(requests.filter(r=>r.command==='reading_sample').length,2);
+  assert.equal(requests.filter(r=>r.operation==='reading_history').length,2);
   assert.ok(!html.includes('data-scene="both"'));
 });

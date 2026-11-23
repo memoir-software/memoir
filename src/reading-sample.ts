@@ -6,7 +6,7 @@ const sampleLimit=200;
 const group="coalesce(json_extract(s.data,'$.readingGroup'),s.id)";
 const activePage="p.kind='page' AND p.state='active' AND p.memoir=$memoir";
 
-interface SampleNode {id:string;title:string;parent:string|null;delivered:boolean;firstVisit?:number}
+interface SampleNode {id:string;title:string;parent:string|null;delivered:boolean}
 
 /** The caller holds an authenticated snapshot of the account's own memoir.
  * Sample uniformly among eligible contexts, independent of how many pages
@@ -50,14 +50,5 @@ export function readingSample(store:Store,memoir:string,index:string,audience:Re
     nodes.push({id:String(row.id),title:String(row.title),parent:row.parent===null?null:String(row.parent),delivered:!!row.delivered});
   }
   result.truncated=rows.length>sampleLimit;
-  // Credits retain the most recent delivery. Only the original recorded event
-  // sequence can establish first visits, including ties in the wall clock.
-  const delivered=new Map(nodes.filter(n=>n.delivered).map(n=>[n.id,n]));
-  const order=store.db.prepare(`SELECT json_extract(e.data,'$.page') AS page
-    FROM records s JOIN events e ON e.subject=s.id AND e.memoir=s.memoir
-    WHERE ${filter} AND ${group}=$context AND e.type='page_delivered'
-      AND json_extract(e.data,'$.page') IN (SELECT value FROM json_each($pages))
-    GROUP BY page ORDER BY min(e.seq)`).all({...bindings,context:String(chosen.context),pages:JSON.stringify([...delivered.keys()])});
-  if(order.length===delivered.size)order.forEach((r,i)=>{delivered.get(String(r.page))!.firstVisit=i;});
   return result;
 }

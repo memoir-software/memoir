@@ -6,26 +6,6 @@ function pageText(page) {
   return {body, narrative: body.trim().split(/\n\s*\n/, 1)[0]};
 }
 
-// A sample is confined to one signed-in account. Older servers return the
-// membership of a subtree without order. Keep those pages as one visual step.
-export async function sessionSamples(readSample) {
-  const samples = [], seen = new Set();
-  for (let attempt = 0; attempt < 6; attempt++) {
-    let sample;
-    try { sample = await readSample(); } catch { break; }
-    if (sample?.format !== 'memoir-reading-sample-1' || sample.scope !== 'mine' || !Array.isArray(sample.nodes)) break;
-    const pages = sample.nodes.filter(page => page.delivered);
-    if (!pages.length) break;
-    const ordered = pages.every(page => Number.isInteger(page.firstVisit));
-    if (ordered) pages.sort((a, b) => a.firstVisit - b.firstVisit);
-    const ids = pages.map(page => page.id);
-    const identity = JSON.stringify([ordered, ordered ? ids : [...ids].sort()]);
-    if (!seen.has(identity)) samples.push({ordered, pages: ids});
-    seen.add(identity);
-  }
-  return samples;
-}
-
 const safeName = (name) => name.replace(/[\/\\:#^|\[\]]/g, '-').replace(/^\.+/, '_').slice(0, 180) || 'untitled';
 
 function orbGraph(result, vault, reads) {
@@ -113,9 +93,9 @@ function demo() {
     }
     const reads = !readsOn ? null : {activity: {asOf: new Date(now).toISOString(), earliestIncludedContext: new Date(now - 14 * 24 * 3600e3).toISOString(), decay: {halfLifeDays: 30}},
       pages: new Map(pages.map((p) => { const c = p.parent ? Math.floor(rnd() ** 2 * 40) : 60; return [p.id, {contexts: c, score: c * (0.6 + rnd() * 0.4)}]; }))};
-    const sessions = sections.slice(0, 3).map(([title]) => {
+    const sessions = sections.slice(0, 3).map(([title], i) => {
       const branch = pages.find(p => p.title === title);
-      return {ordered: true, pages: [index, branch.id, ...pages.filter(p => p.parent === branch.id).map(p => p.id)]};
+      return {startedAt:new Date(now-(i*24+2)*3600e3).toISOString(), ordered:true, pages: [index, branch.id, ...pages.filter(p => p.parent === branch.id).map(p => p.id)]};
     });
     return {sessions, result: {format: 'memoir-current-pages-1', memoir: {name: memoirName, index}, contentRevision: 1, pages}, reads};
   };

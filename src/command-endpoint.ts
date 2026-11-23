@@ -77,8 +77,11 @@ export function createCommandEndpoint(engine:Engine,options:{updates?:UpdateAvai
         if(Object.keys(args).some(k=>k!=='memoir')||args.memoir!==undefined&&typeof args.memoir!=='string')throw new MemoirError('invalid_request','current_pages takes an optional memoir.');
         result=engine.currentPagesForAccount(token,args.memoir);
       }
+      else if(operation==='reading_history'&&!principal&&ordinary()&&!Object.keys(args).length){
+        result=engine.readingHistoryForAccount(token);
+      }
       else if(operation==='readable_export'&&!principal&&ordinary()){await readableExport(req,res,token,args,authorized);return;}
-      else throw new MemoirError('invalid_request','Use contract, command, current_pages or readable_export.');
+      else throw new MemoirError('invalid_request','Use contract, command, current_pages, reading_history or readable_export.');
       if(principal)checkDelegatedPrincipal(engine,principal);
       if(!authorized()){reply(401,{error:'unauthorized'});return;}
       reply(200,{result});

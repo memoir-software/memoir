@@ -167,6 +167,10 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
   .tip{top:auto;bottom:calc(90px + var(--path-height,17px));left:var(--gut);width:calc(100% - 2 * var(--gut));max-height:32vh}
   .controls:has(.find:not([hidden])){z-index:1;background:var(--bg);right:var(--gut)}
 }
+.replay-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#session-time{font:400 12px/1.4 var(--memoir-ui);color:var(--fg);font-variant-numeric:tabular-nums}
+.controls:has(#session-time:not([hidden])){max-width:calc(100% - 2 * var(--gut))}
+@media(max-width:760px){.controls{align-items:flex-start}.replay-controls{max-width:calc(100vw - 120px)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -181,6 +185,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
     <div class="row" role="group" aria-label="Projection">
       <button class="icon-btn txt" id="btn-flat" aria-pressed="true">2D</button>
       <button class="icon-btn txt" id="btn-sphere" aria-pressed="false">3D</button>
+    </div>
+    <div class="replay-controls">
+      <button class="act" id="replay" hidden>Replay sessions</button>
+      <button class="act" id="stop-replay" hidden>Stop</button>
+      <time id="session-time" aria-live="polite" hidden></time>
     </div>
     <input class="find" id="find" type="search" placeholder="Find a page" list="titles" autocomplete="off" aria-label="Find a page by title" hidden>
     <datalist id="titles"></datalist>
@@ -573,17 +582,20 @@ function drawLink(pts,color,alpha,f,now,strong,cx,cy,front){
   }
 }
 // Links between pages other than parent and child: faint arcs through the orb, lit when one end is in focus.
-function drawRefs(o,refs,color,now,hot,k=1){
+function drawRefs(o,refs,now,hot,k=1){
+  if(!hot.size)return;
   ctx.lineCap='round';
+  let sparks=0;
   for(const r of refs){
-    const rc=color||r.a.c,c=mix(rc,T.aura,0.45);
-    const on=hot.has(r.a)||hot.has(r.b),da=0.3+0.7*(r.a.fr+r.b.fr)/2,al=(on?0.6:0.075)*da*k*Math.min(r.a.ap??1,r.b.ap??1);
+    if(!hot.has(r.a)&&!hot.has(r.b))continue;
+    const da=0.3+0.7*(r.a.fr+r.b.fr)/2,al=0.36*da*k*Math.min(r.a.ap??1,r.b.ap??1);
     if(al<0.01)continue;
     const m=projQ(o,v3.sc(v3.add(r.a.Pc,r.b.Pc),0.3),v3.sc(v3.add(r.a.Qc,r.b.Qc),0.3)),A=[r.a.px,r.a.py],M=[m[0],m[1]],B=[r.b.px,r.b.py];
-    ctx.globalAlpha=al;ctx.strokeStyle=on?T.fg:c;ctx.lineWidth=on?1:0.7;
+    ctx.globalAlpha=al;ctx.strokeStyle=T.fg;ctx.lineWidth=0.8;
     ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.quadraticCurveTo(M[0],M[1],B[0],B[1]);ctx.stroke();
-    const f=reduce?0.5:((now/(on?1600:6000))+r.ph/TAU)%1,p=qpt(A,M,B,f),env=Math.sin(Math.PI*f);
-    glow(p[0],p[1],on?1.6:1.2,on?T.fg:rc,al*env*(on?1.6:3.5),on?7:5);
+    if(sparks++>=4)continue;
+    const f=reduce?0.5:((now/2200)+r.ph/TAU)%1,p=qpt(A,M,B,f),env=Math.sin(Math.PI*f);
+    glow(p[0],p[1],1.2,T.fg,al*env,5);
   }
 }
 // Available readership adds light without dimming other pages.
@@ -593,8 +605,8 @@ function drawNode(d,now,color,alpha,o={}){
   if(alpha<=0.003)return;
   const fresh=d.fresh,b=breath(d,now),r=nodeR(d,scale)*d.sz*(hover?1.5:1)*b*(1+flash*0.4);
   if(off(d.px,d.py,r*30))return;
-  glow(d.px,d.py,r,color,alpha*(GK*(0.32+0.3*(b-0.84)/0.32)+flash*0.8+(lit?0.35:0)+fresh*0.3),(d.rd===0?16:11)*(0.6+0.4*GK)+flash*8+(lit?5:0)+fresh*4);
-  glow(d.px,d.py,r,color,alpha*0.55*GK,4);
+  glow(d.px,d.py,r,color,alpha*(GK*(0.32+0.3*(b-0.84)/0.32)+flash*0.8+(lit?0.35:0)+fresh*0.3),(d.rd===0?15:9)*(0.6+0.4*GK)+flash*8+(lit?5:0)+fresh*4);
+  glow(d.px,d.py,r,color,alpha*0.46*GK,3.4);
   // Ripples: on the top page and its first branches, and on any page updated recently.
   if(!reduce&&(d.rd<=1||fresh>0.3)){
     const rp=((now/d.rpp)+d.ph/TAU)%1;
@@ -640,37 +652,64 @@ function drawLabels(arrived){
 }
 // Record one subtree per sample. Its paths follow the current page hierarchy.
 function pathTo(top,d){const p=[];let n=d;while(n){p.push(n);if(n===top)break;n=n.parent;}return p.reverse();}
+const sessionDate=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 function resetPlayback(v){
-  const samples=[];
-  for(const sample of DATA.memoirs[v.key].sessions||[]){
-    const pages=sample.pages.map(id=>trees[v.key].byId.get(id)).filter(n=>v.set.has(n));
-    if(pages.length)samples.push({pages,ordered:sample.ordered});
-  }
-  v.play={samples,index:0,step:0,next:0,caption:'',route:new Set(),visited:new Set()};
-  v.trav=[];
+  v.play=null;v.trav=[];
+  const history=DATA.memoirs[v.key].sessions;
+  $('replay').hidden=!history?.length;
+  $('replay').textContent='Replay sessions';$('stop-replay').hidden=true;$('session-time').hidden=true;
 }
-function tickPlayback(v,now,ready){
-  const play=v.play;
+function startSession(v,index){
+  const sessions=DATA.memoirs[v.key].sessions;
+  if(index>=sessions.length){resetPlayback(v);return;}
+  const session=sessions[index];
+  const pages=session.pages.map(id=>trees[v.key].byId.get(id)).filter(Boolean);
+  const arrivals=new Map([[v.top,0]]),visits=new Map();
+  const stride=session.ordered?clamp(12000/(pages.length+1),80,320):420;
+  let end=0;
+  for(const d of pages){
+    for(const node of pathTo(v.top,d)){
+      if(arrivals.has(node))continue;
+      const at=session.ordered?end+stride:node.rd*stride;
+      arrivals.set(node,at);end=Math.max(end,at);
+    }
+    const visit=session.ordered?end:arrivals.get(d);
+    visits.set(d,visit);
+    if(session.ordered)end+=stride*0.5;
+  }
+  v.play={index,arrivals,visits,stride,end,elapsed:reduce?end:0,last:performance.now(),paused:false};
+  $('session-time').dateTime=session.startedAt;
+  $('session-time').textContent=sessionDate.format(new Date(session.startedAt));
+  $('session-time').hidden=false;$('stop-replay').hidden=false;$('replay').textContent='Pause';
+}
+$('replay').onclick=()=>{
+  const v=currentView();
+  if(!v.play){
+    setScene(scene);startSession(v,0);
+  }else{
+    v.play.paused=!v.play.paused;v.play.last=performance.now();
+    $('replay').textContent=v.play.paused?'Resume':'Pause';
+  }
+};
+$('stop-replay').onclick=()=>resetPlayback(currentView());
+function tickPlayback(v,now){
   v.trav=v.trav.filter(tr=>now-tr.t0<tr.per*(tr.path.length-1)+900);
-  if(!ready||!play.samples.length||live.on||rotationPaused||now<play.next)return;
-  if(play.step===-1){
-    play.index=(play.index+1)%play.samples.length;
-    play.route.clear();play.visited.clear();play.step=0;
+  const play=v.play;if(!play)return;
+  if(!play.paused)play.elapsed+=clamp(now-play.last,0,120);
+  play.last=now;
+  if(play.elapsed>=play.end+3400)startSession(v,play.index+1);
+}
+// A sharp wavefront follows actual parent edges and leaves the visited tree lit.
+function drawReplayEdge(play,node,pts,opacity){
+  const arrival=play.arrivals.get(node);
+  if(arrival===undefined)return;
+  const f=clamp(1+(play.elapsed-arrival)/play.stride);
+  if(!f)return;
+  ctx.globalAlpha=0.92*opacity;ctx.strokeStyle=mix(node.c,T.fg,0.72);ctx.lineWidth=1.9;
+  strokeBez(pts,f);
+  if(f<1){
+    const [x,y]=bez(pts,f);glow(x,y,2.8,node.c,opacity,6);dot(x,y,1.8,T.fg,opacity);
   }
-  const sample=play.samples[play.index];
-  play.caption=(DATA.example?'Example session':'Past session')+' · '+(play.index+1)+' / '+play.samples.length;
-  if(!v.hover&&!v.sel)setTicker(play.caption);
-  const sequential=sample.ordered&&!reduce;
-  const arrivals=sequential?[sample.pages[play.step]]:sample.pages;
-  for(const d of arrivals){
-    const path=pathTo(v.top,d);
-    for(const a of path)play.route.add(a);
-    play.visited.add(d);
-    if(sequential)v.trav.push({path,t0:now,per:Math.min(180,650/Math.max(1,path.length-1)),bright:true});
-  }
-  play.step+=arrivals.length;
-  if(play.step===sample.pages.length){play.step=-1;play.next=reduce?Infinity:now+3200;}
-  else play.next=now+900;
 }
 function drawTravelers(v,now,flash,edgeFn){
   if(!v.trav)return;
@@ -892,7 +931,10 @@ function drawTreeView(v,now){
   const linkF=t=>growing?clamp((g-t.vi*STEP)/GROW):1;
   for(const d of nodes)d.ap=appear(d);
   updateOrb(v,now,nodes,appear);
-  tickPlayback(v,now,!growing);
+  tickPlayback(v,now);
+  const play=v.play;
+  const replayLight=play?(reduce?1:Math.min(clamp(play.elapsed/400),clamp((play.end+3400-play.elapsed)/800))):0;
+  const resting=1-0.66*replayLight;
   const onPath=new Set(v.path),kids=new Set(v.sel?(v.sel.children||[]).filter(c=>v.set.has(c)):[]),hovPath=new Set(v.hover?pathTo(top,v.hover):[]);
   const front=growing?-999:hbFront(now,v.R);
   const focus=d=>!v.sel||onPath.has(d)||kids.has(d);
@@ -911,19 +953,23 @@ function drawTreeView(v,now){
   for(const l of ls){
     const t=l.target,f=linkF(t);
     if(f<=0)continue;
-    const strong=onPath.has(t)||hovPath.has(t)||(!live.on&&v.play.route.has(t))||!!lv&&lv.route.has(t),pts=edge3(v,l.source,t),da=(dA(l.source)+dA(t))/2;
-    drawLink(pts,shimmer(t.c,t,now,shim),(strong?1:focus(t)?0.9:0.12)*(strong?Math.max(0.7,da):da)*hd(t)*lvK(t),f,now,strong,v.cxC,v.cyC,front);
+    const strong=onPath.has(t)||hovPath.has(t)||!!lv&&lv.route.has(t),pts=edge3(v,l.source,t),da=(dA(l.source)+dA(t))/2;
+    drawLink(pts,shimmer(t.c,t,now,shim),(strong?1:focus(t)?0.9:0.12)*(strong?Math.max(0.7,da):da)*hd(t)*lvK(t)*resting,f,now,strong,v.cxC,v.cyC,front);
+    if(play)drawReplayEdge(play,t,pts,replayLight);
     // Growing tips: full sparks for the first drawing, softer when a region blooms, so many tips at once stay light rather than a white blob.
     if(f<1){const q=bez(pts,f),tk=v.growDur>3000?0.95:0.95*v.gk;glow(q[0],q[1],2.2,t.c,tk,8);dot(q[0],q[1],1.7,T.spark,tk);}
   }
-  drawRefs(v,v.refs,null,now,new Set([v.sel,v.hover].filter(Boolean)),(v.sel?0.5:1)*(hr?0.5:1));
+  drawRefs(v,v.refs,now,new Set([v.sel,v.hover].filter(Boolean)),(v.sel?0.5:1)*(hr?0.5:1));
   drawTravelers(v,now,flash,(a,b)=>edge3(v,a,b));
   drawMotes(v,now,null,nodes,d=>d.ap*(focus(d)?1:0.2)*hd(d));
   const ns=nodes.slice().sort((a,b)=>a.fr-b.fr);
   for(const d of ns){
     const a=d.ap;if(a<=0)continue;
     const pi=v.path.indexOf(d);
-    drawNode(d,now,shimmer(d.c,d,now,shim),a*(focus(d)?1:0.22)*dA(d)*hd(d)*(hr&&d.reg===hr?1.15:1)*useK(d,top)*lvK(d),{scale:d.s*SK,hover:d===v.hover,lit:(!live.on&&v.play.visited.has(d))||pi>=0&&pi<=pulseK,flash:flash.get(d)||0,folded:d.folded});
+    const arrived=play&&play.elapsed>=(play.arrivals.get(d)??Infinity);
+    const visited=play&&play.elapsed>=(play.visits.get(d)??Infinity);
+    drawNode(d,now,shimmer(d.c,d,now,shim),a*(focus(d)?1:0.22)*dA(d)*hd(d)*(hr&&d.reg===hr?1.15:1)*useK(d,top)*lvK(d)*(arrived?1:resting),{scale:d.s*SK,hover:d===v.hover,lit:visited||pi>=0&&pi<=pulseK,flash:flash.get(d)||0,folded:d.folded});
+    if(visited)dot(d.px,d.py,nodeR(d)*d.sz*d.s*SK*0.51,T.fg,0.95*replayLight);
   }
   // A received page keeps a white halo once its light arrives; search matches glow faintly for a few seconds.
   const arrived=new Set();
@@ -1124,7 +1170,7 @@ function regionAt(x,y,d){
   const n=d||pick(x,y,34);return n&&n!==v.top?n.reg:null;
 }
 function showPath(d){
-  setTicker(d?d.ancestors().reverse().map(n=>n.name).join(' → '):currentView().play?.caption||'');
+  setTicker(d?d.ancestors().reverse().map(n=>n.name).join(' → '):'');
 }
 function setHover(d){
   const v=currentView(),tip=$('tip');
@@ -1414,7 +1460,7 @@ function liveEvent(ev){
   else if(ev.type==='error')liveStep('Error',esc(ev.message),true);
 }
 async function liveAsk(q){
-  liveClear();live.on=live.running=true;liveDraft='';liveSpans=new Map();liveCalls=new Map();
+  resetPlayback(currentView());liveClear();live.on=live.running=true;liveDraft='';liveSpans=new Map();liveCalls=new Map();
   $('ask-steps').innerHTML='';liveAnswer('');$('ask-fine').textContent='';$('ask-body').hidden=false;
   $('ask-go').textContent='Stop';layoutAll(true);
   const ctrl=live.ctrl=new AbortController();
