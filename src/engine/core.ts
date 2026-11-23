@@ -18,7 +18,7 @@ import {systemCorpus,readerContexts,readerContext,readersNote,ownerApplicability
 import {wikiLinks,replaceWikiLinks,retiredLink,retiredName} from '../wiki-links.ts';
 import {exportSnapshot} from '../export-snapshot.ts';
 import {currentPagesSnapshot} from '../current-pages.ts';
-import {readingHistory} from '../reading-history.ts';
+import {readingHistory,type ReadingHistoryQuery} from '../reading-history.ts';
 import {readingSample} from '../reading-sample.ts';
 import type {ReadingAudience,ReadingScope} from '../readership.ts';
 import {structure,pageView,structureReadActivity,type StructureQuery} from '../browsing.ts';
@@ -2764,8 +2764,11 @@ export class Engine {
     if(owner&&scope!=='mine')return {scope:'memoir'};
     return target===account.memoir?{scope:'mine',account:account.id}:null;
   }
-  readingHistoryForAccount(credential:string) {
-    return this.inspectForAccount(credential,undefined,(store,home)=>readingHistory(store,home,this.accountCredential(credential).id));
+  readingHistoryForAccount(credential:string,query:ReadingHistoryQuery={}) {
+    return this.inspectForAccount(credential,undefined,(store,home,allowed)=>{
+      if(!allowed(home))fail('unavailable');
+      return readingHistory(store,home,this.accountCredential(credential).id,query);
+    });
   }
   readingSampleForAccount(credential:string,query:{scope?:ReadingScope;page?:string}) {
     return this.inspectForAccount(credential,undefined,(store,home,allowed)=>{

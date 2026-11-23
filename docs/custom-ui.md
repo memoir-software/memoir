@@ -283,7 +283,7 @@ and page_view loads at most its one bounded body. Fetch on navigation, avoid
 idle polling, and cache by content revision where useful. These are general
 account APIs; no particular visualization or client is required.
 
-## Large outputs: `current_pages` and `readable_export`
+## Account exports
 
 Complete exports and current-page copies can exceed what one command result
 should carry, so they are separate operations of the same surface, not commands
@@ -298,7 +298,7 @@ should carry, so they are separate operations of the same surface, not commands
   `NAME.md` and Obsidian resolves its `[[NAME]]` links. Validate filenames and
   constrain writes to a new private staging directory. Preserve the previous
   copy and local edits; never silently overwrite or delete an existing vault.
-- `{"operation":"reading_history"}` returns a private `memoir-reading-history-1` result. Its `sessions` array covers up to 50 dated external reading contexts for the signed-in account in its home memoir, newest first. Each entry contains `startedAt` (UTC), `pages` (current local page IDs), and `ordered`. When every included page has a recorded delivery event, `ordered` is true and pages follow their first delivery. Otherwise the IDs describe membership. Display the start time in the viewer’s timezone. Owners and members receive only their own dated sessions. Account and memoir overrides are refused. The operation takes no arguments and creates no AI reading credit.
+- `{"operation":"reading_history"}` returns a private `memoir-reading-history-1` result. Its `sessions` array covers up to 50 dated external reading contexts for the signed-in account in its home memoir, newest first. Each entry contains `startedAt` (UTC), `pages` (current local page IDs), and `ordered`. When every included page has a recorded delivery event, `ordered` is true and pages follow their first delivery. Otherwise the IDs describe membership. Display the start time in the viewer’s timezone. Owners and members receive only their own dated sessions. Account and memoir overrides are refused. Set `limit` (1–50, default 50) to bound the number of contexts. To continue backward, pass `next` as `before` until it is null. Cursors belong to the requesting account and memoir. Inspection creates no AI reading credit.
 - `{"operation":"readable_export"}`: the complete readable package, with
   optional `memoir` and `linkRoot`. The response,
   `application/vnd.memoir-readable-export-1`, streams frames: one JSON
@@ -306,6 +306,8 @@ should carry, so they are separate operations of the same surface, not commands
   final line `{"complete":{...}}`. Verify each checksum and require the final
   line. Send `Accept-Encoding: gzip` to reduce transfer size. One export runs at
   a time per server; another gets 503 `export_busy`.
+
+Choose the reading interface by question. `structure` reports aggregate readership for pages and branches. `reading_sample` returns an anonymous example tree and supports the designated owner’s explicit memoir-wide scope. The bulk `reading_history` operation exports a chronological window of personal page deliveries for any authorized account client. Individual contexts can include many pages, so history uses the same HTTP export surface as current pages. It does not disclose reader identities or add timestamped memoir-wide history to the AI tool catalog.
 
 For browsing and one-page display, prefer `structure` and `page_view`: they are
 bounded, resolve links and citations, and need no whole-memoir copy. Use
