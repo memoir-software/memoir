@@ -237,7 +237,9 @@ test('companion-only structural stages deliver the exact policy and changed poli
     assert.throws(()=>e.publish(w.token,r.token,key()),{code:'stale_review'});
     const changed=e.review(w.token,'Clarify policy','Preserve intent with clearer wording.',[],key());assert.notEqual(changed.reviewers![0],r.reviewers![0]);assert.equal(changed.reviewRound,2);assert.throws(()=>e.publish(w.token,changed.token,key()),{code:'independent_review_required'});
     reviewer(e,changed);const pub=e.publish(w.token,changed.token,key());assert.equal(pub.status,'published');
-    const history=e.publicationRead(f.s.token,pub.publication);assert.equal(history.companions.paths.find((p:any)=>p.page===f.detail).old.at(-2).page,f.leaf);
+    const history=e.publicationRead(f.s.token,pub.publication);
+    const summary=e.publicationRead(f.s.token,pub.publication,true);assert.equal(summary.summaryOnly,true);assert.equal('companions' in summary,false);assert.deepEqual(summary.changes,history.changes);
+    assert.equal(history.companions.paths.find((p:any)=>p.page===f.detail).old.at(-2).page,f.leaf);
     assert.match(e.readDocument(f.s.token,f.alpha,'editorial-rules').markdown!,/explicit explanation/);
   }finally{e.close();}
 });

@@ -1268,7 +1268,7 @@ export class Engine {
       if(command==='page_history')result=history.pageHistory(reader.page(args.page,args.snapshot??args.before),args.before,args.limit);
       else if(command==='history_read')result=history.read(reader.page(args.page,args.snapshot),args.snapshot);
       else if(command==='passage_history')result=history.passage(reader.page(args.page,args.snapshot),args.quote,args.snapshot,args.limit);
-      else if(command==='publication_read')result=history.publication(args.publication);
+      else if(command==='publication_read')result=history.publication(args.publication,args.summaryOnly);
       else if(command==='source_read')result=this.sourceRead(token,args.source,archive);
       else if(command==='source_read_part')result=this.sourceReadPart(token,args.source,args.offset,args.limit,args.version,archive);
       else if(command==='source_locate')result=this.sourceLocate(token,args.source,args.quote,args.after,args.limit,args.version,archive);
@@ -1309,8 +1309,8 @@ export class Engine {
   passageHistory(token:string,page:string,quote:string,snapshot?:string,limit=100) {
     return this.store.snapshot(()=>{const s=this.session(token);return this.history(token).passage(this.readTarget(s,page),quote,snapshot,limit);});
   }
-  publicationRead(token:string,publication:string) {
-    return this.store.snapshot(()=>this.history(token).publication(publication));
+  publicationRead(token:string,publication:string,summaryOnly=false) {
+    return this.store.snapshot(()=>this.history(token).publication(publication,summaryOnly));
   }
   structuralWriter(s:RecordRow<Context>) {return s.data.role==='editor'&&!!s.data.task;}
   private writable(s:RecordRow<Context>) {

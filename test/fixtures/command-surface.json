@@ -572,6 +572,10 @@
         "type": "string",
         "minLength": 1
        },
+       "summaryOnly": {
+        "type": "boolean",
+        "description": "Show intent, sources, warnings and revision changes. Omit detailed rule paths and evidence passages."
+       },
        "archive": {
         "anyOf": [
          {
@@ -1903,6 +1907,10 @@
       "properties": {
        "publication": {
         "type": "string"
+       },
+       "summaryOnly": {
+        "type": "boolean",
+        "description": "Show intent, sources, warnings and revision changes. Omit detailed rule paths and evidence passages."
        },
        "archive": {
         "anyOf": [

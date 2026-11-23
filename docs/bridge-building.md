@@ -131,9 +131,14 @@ Startup returns a context ID. Every later call carries that exact ID:
 ```
 
 Each fresh helper or context calls startup itself, without the parent's ID.
-A helper whose assignment already names its reading can send
-`{"command":"startup","arguments":{"indexes":false}}`: it receives the full
-system teaching and the selected memoir names, and reads each needed index explicitly later; contributions there wait for it.
+When an assignment already identifies the relevant memoir and its required reading, a client can defer index delivery for this context. For example, a specialist working only with the workshop memoir can use the following sequence:
+
+```json
+{"command":"startup","arguments":{"indexes":false}}
+{"command":"read","context":"c-example","arguments":{"memoir":"workshop","page":"index"}}
+```
+
+Use the context ID returned by startup. The assistant receives common system teaching and the selected memoir names, follows the workshop index’s preparation, and can open another selected index later if the assignment expands. Contributions to a memoir require reading its index. A general assignment can use default startup to discover which memoirs matter.
 After compaction or context replacement, never reuse the ID: call startup again
 without it and prepare again. A resumed intact context keeps its ID. Never infer that an old read
 still belongs to the present context merely because a summary mentions it.

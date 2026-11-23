@@ -246,6 +246,8 @@ test('publication projection and history checks hide private global bindings and
   const privateWorker=worker(e,privateMemoir.memoir);prepare(e,privateWorker.token,privateMemoir.index);e.prepareEdit(privateWorker.token,privateMemoir.index);e.draft(privateWorker.token,privateMemoir.index,markdown('Index',`${privateContext}\n\nA private secret that must not escape.`),key());const secret=save(e,privateWorker,'Secret summary');
   const w=worker(e,f.m.memoir);prepare(e,w.token,page);e.prepareEdit(w.token,page);e.draft(w.token,page,markdown('Delivery',`${delivery}\n\nDelivery instructions remain as in the prior record.`),key());const publicPub=save(e,w,'Public update');
   prepare(e,s.token,page);const writes=e.store.writes;const projected=e.publicationRead(s.token,publicPub);e.pageHistory(s.token,page);e.passageHistory(s.token,page,'Delivery instructions remain as in the prior record.');assert.equal(e.store.writes,writes);
+  const concise=e.publicationRead(s.token,publicPub,true);assert.equal(concise.summaryOnly,true);assert.deepEqual(concise.changes,projected.changes);assert.deepEqual(concise.sources,projected.sources);assert.equal(e.store.writes,writes);
+  assert.throws(()=>e.publicationRead(s.token,secret,true),/unavailable/);
   assert.equal(JSON.stringify(projected).includes(privateMemoir.index),false);assert.equal('grants' in projected,false);assert.equal('revisions' in projected,false);
   assert.throws(()=>e.publicationRead(s.token,secret),/unavailable/);assert.throws(()=>e.publicationRead(s.token,'pub_unknown'),/unavailable/);
   const privateRevision=e.store.list('revision',{parent:privateMemoir.index}).at(-1)!.id;
