@@ -2744,7 +2744,7 @@
    "page_rename": [
     {
      "name": "page_rename",
-     "description": "Draft a title change and its local named-link updates, retaining identity and history. Read and prepare affected pages and retained drafts named by refusals; editors also protect them. Inspect updatedLinks with draft_read and repair misleading introductions before publication.",
+     "description": "Rename a page and update its local named links, retaining identity and history. Read and prepare affected pages and retained drafts. Editors also protect them. If an opening is short, repair the page named in the refusal in a draft, then retry. Inspect updatedLinks with draft_read and repair misleading introductions before publishing.",
      "parameters": {
       "type": "object",
       "required": [

@@ -6,7 +6,7 @@ import {fixtureEditor} from '../tools/fixture-editor.ts';
 import {openUnitEngine} from '../src/unit-engine.ts';
 import {workerTools} from '../src/runner.ts';
 import {ruleDocument} from '../src/editorial-rule-document.ts';
-import {type Page} from '../src/pages.ts';
+import {contentRevision,type Page} from '../src/pages.ts';
 import type {Engine} from '../src/engine/core.ts';
 const key=()=>crypto.randomUUID();
 const narratives={
@@ -36,6 +36,27 @@ function approve(e:Engine,r:ReturnType<Engine['review']>){
  e.reviewVerdict(w.token,r.token,true,checks,key());e.tasks.finish(w.token,'success','Checked the applicable review scope.',key());return packet;
 }
 function drafts(e:Engine,token:string){return e.store.list<Page>('draft',{actor:e.draftOwner(e.session(token)),state:'active'});}
+
+test('rename names the short opening on a retained referrer and accepts its staged repair',()=>{
+ const f=fixture(),{e,m,travel,other}=f;
+ try{
+  // A published referrer from before the 500-character writing rule.
+  const retained=e.store.get<Page>(other)!;
+  retained.data.body=retained.data.body.replace(narratives.Other,'Check the workshop route.');
+  retained.data.revision=contentRevision(retained.data);
+  e.store.put(retained);
+  const w=start(e,m.memoir);ready(e,w.token,f.pages);
+  assert.throws(()=>e.renamePage(w.token,travel,'Journeys',key()),(error:any)=>{
+   const detail=JSON.parse(error.message);
+   return error.code==='narrative'&&detail.issue==='opening_too_short'&&detail.page===other;
+  });
+  assert.deepEqual(drafts(e,w.token),[]);
+  e.draftEdit(w.token,other,retained.data.revision,[{old:'Check the workshop route.',new:narratives.Other}],key());
+  const renamed=e.renamePage(w.token,travel,'Journeys',key());
+  assert.ok(renamed.updatedLinks.includes(other));
+  assert.match(e.draftRead(w.token,other).markdown!,/\[\[journeys\]\]/);
+ }finally{e.close();}
+});
 
 test('ordinary rename publishes source-backed text and named referrers once with stable identity/history',async()=>{
  const f=fixture(),{e,m,travel,other}=f;try{

@@ -58,6 +58,34 @@ function scribeTool(e:Engine,token:string){
   };
 }
 
+test('edit preparation identifies the rule text delivered for each old and proposed scope',async()=>{
+  const f=fixture(),{e,unit,root,alpha,leaf}=f;
+  try{
+    policy(f,root,'','Introduce the workshop here.');
+    policy(f,alpha,'Keep the date with the observation.');
+    const writer=start(e,fixtureScribe(e,unit.memoir,{assignment:'Check the equipment guidance.'}).task);
+    prepare(e,writer.token,leaf);
+    const call=scribeTool(e,writer.token);
+    const first=await call('edit_prepare',{page:'leaf'});
+    for(const path of [first.old,first.proposed]){
+      assert.deepEqual(path.map((p:{page:string;ruleText:string})=>[p.page,p.ruleText]),
+        [['index','none_applicable'],['alpha','included'],['leaf','absent']]);
+    }
+    assert.equal(first.rules.split('Keep the date with the observation.').length,2);
+    assert.doesNotMatch(first.rules,/Introduce the workshop here/);
+    const repeat=await call('edit_prepare',{page:'leaf'});
+    assert.equal(repeat.rules,'');
+    for(const path of [repeat.old,repeat.proposed]){
+      assert.deepEqual(path.map((p:{ruleText:string})=>p.ruleText),['none_applicable','previously_delivered','absent']);
+    }
+    policy(f,alpha,'Keep the location with the date.');
+    const changed=await call('edit_prepare',{page:'leaf'});
+    assert.equal(changed.old[1].ruleText,'included');
+    assert.notEqual(changed.old[1].revision,first.old[1].revision);
+    assert.match(changed.rules,/Keep the location with the date/);
+  }finally{e.close();}
+});
+
 test('prepared rule observations on descendant pages qualify their shared source for editorial attention',async()=>{
   const f=fixture(),{e,unit,s,root,alpha,beta,leaf,detail}=f;
   try{
