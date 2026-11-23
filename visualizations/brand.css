@@ -1,0 +1,33 @@
+:root {
+  --memoir-display: Georgia, "Times New Roman", serif;
+  --memoir-ui: Arial, Helvetica, sans-serif;
+  --memoir-code: ui-monospace, Menlo, Consolas, monospace;
+}
+.memoir-signature {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  color: #eeeade;
+  font: 400 34px/1 var(--memoir-display);
+  letter-spacing: -1.6px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.memoir-signature svg {
+  width: .8em;
+  height: .8em;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: .65;
+}
+.memoir-signature path { fill: none; opacity: .65; }
+.memoir-signature .viewer-name {
+  align-self: center;
+  color: #d9a47b;
+  font: 400 13px/1 var(--memoir-ui);
+  letter-spacing: normal;
+}
+@media (max-width: 600px) {
+  .memoir-signature { font-size: 31px; }
+}

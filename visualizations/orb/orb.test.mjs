@@ -32,5 +32,6 @@ test('the fictional Orb retains both original example memoirs and their cross-me
   assert.equal(graphs.shared.reads, null);
   const html = await renderOrb({nodes:[[-1, 1]],links:[]});
   assert.match(html, /id="btn-flat"/);
-  assert.match(html, /font\/ttf;base64,/);
+  assert.match(html, /class="memoir-signature"/);
+  assert.match(html, /data:image\/svg\+xml;base64,/);
 });

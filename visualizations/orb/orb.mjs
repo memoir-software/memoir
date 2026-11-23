@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadConnection, accountCommand } from '../atlas/server.mjs';
+import { applyViewerBrand } from '../brand.mjs';
 import { orbGraph, crossLinks, demo } from './graph.mjs';
 
 // The default account export keeps only relationships and coarse recency.
@@ -85,26 +86,12 @@ function detailedDrawing(entries) {
   return {memoirs, cross:crossLinks(raw, memoirs)};
 }
 
-async function embeddedFonts() {
-  const root = new URL('./fonts/', import.meta.url);
-  let css = await readFile(new URL('fonts.css', root), 'utf8');
-  for (const [, name] of css.matchAll(/url\(([^)]+)\)/g)) {
-    const font = await readFile(new URL(name, root));
-    css = css.replace('url(' + name + ')', 'url(data:font/ttf;base64,' + font.toString('base64') + ')');
-  }
-  const notices = await Promise.all(['geist','geistmono','instrumentserif'].map(
-    family => readFile(new URL(family + '-OFL.txt', root), 'utf8')));
-  return css + '\n/* Bundled font licenses\n' + notices.join('\n') + '\n*/';
-}
-
 async function renderDrawing(drawing) {
-  const [template, fonts] = await Promise.all([
-    readFile(new URL('orb.html', import.meta.url), 'utf8'), embeddedFonts(),
-  ]);
+  const template = await readFile(new URL('orb.html', import.meta.url), 'utf8');
+  const branded = await applyViewerBrand(template, 'Orb');
   const json = JSON.stringify({generatedAt: new Date().toISOString(), ...drawing, errors:{}})
     .replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-  return template.replace('/* ORB_FONTS */', () => fonts)
-    .replace('/*MEMOIR_DATA*/null', () => json);
+  return branded.replace('/*MEMOIR_DATA*/null', () => json);
 }
 
 export function renderOrb(shape) {

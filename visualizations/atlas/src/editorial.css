@@ -1,7 +1,7 @@
 .atlas-editorial { color: var(--ink); }
 .atlas-editorial .ed-shell { max-width: 54rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; overflow-wrap: anywhere; }
 .atlas-editorial .ed-content { min-width: 0; }
-.atlas-editorial .ed-heading { font: 400 clamp(1.65rem, 4vw, 2.4rem)/1.15 Georgia, serif; letter-spacing: -.02em; margin: .6rem 0 1.1rem; }
+.atlas-editorial .ed-heading { font: 400 clamp(1.65rem, 4vw, 2.4rem)/1.15 var(--memoir-display); letter-spacing: -.02em; margin: .6rem 0 1.1rem; }
 .atlas-editorial .ed-heading:focus { outline: none; }
 .atlas-editorial .ed-section { margin: 1.7rem 0; }
 .atlas-editorial h3 { margin: 0 0 .55rem; font-size: 1.12rem; font-weight: 600; }
@@ -25,7 +25,7 @@
 .atlas-editorial .ed-back { color: var(--muted); }
 .atlas-editorial .ed-item { padding: 1.05rem 0; border-bottom: 1px solid var(--line); }
 .atlas-editorial .ed-prose { white-space: pre-wrap; margin: .3rem 0; max-height: 45vh; overflow: auto; }
-.atlas-editorial .ed-record { white-space: pre-wrap; overflow: auto; max-height: 65vh; padding: 1rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); font: .82rem/1.5 ui-monospace, monospace; }
+.atlas-editorial .ed-record { white-space: pre-wrap; overflow: auto; max-height: 65vh; padding: 1rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--panel); font: .82rem/1.5 var(--memoir-code); }
 @media (max-width: 560px) {
   .atlas-editorial .ed-shell { padding: .5rem .25rem 2rem; }
   .atlas-editorial .ed-row { gap: .55rem; }

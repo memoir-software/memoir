@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Memoir Orb</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<style>/* ORB_FONTS */</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'none'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- Memoir brand -->
 <!--
   Memoir Orb: the Visual Lab orb drawn from real memoir pages.
   Template for orb.mjs, which fills in MEMOIR_DATA from current-pages and
@@ -34,24 +34,20 @@
   --panel:#0E131B; --line:#253041;
   --personal:#F1B566; --shared:#66D3C2; --fog:#7D8194; --aura:#8FA8FF;
   --accent:var(--shared);
-  --font-display:"Instrument Serif","Iowan Old Style",Georgia,serif;
-  --font-ui:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
-  --font-mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --gut:28px;
   color-scheme:dark;
 }
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--memoir-ui);overflow:hidden;-webkit-font-smoothing:antialiased}
 #cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .ui{position:fixed;inset:0;pointer-events:none}
 
 .top{position:absolute;top:calc(var(--gut) - 6px + env(safe-area-inset-top,0px));left:var(--gut);right:var(--gut);display:flex;justify-content:space-between;align-items:center;gap:12px}
-.mark{font-family:var(--font-display);font-style:italic;font-size:21px;line-height:1;letter-spacing:-0.01em;opacity:.8}
-.meta{font-family:var(--font-mono);font-size:11px;color:var(--muted);letter-spacing:.06em;font-variant-numeric:tabular-nums;text-align:right}
+.meta{font-family:var(--memoir-ui);font-size:11px;color:var(--muted);letter-spacing:.06em;font-variant-numeric:tabular-nums;text-align:right}
 
 /* Breadcrumb of the focused branch: each step refocuses there. */
-.crumbs{position:absolute;top:calc(var(--gut) + 26px + env(safe-area-inset-top,0px));left:var(--gut);right:calc(var(--gut) + 380px);display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;font-family:var(--font-mono);font-size:11px;letter-spacing:.04em;color:var(--muted);pointer-events:auto}
+.crumbs{position:absolute;top:calc(var(--gut) + 38px + env(safe-area-inset-top,0px));left:var(--gut);right:calc(var(--gut) + 380px);display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;font-family:var(--memoir-ui);font-size:11px;letter-spacing:.04em;color:var(--muted);pointer-events:auto}
 .crumbs button{font:inherit;letter-spacing:inherit;color:var(--muted);background:transparent;border:0;padding:3px 0;cursor:pointer;max-width:22ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crumbs button:hover{color:var(--fg)}
 .crumbs b{font-weight:400;color:var(--fg);max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -59,7 +55,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-ui);ov
 .crumbs .x{margin-left:6px;width:20px;height:20px;padding:0;border:1px solid var(--line);border-radius:50%;line-height:1;text-align:center}
 
 .nav{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--gut) - 8px + env(safe-area-inset-bottom,0px));display:flex;gap:26px;pointer-events:auto}
-.nav button{padding:8px 2px;background:transparent;border:0;color:var(--muted);font:400 11px/1 var(--font-mono);letter-spacing:.22em;text-transform:uppercase;position:relative;cursor:pointer;white-space:nowrap}
+.nav button{padding:8px 2px;background:transparent;border:0;color:var(--muted);font:400 11px/1 var(--memoir-ui);letter-spacing:.22em;text-transform:uppercase;position:relative;cursor:pointer;white-space:nowrap}
 .nav button[aria-pressed="true"]{color:var(--fg)}
 .nav button[aria-pressed="true"]::after{content:"";position:absolute;left:50%;bottom:-6px;width:4px;height:4px;border-radius:50%;background:var(--c,var(--accent));transform:translateX(-50%)}
 .nav button:disabled{opacity:.35;cursor:default}
@@ -67,43 +63,43 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 
 .controls{position:absolute;left:var(--gut);bottom:calc(var(--gut) - 10px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;max-width:420px;pointer-events:auto}
 .controls .row{display:flex;align-items:center;gap:8px}
-.ticker{font-family:var(--font-mono);font-size:11px;color:var(--muted);letter-spacing:.04em;min-height:1.5em;font-variant-numeric:tabular-nums;max-width:min(420px,calc(50vw - var(--gut) - 150px));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.icon-btn{width:30px;height:30px;flex:none;border-radius:50%;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);background:transparent;color:var(--muted);font:400 14px/1 var(--font-ui);cursor:pointer;transition:color .2s,border-color .2s;padding:0}
+.ticker{font-family:var(--memoir-ui);font-size:11px;color:var(--muted);letter-spacing:.04em;min-height:1.5em;font-variant-numeric:tabular-nums;max-width:min(420px,calc(50vw - var(--gut) - 150px));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon-btn{width:30px;height:30px;flex:none;border-radius:50%;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);background:transparent;color:var(--muted);font:400 14px/1 var(--memoir-ui);cursor:pointer;transition:color .2s,border-color .2s;padding:0}
 .icon-btn:hover{color:var(--fg);border-color:var(--muted)}
 .icon-btn[aria-pressed="true"]{color:var(--bg);background:var(--fg);border-color:var(--fg)}
-.icon-btn.txt{font:500 11px/1 var(--font-mono);letter-spacing:.02em}
+.icon-btn.txt{font:500 11px/1 var(--memoir-ui);letter-spacing:.02em}
 .pill{display:flex;align-items:center;height:30px;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);border-radius:999px}
-.pill button{width:28px;height:28px;border:0;background:transparent;color:var(--muted);font:400 14px/1 var(--font-ui);cursor:pointer;border-radius:50%}
+.pill button{width:28px;height:28px;border:0;background:transparent;color:var(--muted);font:400 14px/1 var(--memoir-ui);cursor:pointer;border-radius:50%}
 .pill button:hover{color:var(--fg)}
 .pill button:disabled{opacity:.3;cursor:default}
-.pill span{font-family:var(--font-mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
+.pill span{font-family:var(--memoir-ui);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
 .gap{width:6px}
-.find{width:190px;font:400 12px/1 var(--font-ui);color:var(--fg);background:transparent;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);border-radius:999px;padding:8px 12px}
+.find{width:190px;font:400 12px/1 var(--memoir-ui);color:var(--fg);background:transparent;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);border-radius:999px;padding:8px 12px}
 .find::placeholder{color:var(--muted)}
 
 .card{position:absolute;right:var(--gut);top:calc(var(--gut) + 48px + env(safe-area-inset-top,0px));width:min(360px,calc(100% - 2 * var(--gut)));max-height:calc(100% - 190px);overflow:auto;border:1px solid color-mix(in srgb,var(--line) 60%,transparent);border-radius:16px;background:color-mix(in srgb,var(--panel) 72%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:22px 22px 20px;box-sizing:border-box;pointer-events:auto}
 .close{position:absolute;top:14px;right:14px;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:17px;line-height:1;cursor:pointer}
-.c-eyebrow{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding-right:36px}
+.c-eyebrow{display:flex;align-items:center;gap:8px;font-family:var(--memoir-ui);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding-right:36px}
 .c-eyebrow i,.lnk i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
-.card h2{font-family:var(--font-display);font-weight:400;font-size:30px;line-height:1.06;margin:14px 0 8px;text-wrap:balance}
-.crumb{font-family:var(--font-mono);font-size:11px;color:var(--muted);line-height:1.6}
+.card h2{font-family:var(--memoir-display);font-weight:400;font-size:30px;line-height:1.06;margin:14px 0 8px;text-wrap:balance}
+.crumb{font-family:var(--memoir-ui);font-size:11px;color:var(--muted);line-height:1.6}
 .crumb span{opacity:.45;margin:0 3px}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
-.act{font:500 12px/1 var(--font-ui);padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
+.act{font:500 12px/1 var(--memoir-ui);padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
 .act:hover{border-color:var(--muted)}
 .act.primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .card p{font-size:14px;line-height:1.58;margin:14px 0 0}
 .excerpt p{font-size:13.5px;margin:10px 0 0}
 .excerpt p:first-child{font-size:14px;margin-top:14px}
-.card h3{font-family:var(--font-mono);font-weight:400;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px}
+.card h3{font-family:var(--memoir-ui);font-weight:400;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px}
 .facts{display:flex;justify-content:space-between;gap:8px 12px;margin:18px 0 0;padding:12px 0 0;border-top:1px solid var(--line)}
-.facts dt{white-space:nowrap;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.facts dt{white-space:nowrap;font-family:var(--memoir-ui);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .facts dd{margin:5px 0 0;font-size:13px;font-variant-numeric:tabular-nums}
 .links{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.lnk{display:flex;align-items:baseline;gap:9px;width:100%;text-align:left;font:400 13px/1.4 var(--font-ui);color:var(--fg);background:transparent;border:0;padding:4px 0;cursor:pointer}
+.lnk{display:flex;align-items:baseline;gap:9px;width:100%;text-align:left;font:400 13px/1.4 var(--memoir-ui);color:var(--fg);background:transparent;border:0;padding:4px 0;cursor:pointer}
 .lnk:hover{color:var(--accent)}
 .lnk i{transform:translateY(-1px)}
-.lnk small{margin-left:auto;padding-left:10px;font-family:var(--font-mono);font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lnk small{margin-left:auto;padding-left:10px;font-family:var(--memoir-ui);font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .links .more{font-size:12px;color:var(--muted);padding:4px 0 0 16px}
 .card .fine{font-size:12.5px;color:var(--muted);margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .card a{color:var(--accent);text-decoration:none;white-space:nowrap}
@@ -111,50 +107,50 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 
 /* Regions: the view's large branches, listed beside the orb. Hover lights one up; click goes into it. */
 .regions{position:absolute;left:var(--gut);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:1px;width:230px;pointer-events:auto}
-.regions h4{margin:0 0 10px;font:400 10px/1 var(--font-mono);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);opacity:.65}
-.regions button{display:flex;align-items:center;gap:11px;width:100%;font:400 12.5px/1.2 var(--font-ui);color:var(--muted);background:transparent;border:0;padding:6px 0;cursor:pointer;text-align:left;transition:color .25s}
+.regions h4{margin:0 0 10px;font:400 10px/1 var(--memoir-ui);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);opacity:.65}
+.regions button{display:flex;align-items:center;gap:11px;width:100%;font:400 12.5px/1.2 var(--memoir-ui);color:var(--muted);background:transparent;border:0;padding:6px 0;cursor:pointer;text-align:left;transition:color .25s}
 .regions button i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--rc);box-shadow:0 0 9px var(--rc);opacity:.8;transition:opacity .25s,transform .25s}
 .regions button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.regions button small{margin-left:auto;padding-left:12px;font:400 10.5px/1 var(--font-mono);font-variant-numeric:tabular-nums;opacity:.6}
+.regions button small{margin-left:auto;padding-left:12px;font:400 10.5px/1 var(--memoir-ui);font-variant-numeric:tabular-nums;opacity:.6}
 .regions button:hover,.regions button.on{color:var(--fg)}
 .regions button:hover i,.regions button.on i{opacity:1;transform:scale(1.35)}
 .ui.card-open .regions{opacity:.35}
 
-.tip{position:absolute;transform:translate(-50%,calc(-100% - 14px));font:400 10.5px/1 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--fg);white-space:nowrap;text-shadow:0 0 10px var(--bg),0 0 4px var(--bg)}
+.tip{position:absolute;transform:translate(-50%,calc(-100% - 14px));font:400 10.5px/1 var(--memoir-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--fg);white-space:nowrap;text-shadow:0 0 10px var(--bg),0 0 4px var(--bg)}
 .tip small{display:block;margin-top:5px;font-size:9.5px;color:var(--muted);text-align:center}
 /* Orb live: a question to Memoir and the pages it reads, as it reads them. Only when served by orb-live.mjs.
    The question bar sits wide at the top; what Memoir read and its answer open on the right, where cards open. */
 .askbar{position:absolute;top:calc(var(--gut) - 16px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(680px,calc(100% - 2 * var(--gut) - 600px));display:flex;align-items:center;gap:8px;padding:5px 5px 5px 18px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--panel) 82%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 0 30px color-mix(in srgb,var(--accent) 14%,transparent);transition:border-color .2s,box-shadow .2s;pointer-events:auto}
 .askbar:focus-within{border-color:var(--accent);box-shadow:0 0 40px color-mix(in srgb,var(--accent) 26%,transparent)}
 .askbar i{width:7px;height:7px;flex:none;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-.askbar input{flex:1;min-width:0;font:400 15px/1.2 var(--font-ui);color:var(--fg);background:transparent;border:0;padding:9px 2px;outline:none}
+.askbar input{flex:1;min-width:0;font:400 15px/1.2 var(--memoir-ui);color:var(--fg);background:transparent;border:0;padding:9px 2px;outline:none}
 .askbar input::placeholder{color:var(--muted)}
 .askbar .act{padding:10px 18px;font-size:13px}
 .ui.live-on .crumbs{top:calc(var(--gut) + 50px + env(safe-area-inset-top,0px))}
 .live{position:absolute;right:var(--gut);top:calc(var(--gut) + 58px + env(safe-area-inset-top,0px));width:min(380px,calc(100% - 2 * var(--gut)));max-height:calc(100% - var(--gut) - 150px);overflow:auto;border:1px solid color-mix(in srgb,var(--line) 60%,transparent);border-radius:16px;background:color-mix(in srgb,var(--panel) 72%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-sizing:border-box;padding:16px 20px 16px;pointer-events:auto}
 .steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.45;color:var(--muted)}
 .steps li{display:flex;gap:10px;align-items:baseline}
-.steps li>b{flex:none;width:62px;font:400 9.5px/1.6 var(--font-mono);letter-spacing:.14em;text-transform:uppercase;font-weight:400}
+.steps li>b{flex:none;width:62px;font:400 9.5px/1.6 var(--memoir-ui);letter-spacing:.14em;text-transform:uppercase;font-weight:400}
 .steps li.note>span{font-style:italic}
 .steps button{font:inherit;color:var(--fg);background:transparent;border:0;padding:0;cursor:pointer;text-align:left}
 .steps button:hover{color:var(--accent)}
 .answer{font-size:14px;line-height:1.58;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .answer p{margin:0 0 10px}
-.answer code{font:400 12px var(--font-mono)}
-.live .fine{font:400 10.5px/1.4 var(--font-mono);color:var(--muted);letter-spacing:.04em;margin-top:4px}
+.answer code{font:400 12px var(--memoir-code)}
+.live .fine{font:400 10.5px/1.4 var(--memoir-ui);color:var(--muted);letter-spacing:.04em;margin-top:4px}
 .ui.card-open .live{display:none}
 @media (max-width:1180px){
   .ui.live-on .meta{display:none}
   .askbar{width:calc(100% - 2 * var(--gut) - 220px)}
 }
 .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:0 var(--gut);color:var(--muted);font-size:14px;line-height:1.6}
-.empty h1{font-family:var(--font-display);font-weight:400;font-size:34px;color:var(--fg);margin:0 0 8px}
+.empty h1{font-family:var(--memoir-display);font-weight:400;font-size:34px;color:var(--fg);margin:0 0 8px}
 
 @media (max-width:760px){
   :root{--gut:16px}
   .meta{display:none}
-  .crumbs{right:var(--gut)}
-  .controls{right:var(--gut);max-width:none;bottom:calc(var(--gut) + 40px + env(safe-area-inset-bottom,0px))}
+  .crumbs{right:var(--gut);top:calc(var(--gut) + 26px + env(safe-area-inset-top,0px))}
+  .controls{right:var(--gut);max-width:none;bottom:calc(var(--gut) + 30px + env(safe-area-inset-bottom,0px))}
   .ticker{max-width:calc(100vw - 2 * var(--gut))}
   .find{flex:1;width:auto;min-width:0}
   /* Seven controls share one row on a phone: a little tighter so the last ones fit. */
@@ -184,7 +180,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <body>
 <canvas id="cv" role="img" aria-label="Memoirs drawn as slowly rotating orbs of light: each light is a real page, branching out from the memoir's index"></canvas>
 <div class="ui" id="ui">
-  <header class="top"><div class="mark">memoir</div><div class="meta" id="meta"></div></header>
+  <header class="top"><div class="memoir-signature"><!-- Memoir signature --></div><div class="meta" id="meta"></div></header>
   <nav class="crumbs" id="crumbs" aria-label="Focused branch" hidden></nav>
   <nav class="regions" id="regions" aria-label="Regions of this view" hidden></nav>
 
@@ -248,7 +244,7 @@ if(!KEYS.length){$('empty').hidden=false;$('controls').hidden=true;$('nav').hidd
 /* ---------- Helpers ---------- */
 const cv=$('cv'), ctx=cv.getContext('2d');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const UI_FONT='Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
+const UI_FONT=getComputedStyle(document.documentElement).getPropertyValue('--memoir-ui').trim();
 let rotationPaused = false;
 $('btn-motion').onclick = () => {
   rotationPaused = !rotationPaused;

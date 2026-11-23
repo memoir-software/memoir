@@ -1,5 +1,6 @@
 import { build } from "esbuild";
-import { mkdir, copyFile } from "node:fs/promises";
+import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
+import { applyViewerBrand } from "../brand.mjs";
 await mkdir("dist", { recursive: true });
 await build({
   entryPoints: ["src/app.js"],
@@ -10,7 +11,9 @@ await build({
   target: ["es2022"],
 });
 await Promise.all(
-  ["index.html", "style.css", "editorial.css"].map((file) =>
+  ["style.css", "editorial.css"].map((file) =>
     copyFile(`src/${file}`, `dist/${file}`),
   ),
 );
+const template = await readFile("src/index.html", "utf8");
+await writeFile("dist/index.html", await applyViewerBrand(template, "Atlas"));

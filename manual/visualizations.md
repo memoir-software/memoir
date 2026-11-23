@@ -4,6 +4,8 @@
 
 [Orb](../visualizations/orb/README.md) is Seb Boyer’s original visual design. Preserve its sphere, flat disc, transition between them, colors, page lights, branch regions and motion when adapting the interface. Its fictional demo shows Personal, Shared and Both. The default portable account view carries numbered pages, relationships and coarse recent activity. An explicitly selected private-detail view uses page text, titles, source counts and available readership to draw the full original view. Its HTML is private. PNG export captures whatever the canvas currently shows, including visible labels.
 
+Both viewers use the original memoir.page four-node symbol and lowercase Georgia wordmark, with Arial/Helvetica for interface text and graph labels.
+
 ## Current limits
 
 Atlas exposes the measurements the server supplies for the selected account. Owner metrics can be unavailable on older servers. Orb is a snapshot. Motion rotates the drawing, and a new snapshot is needed to show later changes. The two viewers can run locally against fictional data without a provider.
