@@ -165,6 +165,10 @@ export class ConnectionBridge {
     if(pages.length)content.push({type:'text',text:[...(result.selections?['Memoir supplies required instructions first, then required memoir pages, with dependencies before dependents.']:[]),...pages.map(p=>result.selections?`Startup read: read(${JSON.stringify(p.startupRead)})\n\n${p.markdown}`:p.markdown)].join('\n\n')});
     return withSystemDeliveries({...(isError?{isError:true}:{}),content,...(result.selections?{[startupPresentation]:{announcement:0,selections,testing:!!result.testMode,partial:result.status==='partial'} satisfies StartupPresentation}:{})},pages);
   }
+  hostStartupPage(context:string,ref:StartupPage){
+    if(ref.memoir!==this.name)fail('invalid_arguments');
+    return this.bridge.hostInstalledPage(context,ref.page,this.labels(context));
+  }
   private startup(context:string,state:Context,pages:any[],deferred:boolean,targets?:StartupPage[]){
     const testMode=this.testMode,name=this.name;
     try{
@@ -179,7 +183,7 @@ export class ConnectionBridge {
       const reader=this.reader(context);
       if(targets){
         for(const ref of targets){
-          const page=this.engine.contexts.hostScopedPage(reader.token,reader.memoir,ref.page);
+          const page=this.hostStartupPage(context,ref);
           this.prepare(context,page,pages);
         }
       }else if(!deferred)this.prepare(context,reader.index,pages);

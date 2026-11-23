@@ -79,7 +79,7 @@ test('configured startup pages and one-call selections deliver ordered, authoriz
     assert.deepEqual(headings(ordinary),['# beta / index','# beta / guide']);
     assert.match(text(ordinary),/Keep the workshop door closed/);
     assert.match(text(ordinary),/Startup complete\.$/);
-    const selected=await client.call({command:'startup',arguments:{pages:[{memoir:'beta',page:'index'},alpha,guide,guide]}});
+    const selected=await client.call({command:'startup',arguments:{pages:[{memoir:'beta',page:'index'},alpha,{memoir:'beta',page:'[[beta:guide]]'},guide]}});
     assert.deepEqual(headings(selected),['# beta / index','# alpha / index','# beta / guide']);
     assert.equal((text(selected).match(/^# system \/ purpose$/gm)??[]).length,1);
     assert.match(text(selected),/Startup complete\.$/);

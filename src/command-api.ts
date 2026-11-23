@@ -179,7 +179,7 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
         const selected=request.input.arguments?.pages;
         if(validStartupPages(selected)){
           for(const ref of selected)if(ref.memoir===request.alias){
-            try{ordinary.push(engine.contexts.hostScopedPage(reader.token,account.memoir,ref.page));}catch{/* The selection reports unavailable itself. */}
+            try{ordinary.push(entry(connection).bridge.hostStartupPage(context,ref));}catch{/* The selection reports unavailable itself. */}
           }
         }else if(request.input.arguments?.indexes!==false)ordinary.push(engine.memoir(account.memoir).data.index);
         const targets=target?[target]:[session.data.entry,...(options.testMode||request.teachingTest?['sys_testing']:[]),...ordinary];

@@ -106,6 +106,9 @@ export class MemoryBridge {
   }
   private labels(reader:Reader){const labels:Record<string,string>={};for(const [name,id] of this.namespace(reader))labels[id]??=name;return labels;}
   hostMemoirBindings(context:string){const r=this.hostReader(context);return [...this.namespace(r)].map(([name,memoir])=>({name,memoir}));}
+  hostInstalledPage(context:string,page:string,labels:Record<string,string>){
+    return this.scopedPage(this.hostReader(context),this.installedName,page,labels);
+  }
   hostReadPage(context:string,page:string,labels?:Record<string,string>){const r=this.hostReader(context);return this.engine.read(r.token,page,labels??this.labels(r));}
   private reader(context:string) {
     let reader=this.readers.get(context);
