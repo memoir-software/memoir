@@ -148,6 +148,9 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 
 @media (max-width:760px){
   :root{--gut:16px}
+  /* Keep the original camera bounds when the scene has no region legend. */
+  .top{min-height:21px}
+  .top .memoir-signature{position:absolute;top:0;left:0}
   .meta{display:none}
   .crumbs{right:var(--gut);top:calc(var(--gut) + 26px + env(safe-area-inset-top,0px))}
   .controls{right:var(--gut);max-width:none;bottom:calc(var(--gut) + 40px + env(safe-area-inset-bottom,0px))}
