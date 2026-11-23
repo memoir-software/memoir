@@ -50,9 +50,24 @@ async function inspectAccount(account, request) {
 async function sessionHistory(account) {
   try {
     const result = await inspectAccount(account, {operation:'reading_history'});
-    if (result?.format === 'memoir-reading-history-1' && Array.isArray(result.sessions)) return result.sessions;
+    if (result?.format === 'memoir-reading-history-1' && Array.isArray(result.sessions) && result.sessions.length) return result.sessions;
   } catch { /* Older servers can supply the graph without chronological history. */ }
-  return null;
+  // Retained deliveries can outlive their timestamps. Earlier servers also
+  // provide samples without chronology. In both cases keep that distinction.
+  const samples=[],seen=new Set(),signal=AbortSignal.timeout(8000);
+  try {
+    for(let attempt=0;attempt<4;attempt++){
+      const packet=await accountCommand(account,'reading_sample',{scope:'mine',ids:true},fetch,signal);
+      const sample=JSON.parse(packet.content[0].text);
+      if(sample.format!=='memoir-reading-sample-1'||sample.scope!=='mine')break;
+      const pages=sample.nodes.filter(n=>n.delivered&&typeof n.id==='string').map(n=>n.id).sort();
+      if(!pages.length)return samples;
+      const key=JSON.stringify(pages);
+      if(!seen.has(key))samples.push({sampled:true,ordered:false,pages,truncated:sample.truncated===true});
+      seen.add(key);
+    }
+  } catch { /* A timeout can still leave a usable partial set. */ }
+  return samples.length?samples:null;
 }
 
 async function currentPages(account, memoir) {
