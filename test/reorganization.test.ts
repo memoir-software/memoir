@@ -893,6 +893,7 @@ test('a continuing structural writer reads the published base beside its draft w
   // Published preparation comes first; the drafted index has a different base.
   const withheld=e.baseRead(next.token,leaf) as any;
   assert.equal(withheld.status,'withheld');assert.deepEqual(withheld.missing.map((p:any)=>p.id),[m.index]);
+  assert.doesNotMatch(JSON.stringify(withheld),/openingCharacters|openingMinimumCharacters/);
   const index=e.baseRead(next.token,m.index) as any;
   assert.equal(index.status,'delivered');assert.equal(index.published,true);assert.ok(index.markdown.includes(publishedIndex.slice(0,60)));
   const base=e.baseRead(next.token,leaf) as any;
@@ -1083,6 +1084,7 @@ test('a reviewer receives an unchanged ancestor once across current, old and pro
   // The identical index this context already received is credited for each
   // version in the same call, with a receipt, instead of a probe and a call each (#357).
   const old=e.reviewPage(v.token,'old',child);assert.equal(old.status,'delivered');
+  for(const result of [old,e.read(v.token,m.index)])assert.doesNotMatch(JSON.stringify(result),/openingCharacters|openingMinimumCharacters/);
   assert.deepEqual((old as any).creditedPreparation,[{id:m.index,title:'Index',revision}]);
   const proposed=e.reviewPage(v.token,'proposed',child);assert.equal(proposed.status,'delivered');assert.match((proposed as any).markdown,/Proposed clarification/);
   assert.deepEqual((proposed as any).creditedPreparation,[{id:m.index,title:'Index',revision}]);

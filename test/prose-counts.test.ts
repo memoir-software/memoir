@@ -20,7 +20,10 @@ test('stored-body counts exclude citations, definitions and generated markers, r
   const next=worker(e,m.memoir);prepare(e,next.token,m.index);e.prepareEdit(next.token,m.index);
   const pageTool=workerTools(e,next.token).find(t=>t.name==='read')!;
   const pageOutput=await pageTool.execute(key(),{page:'index'});
-  assert.equal(JSON.parse((pageOutput.content[0] as any).text).proseCharacters,openingCharacters+18);
+  const deliveredPage=JSON.parse((pageOutput.content[0] as any).text);
+  assert.equal(deliveredPage.proseCharacters,openingCharacters+18);
+  assert.equal(deliveredPage.openingCharacters,workshopOpening.length);
+  assert.equal(deliveredPage.openingMinimumCharacters,500);
   assert.match(pageTool.description,/proseCharacters.*stored body/);
   const body='Keep doubt: maybe. Review by #remind/2026-12-01.';
   e.draft(next.token,m.index,workshopMarkdown('Index',body),key());
@@ -30,7 +33,9 @@ test('stored-body counts exclude citations, definitions and generated markers, r
   const unicode=e.draft(next.token,null,workshopMarkdown('Seed','Maybe 🌱.'),key());
   const tool=workerTools(e,next.token).find(t=>t.name==='draft_read')!;
   const output=await tool.execute(key(),{page:'seed'});
-  assert.equal(JSON.parse((output.content[0] as any).text).proseCharacters,openingCharacters+9);
+  const deliveredDraft=JSON.parse((output.content[0] as any).text);
+  assert.equal(deliveredDraft.proseCharacters,openingCharacters+9);
+  assert.equal(deliveredDraft.openingCharacters,undefined,'A new page has no existing opening to assess before an edit.');
   assert.match(tool.description,/proseCharacters.*draft body/);
   assert.equal(e.read(next.token,unicode.page).proseCharacters,openingCharacters+9,'New-page reads route to the same owned draft.');
  }finally{e.close();}

@@ -182,10 +182,12 @@ test('a stale writer checks the concurrent change and then its own rebased chang
   assert.equal(recovery.arguments.changesSince,own.base.revision);
   const concurrent=await invoke(own.tools,recovery.operation,recovery.arguments);
   assert.equal(concurrent.markdown,undefined);
+  assert.equal(concurrent.openingCharacters,undefined);
   assert.deepEqual(concurrent.changes.map((c:any)=>[c.beforeMarkdown,c.afterMarkdown]),[['Monday','Tuesday']]);
   const fresh=worker(e,m.memoir),other=guarded(e,fresh.token);
   const independent=await invoke(other,'read',recovery.arguments);
   assert.equal(independent.changes,undefined);assert.match(independent.markdown,/opens Tuesday/);
+  assert.ok(independent.openingCharacters>=independent.openingMinimumCharacters);
   await invoke(own.tools,'edit_prepare',{page:'index'});
   await assert.rejects(invoke(overlap.tools,'publication_commit',{token:overlap.review.token}),(err:any)=>{
     const refusal=JSON.parse(err.message);assert.deepEqual(refusal.conflicts,['index']);return err.code==='stale_review';

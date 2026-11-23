@@ -60,6 +60,7 @@ test('assigned worker investigates optionally, then publishes local supported kn
     assert.equal(f.issues(),0);assert.equal(f.requests(),0);
     const read=await call('read',{memoir:'company',page:'forecast'});
     assert.equal(read.result.page,'forecast');assert.equal(read.result.deliveredPreparation,undefined);
+    assert.doesNotMatch(JSON.stringify(read.result),/openingCharacters|openingMinimumCharacters/);
     assert.equal(b.e.store.list('account').length,accounts);assert.equal(b.e.store.list('task').length,0);assert.equal(b.e.store.list('remote-read-credential').length,0);
     assert.equal(a.e.store.get(target),undefined);assert.equal(a.e.store.db.prepare('SELECT count(*) n FROM credits WHERE page=?').get(target)!.n,0);
     const observed=await call('preparation',{memoir:'company',page:'forecast'});assert.ok(observed.result.every((p:any)=>p.delivered));

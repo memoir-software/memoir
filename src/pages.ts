@@ -33,11 +33,15 @@ export function parsePage(markdown: string): {title:string; body:string; require
   return {title:m[1].trim(), body, requires};
 }
 export const NARRATIVE_MINIMUM=500;
+/** The opening prose counted for the writing floor, including on older readable pages. */
+export function narrativeOpening(body:string):string {
+  const narrative=body.trim().split(/\n\s*\n/,1)[0];
+  return stripReviewMarkers(stripDefinitions(narrative)).replace(/\[\^[^\]]+\]/g,'').replace(/#remind\/\d{4}-\d{2}-\d{2}/g,'').trim();
+}
 /** Validate only a page being written, not its untouched ancestors or siblings.
  * Citation markers and dated-review tags do not supply introductory prose. */
 export function validateNarrative(body:string,minimum=NARRATIVE_MINIMUM,page?:string) {
-  const narrative=body.trim().split(/\n\s*\n/)[0];
-  const prose=stripReviewMarkers(stripDefinitions(narrative)).replace(/\[\^[^\]]+\]/g,'').replace(/#remind\/\d{4}-\d{2}-\d{2}/g,'').trim();
+  const prose=narrativeOpening(body);
   const characters=prose.length;
   const issue=!prose?'missing_opening_paragraph':/\[\[|\]\(|\[[^\]]+\]\s*\[|<(?:https?:\/\/|mailto:)/i.test(prose)?'link_in_opening_paragraph':
     !/[.!?](\s|$)/.test(prose)?'no_complete_sentence':characters<minimum?'opening_too_short':undefined;
