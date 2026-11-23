@@ -24,8 +24,8 @@
 :root{
   --bg:#04060A; --bg-2:#0C111C; --fg:#E7EAEE; --muted:#8C96A6; --faint:#273142;
   --panel:#0E131B; --line:#253041;
-  --personal:#F1B566; --shared:#66D3C2; --fog:#7D8194; --aura:#8FA8FF;
-  --accent:var(--shared);
+  --branch:#F1B566; --fog:#7D8194; --aura:#8FA8FF;
+  --accent:var(--branch);
   --gut:28px;
   color-scheme:dark;
 }
@@ -168,7 +168,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
   .controls:has(.find:not([hidden])){z-index:1;background:var(--bg);right:var(--gut)}
 }
 .replay-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-#session-time{font:400 12px/1.4 var(--memoir-ui);color:var(--fg);font-variant-numeric:tabular-nums}
+#replay-note,#session-time{font:400 12px/1.4 var(--memoir-ui);color:var(--fg);font-variant-numeric:tabular-nums}
 .controls:has(#session-time:not([hidden])){max-width:calc(100% - 2 * var(--gut))}
 @media(max-width:760px){.controls{align-items:flex-start}.replay-controls{max-width:calc(100vw - 120px)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -187,8 +187,9 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
       <button class="icon-btn txt" id="btn-sphere" aria-pressed="false">3D</button>
     </div>
     <div class="replay-controls">
-      <button class="act" id="replay" hidden>Replay sessions</button>
+      <button class="act" id="replay">Replay sessions</button>
       <button class="act" id="stop-replay" hidden>Stop</button>
+      <span id="replay-note" role="status" hidden></span>
       <time id="session-time" aria-live="polite" hidden></time>
     </div>
     <input class="find" id="find" type="search" placeholder="Find a page" list="titles" autocomplete="off" aria-label="Find a page by title" hidden>
@@ -241,7 +242,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
 
 let W=0,H=0,DPR=1,scene=KEYS[0],T={},sprites={};
-function readTokens(){const s=getComputedStyle(document.documentElement);for(const k of ['bg','bg-2','fg','muted','faint','personal','shared','fog','aura'])T[k]=s.getPropertyValue('--'+k).trim();T.spark='#ffffff';sprites={};}
+function readTokens(){const s=getComputedStyle(document.documentElement);for(const k of ['bg','bg-2','fg','muted','faint','branch','fog','aura'])T[k]=s.getPropertyValue('--'+k).trim();T.spark='#ffffff';sprites={};}
 function rgb(hex){const h=hex.replace('#','');const f=h.length===3?h.split('').map(c=>c+c).join(''):h;const n=parseInt(f,16);return [n>>16&255,n>>8&255,n&255];}
 function rgba(hex,a){const [r,g,b]=rgb(hex);return `rgba(${r},${g},${b},${a})`;}
 function mix(h1,h2,t){const a=rgb(h1),b=rgb(h2);return '#'+a.map((v,i)=>Math.round(lerp(v,b[i],t)).toString(16).padStart(2,'0')).join('');}
@@ -254,7 +255,7 @@ function hslHex(h,s,l){
   h=((h%360)+360)%360;const a=s*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;return l-a*Math.max(-1,Math.min(k-3,9-k,1));};
   return '#'+[f(0),f(8),f(4)].map(v=>Math.round(clamp(v)*255).toString(16).padStart(2,'0')).join('');
 }
-const col=key=>T[KEYS.indexOf(key)%2?'shared':'personal'];
+
 function ago(iso){
   if (iso === 'recent') return 'within the past week';
   if (iso === 'undated') return 'outside the recent window or undated';
@@ -412,7 +413,7 @@ function packCones(list){
 }
 function colorOf(n){
   if(n.c0)return n.c0;
-  let c=col(n.key);
+  let c=T.branch;
   if(n.parent){const g=regionsOf(n.parent).list.find(g=>g.kids.includes(n));c=g?g.color:colorOf(n.parent);}
   return n.c0=c;
 }
@@ -552,10 +553,36 @@ function strokeBez(p,f){
   else{const n=20;for(let i=1;i<=n;i++){const q=bez(p,f*i/n);ctx.lineTo(q[0],q[1]);}}
   ctx.stroke();
 }
-// Heartbeat: every few seconds the top page pulses and a wavefront travels outward through every branch.
-const HB=4800;
-const hbFront=(now,R)=>reduce?-999:((now%HB)/HB)*R*1.3;
-function drawLink(pts,color,alpha,f,now,strong,cx,cy,front){
+// Sample each resting Bézier once per layout. Pulse time accumulates down
+// the tree and stays independent of camera zoom, angle, and frame rate.
+const HB=4800, pulseSteps=8;
+function edgeTimes(a,b,start,rate,core){
+  const [c,d]=bow(a,b,core),times=[start];
+  let previous=a;
+  for(let i=1;i<=pulseSteps;i++){
+    const t=i/pulseSteps,u=1-t;
+    const point=a.map((v,k)=>u*u*u*v+3*u*u*t*c[k]+3*u*t*t*d[k]+t*t*t*b[k]);
+    times.push(times[i-1]+rate*Math.hypot(...point.map((v,k)=>v-previous[k])));
+    previous=point;
+  }
+  return times;
+}
+function setPulseTiming(v){
+  const atRoot=new Array(pulseSteps+1).fill(0);
+  v.top.sphereTimes=v.top.discTimes=atRoot;
+  for(const {source,target} of v.links){
+    const seed=hash(target.id);
+    const wait=source===v.top?45+seed%360:30+seed%80;
+    const rate=1550+(seed>>>9)%1250;
+    target.sphereTimes=edgeTimes(source.P0,target.P0,source.sphereTimes[pulseSteps]+wait,rate,false);
+    target.discTimes=edgeTimes(source.Q0,target.Q0,source.discTimes[pulseSteps]+wait,rate,source===v.top);
+  }
+}
+function pulseAt(now,arrival){
+  const age=((now-arrival)%HB+HB)%HB;
+  return age<430?Math.sin(Math.PI*age/430)**2:0;
+}
+function drawLink(pts,color,alpha,f,now,strong,target,beating){
   if(alpha<=0.01||f<=0)return;
   const xs=[pts[0][0],pts[1][0],pts[2][0],pts[3][0]],ys=[pts[0][1],pts[1][1],pts[2][1],pts[3][1]];
   if(Math.max(...xs)<0||Math.min(...xs)>W||Math.max(...ys)<0||Math.min(...ys)>H)return;
@@ -569,8 +596,12 @@ function drawLink(pts,color,alpha,f,now,strong,cx,cy,front){
     const p=bez(pts,s),p2=bez(pts,Math.min(1,s+0.02));
     let nx=-(p2[1]-p[1]),ny=p2[0]-p[0];const nl=Math.hypot(nx,ny)||1;nx/=nl;ny/=nl;
     const wob=(reduce?0:Math.sin(mt/900+i*1.7))*(1+1.8*Math.sin(Math.PI*s));
-    const x=p[0]+nx*wob,y=p[1]+ny*wob,rd=Math.hypot(p[0]-cx,p[1]-cy);
-    const w=0.5+0.5*Math.sin(rd/16-t/speed),w2=w*w,hb=Math.exp(-Math.pow((rd-front)/18,2));
+    const x=p[0]+nx*wob,y=p[1]+ny*wob;
+    const sample=s*pulseSteps,lo=Math.floor(sample),fraction=sample-lo;
+    const from=lerp(target.sphereTimes[lo],target.discTimes[lo],fl);
+    const to=lerp(target.sphereTimes[lo+1],target.discTimes[lo+1],fl);
+    const arrival=lerp(from,to,fraction),hb=beating?pulseAt(now,arrival):0;
+    const w=0.5+0.5*Math.sin((arrival-t)/speed+target.ph*0.35),w2=w*w;
     glow(x,y,1.3,color,GK*alpha*(0.12+0.5*w2+0.75*hb),strong?5:4.4);
     if(w>0.78||hb>0.35)dot(x,y,0.8,'#ffffff',alpha*Math.max(0.5*(w-0.78)/0.22,0.8*hb));
   }
@@ -605,7 +636,7 @@ function drawNode(d,now,color,alpha,o={}){
   if(alpha<=0.003)return;
   const fresh=d.fresh,b=breath(d,now),r=nodeR(d,scale)*d.sz*(hover?1.5:1)*b*(1+flash*0.4);
   if(off(d.px,d.py,r*30))return;
-  glow(d.px,d.py,r,color,alpha*(GK*(0.32+0.3*(b-0.84)/0.32)+flash*0.8+(lit?0.35:0)+fresh*0.3),(d.rd===0?15:9)*(0.6+0.4*GK)+flash*8+(lit?5:0)+fresh*4);
+  glow(d.px,d.py,r,color,alpha*(GK*(0.32+0.3*(b-0.84)/0.32)+flash*0.8+(lit?0.35:0)+fresh*0.3),(d.rd===0?14:8.5)*(0.6+0.4*GK)+flash*8+(lit?5:0)+fresh*4);
   glow(d.px,d.py,r,color,alpha*0.46*GK,3.4);
   // Ripples: on the top page and its first branches, and on any page updated recently.
   if(!reduce&&(d.rd<=1||fresh>0.3)){
@@ -613,7 +644,7 @@ function drawNode(d,now,color,alpha,o={}){
     if(rp<0.5){const q=rp/0.5;glow(d.px,d.py,r+q*(d.rd===0?40:22),color,alpha*(1-q)*(0.22*GK+fresh*0.3),2.2);}
   }
   dot(d.px,d.py,r*0.8,color,alpha*0.75);
-  dot(d.px,d.py,r*0.35,'#ffffff',alpha*(0.35+0.4*flash+0.3*fresh));
+  dot(d.px,d.py,Math.max(0.85,r*0.39),'#ffffff',alpha*(0.59+0.3*flash+0.2*fresh));
   // Folded: pages hang below this one beyond the level limit. A thin ring, wider with more pages hidden.
   if(folded){
     ctx.globalAlpha=alpha*0.45;ctx.strokeStyle=color;ctx.lineWidth=0.8;
@@ -656,8 +687,8 @@ const sessionDate=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short
 function resetPlayback(v){
   v.play=null;v.trav=[];
   const history=DATA.memoirs[v.key].sessions;
-  $('replay').hidden=!history?.length;
-  $('replay').textContent='Replay sessions';$('stop-replay').hidden=true;$('session-time').hidden=true;
+  $('replay-note').hidden=true;
+  $('replay').textContent=history?.[0]?.sampled?(history.length===1?'Replay sample':'Replay samples'):'Replay sessions';$('stop-replay').hidden=true;$('stop-replay').textContent='Stop';$('session-time').hidden=true;
 }
 function startSession(v,index){
   const sessions=DATA.memoirs[v.key].sessions;
@@ -678,13 +709,26 @@ function startSession(v,index){
     if(session.ordered)end+=stride*0.5;
   }
   v.play={index,arrivals,visits,stride,end,elapsed:reduce?end:0,last:performance.now(),paused:false};
-  $('session-time').dateTime=session.startedAt;
-  $('session-time').textContent=sessionDate.format(new Date(session.startedAt));
-  $('session-time').hidden=false;$('stop-replay').hidden=false;$('replay').textContent='Pause';
+  if(session.sampled){
+    $('replay-note').textContent='Sample '+(index+1)+' of '+sessions.length+(session.truncated?' · partial tree':'')+' · date unavailable';
+    $('replay-note').hidden=false;
+  }else{
+    $('session-time').dateTime=session.startedAt;
+    $('session-time').textContent=sessionDate.format(new Date(session.startedAt));
+    $('session-time').hidden=false;
+  }
+  $('stop-replay').hidden=false;$('replay').textContent='Pause';
 }
 $('replay').onclick=()=>{
   const v=currentView();
   if(!v.play){
+    const memoir=DATA.memoirs[v.key];
+    if(!memoir.sessions?.length){
+      $('replay-note').textContent=memoir.portable?'Use a private-detail snapshot to replay sessions.':
+        memoir.sessions===null?'Session history is unavailable for this snapshot.':'No recorded sessions for this account.';
+      $('replay-note').hidden=false;$('stop-replay').hidden=false;$('stop-replay').textContent='Close';
+      return;
+    }
     setScene(scene);startSession(v,0);
   }else{
     v.play.paused=!v.play.paused;v.play.last=performance.now();
@@ -715,7 +759,7 @@ function drawTravelers(v,now,flash,edgeFn){
   if(!v.trav)return;
   const bump=(d,x)=>flash.set(d,Math.max(flash.get(d)||0,x));
   for(const tr of v.trav){
-    const n=tr.path.length-1,e=Math.max(0,now-tr.t0)/tr.per,c=tr.path[n].c||col(tr.path[0].key);
+    const n=tr.path.length-1,e=Math.max(0,now-tr.t0)/tr.per,c=tr.path[n].c||T.branch;
     if(e<n){
       for(let k=0;k<7;k++){
         const ee=e-k*0.06;if(ee<0)break;
@@ -837,6 +881,7 @@ function applyLayout(v){
   const set=new Set(nodes);
   v.nodes=nodes;v.set=set;v.root=v.top;
   v.links=v.top.links().filter(l=>set.has(l.target));
+  setPulseTiming(v);
   v.refs=trees[v.key].refs.filter(r=>set.has(r.a)&&set.has(r.b));
   v.gk=clamp(Math.sqrt(50/nodes.length),0.45,1);
   v.maxRd=0;for(const d of members(v.top,v.group))v.maxRd=Math.max(v.maxRd,d.depth-v.top.depth);
@@ -876,10 +921,10 @@ function cardHTML(d){
   const inc=[];for(const n of tree.all)if(n!==d&&n!==d.parent&&n.parent!==d&&(n.data.l||[]).some(([t])=>t===d.id))inc.push(n);
   const req=(p.r||[]).map(t=>tree.byId.get(t)).filter(Boolean);
   const cross=crossLinks.filter(x=>x.a===d||x.b===d).map(x=>x.a===d?x.b:x.a);
-  const lnk=(n,count)=>`<li><button class="lnk" data-k="${esc(n.key)}" data-id="${esc(n.id)}"><i style="background:${col(n.key)}"></i>${esc(n.name)}${count&&n.below?`<small>${n.below}</small>`:''}</button></li>`;
+  const lnk=(n,count)=>`<li><button class="lnk" data-k="${esc(n.key)}" data-id="${esc(n.id)}"><i style="background:${T.branch}"></i>${esc(n.name)}${count&&n.below?`<small>${n.below}</small>`:''}</button></li>`;
   const list=(title,arr,count)=>arr.length?`<h3>${title}</h3><ul class="links">${arr.slice(0,12).map(n=>lnk(n,count)).join('')}${arr.length>12?`<li class="more">and ${arr.length-12} more</li>`:''}</ul>`:'';
   const v=views[scene],focused=v&&v.top===d;
-  let h=`<div class="c-eyebrow"><i style="background:${col(d.key)}"></i>${esc(m.name)} · ${d.depth?'depth '+d.depth:'index'}${focused&&d.depth?' · in focus':''}</div><h2>${esc(d.name)}</h2>${crumb?`<div class="crumb">${crumb}</div>`:''}`;
+  let h=`<div class="c-eyebrow"><i style="background:${T.branch}"></i>${esc(m.name)} · ${d.depth?'depth '+d.depth:'index'}${focused&&d.depth?' · in focus':''}</div><h2>${esc(d.name)}</h2>${crumb?`<div class="crumb">${crumb}</div>`:''}`;
   const acts=[];
   if(d.children&&!focused)acts.push(`<button class="act primary" data-act="focus">Focus on this branch</button>`);
   if(focused&&d.parent)acts.push(`<button class="act" data-act="up">Up one level</button>`);
@@ -936,7 +981,7 @@ function drawTreeView(v,now){
   const replayLight=play?(reduce?1:Math.min(clamp(play.elapsed/400),clamp((play.end+3400-play.elapsed)/800))):0;
   const resting=1-0.66*replayLight;
   const onPath=new Set(v.path),kids=new Set(v.sel?(v.sel.children||[]).filter(c=>v.set.has(c)):[]),hovPath=new Set(v.hover?pathTo(top,v.hover):[]);
-  const front=growing?-999:hbFront(now,v.R);
+  const beating=!growing&&!reduce&&!play;
   const focus=d=>!v.sel||onPath.has(d)||kids.has(d);
   const cycle=(v.path.length-1)*300+900,pulseE=v.sel?(reduce?1e9:Math.max(0,now-v.pulseT0)%cycle):-1,pulseK=v.sel?Math.floor(pulseE/300):-1;
   const flash=new Map(),dA=d=>0.28+0.72*d.fr;
@@ -945,7 +990,7 @@ function drawTreeView(v,now){
 
 
 
-  if(!growing&&!reduce&&now%HB<600)flash.set(top,0.6*Math.sin(Math.PI*(now%HB)/600));
+
   const shellA=growing&&v.growDur>3000?clamp(g/1800):1;
   drawShell(v,now,color,false,shellA);
   drawTerritory(v,hr);
@@ -954,7 +999,7 @@ function drawTreeView(v,now){
     const t=l.target,f=linkF(t);
     if(f<=0)continue;
     const strong=onPath.has(t)||hovPath.has(t)||!!lv&&lv.route.has(t),pts=edge3(v,l.source,t),da=(dA(l.source)+dA(t))/2;
-    drawLink(pts,shimmer(t.c,t,now,shim),(strong?1:focus(t)?0.9:0.12)*(strong?Math.max(0.7,da):da)*hd(t)*lvK(t)*resting,f,now,strong,v.cxC,v.cyC,front);
+    drawLink(pts,shimmer(t.c,t,now,shim),(strong?1:focus(t)?0.9:0.12)*(strong?Math.max(0.7,da):da)*hd(t)*lvK(t)*resting,f,now,strong,t,beating);
     if(play)drawReplayEdge(play,t,pts,replayLight);
     // Growing tips: full sparks for the first drawing, softer when a region blooms, so many tips at once stay light rather than a white blob.
     if(f<1){const q=bez(pts,f),tk=v.growDur>3000?0.95:0.95*v.gk;glow(q[0],q[1],2.2,t.c,tk,8);dot(q[0],q[1],1.7,T.spark,tk);}
@@ -966,9 +1011,11 @@ function drawTreeView(v,now){
   for(const d of ns){
     const a=d.ap;if(a<=0)continue;
     const pi=v.path.indexOf(d);
+    const arrival=lerp(d.sphereTimes[pulseSteps],d.discTimes[pulseSteps],fl);
+    const heartbeat=beating?pulseAt(now,arrival)*0.32:0;
     const arrived=play&&play.elapsed>=(play.arrivals.get(d)??Infinity);
     const visited=play&&play.elapsed>=(play.visits.get(d)??Infinity);
-    drawNode(d,now,shimmer(d.c,d,now,shim),a*(focus(d)?1:0.22)*dA(d)*hd(d)*(hr&&d.reg===hr?1.15:1)*useK(d,top)*lvK(d)*(arrived?1:resting),{scale:d.s*SK,hover:d===v.hover,lit:visited||pi>=0&&pi<=pulseK,flash:flash.get(d)||0,folded:d.folded});
+    drawNode(d,now,shimmer(d.c,d,now,shim),a*(focus(d)?1:0.22)*dA(d)*hd(d)*(hr&&d.reg===hr?1.15:1)*useK(d,top)*lvK(d)*(arrived?1:resting),{scale:d.s*SK,hover:d===v.hover,lit:visited||pi>=0&&pi<=pulseK,flash:Math.max(heartbeat,flash.get(d)||0),folded:d.folded});
     if(visited)dot(d.px,d.py,nodeR(d)*d.sz*d.s*SK*0.51,T.fg,0.95*replayLight);
   }
   // A received page keeps a white halo once its light arrives; search matches glow faintly for a few seconds.
@@ -1002,7 +1049,7 @@ const STARS=Array.from({length:90},(_,i)=>{const h=hash('star'+i);return {u:(h%1
 function background(now){
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle=T.bg;ctx.fillRect(0,0,W,H);
   const t=reduce?0:now;
-  const foci=[{x:views[scene].cxC||W/2,y:views[scene].cyC||H/2,R:views[scene].R,c:views[scene].base||col(scene)}];
+  const foci=[{x:views[scene].cxC||W/2,y:views[scene].cyC||H/2,R:views[scene].R,c:views[scene].base||T.branch}];
   const mx=foci.reduce((s,f)=>s+f.x,0)/foci.length,my=foci.reduce((s,f)=>s+f.y,0)/foci.length,big=Math.max(W,H);
   const sp=ctx.createRadialGradient(mx,my,0,mx,my,big*0.55);
   sp.addColorStop(0,rgba(T['bg-2'],1));sp.addColorStop(1,rgba(T['bg-2'],0));

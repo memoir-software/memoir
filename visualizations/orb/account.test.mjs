@@ -77,13 +77,15 @@ test('a named connection catalog offers ordinary memoirs separately and samples 
     for await (const chunk of req) body += chunk;
     const {operation, input, memoir} = JSON.parse(body);
     const account = req.headers.authorization.slice(7);
-    requests.push({operation, command:input?.command, memoir, account});
+    requests.push({operation, command:input?.command, args:input?.arguments, memoir, account});
     let result;
     if (operation === 'current_pages') {
       const id = memoir || account;
       result = {format:'memoir-current-pages-1',memoir:{id,name:id,index:'root'},pages:[
         {id:'root',title:id+' index',name:'index',parent:null,body:'Opening of '+id,links:[]},
       ]};
+    } else if (operation === 'reading_history' && account === 'north') {
+      res.writeHead(400).end(JSON.stringify({error:'invalid_request'}));return;
     } else if (operation === 'reading_history') result = {format:'memoir-reading-history-1',sessions:[]};
     else if (operation === 'contract') result = {api:'fiction',teaching:'fiction',version:1};
     else {
@@ -94,7 +96,7 @@ test('a named connection catalog offers ordinary memoirs separately and samples 
         ...(account==='north'?[{id:'field',tree:true,kind:'ordinary'}]:[]),
       ]};
       const packet = input.command==='memoirs'?catalog:input.command==='structure'
-        ?{readActivity:{available:false}}:{format:'memoir-reading-sample-1',scope:'mine',nodes:[]};
+        ?{readActivity:{available:false}}:{format:'memoir-reading-sample-1',scope:'mine',nodes:[{id:'ancestor',delivered:false},{id:'root',delivered:true}],truncated:true};
       result={result:{content:[{type:'text',text:JSON.stringify(packet)}]}};
     }
     res.setHeader('content-type','application/json');
@@ -115,5 +117,9 @@ test('a named connection catalog offers ordinary memoirs separately and samples 
     ['north',undefined],['north','field'],['south',undefined],
   ]);
   assert.equal(requests.filter(r=>r.operation==='reading_history').length,2);
+  assert.deepEqual(data.memoirs.north.sessions,[{sampled:true,ordered:false,pages:['root'],truncated:true}]);
+  assert.deepEqual(data.memoirs.south.sessions,[]);
+  const samples=requests.filter(r=>r.command==='reading_sample');
+  assert.ok(samples.length>0 && samples.every(r=>r.account==='north' && r.args.scope==='mine' && r.args.ids===true));
   assert.ok(!html.includes('data-scene="both"'));
 });
