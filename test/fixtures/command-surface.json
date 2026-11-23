@@ -560,7 +560,7 @@
    "publication_read": [
     {
      "name": "publication_read",
-     "description": "Inspect a publication’s explanation, selected sources, responsible task and old/new revision IDs.",
+     "description": "Inspect intent, sources, task and revision changes. summaryOnly omits rule paths and evidence passages.",
      "inputSchema": {
       "type": "object",
       "required": [
@@ -573,8 +573,7 @@
         "minLength": 1
        },
        "summaryOnly": {
-        "type": "boolean",
-        "description": "Show intent, sources, warnings and revision changes. Omit detailed rule paths and evidence passages."
+        "type": "boolean"
        },
        "archive": {
         "anyOf": [
@@ -1898,7 +1897,7 @@
    "publication_read": [
     {
      "name": "publication_read",
-     "description": "Inspect a publication’s explanation, selected sources, task and old/new revision IDs.",
+     "description": "Inspect intent, sources, task and revision changes. summaryOnly omits rule paths and evidence passages.",
      "parameters": {
       "type": "object",
       "required": [
@@ -1909,8 +1908,7 @@
         "type": "string"
        },
        "summaryOnly": {
-        "type": "boolean",
-        "description": "Show intent, sources, warnings and revision changes. Omit detailed rule paths and evidence passages."
+        "type": "boolean"
        },
        "archive": {
         "anyOf": [
@@ -2752,7 +2750,7 @@
    "page_rename": [
     {
      "name": "page_rename",
-     "description": "Rename a page and update its local named links, retaining identity and history. Read and prepare affected pages and retained drafts. Editors also protect them. If an opening is short, repair the page named in the refusal in a draft, then retry. Inspect updatedLinks with draft_read and repair misleading introductions before publishing.",
+     "description": "Rename with identity and history intact. Read and prepare affected pages and drafts; editors protect them. Repair the short opening named in a refusal. Inspect updatedLinks with draft_read; fix misleading introductions.",
      "parameters": {
       "type": "object",
       "required": [

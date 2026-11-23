@@ -21,7 +21,15 @@ import {row} from '../src/store.ts';
 
 const key=()=>crypto.randomUUID();
 const text=(r:any)=>r.content.map((c:any)=>c.text??'').join('\n');
-const context=(r:any)=>{assert.equal(r.isError,undefined,text(r));const c=/Context ID: (c-[a-z0-9]+)/.exec(text(r));assert.ok(c,text(r));return c[1];};
+async function startClient(client:MemoirClient){
+ const first=await client.call({command:'startup'}),initial=text(first);
+ assert.equal(first.isError,undefined,initial);
+ const context=/Context ID: (c-[a-z0-9]+)/.exec(initial)?.[1];assert.ok(context,initial);
+ const result=initial.endsWith('Startup partially complete. Failed selections remain unavailable; prepared memoirs remain usable.')
+   ?await client.call({command:'startup',context}):first;
+ assert.equal(result.isError,undefined,text(result));assert.match(text(result),/Startup complete\.$/,text(result));
+ return context;
+}
 const json=(r:any)=>{assert.equal(r.isError,undefined,text(r));return JSON.parse(text(r));};
 const close=(server:Server)=>new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});
 async function serve(e:ReturnType<typeof openUnitEngine>){
@@ -107,7 +115,7 @@ test('independent handover preserves actual HTTP contribution, durable publicati
   let destination:Awaited<ReturnType<typeof receiver>>|undefined,closed=false;
   const client=new MemoirClient([{name:'workshop',backend:new HttpCommandBackend(service.endpoint,member.token)}]);
   try {
-    const c=context(await client.call({command:'startup'}));
+    const c=await startClient(client);
     json(await client.call({command:'source',context:c,arguments:{memoir:'workshop',title:'Fictional calibration log',excerpt:calibration}}));
     json(await client.call({command:'contribute',context:c,arguments:{memoir:'workshop',text:'Remember the fictional calibration log’s instrument identification and the stated limits of that evidence for future checks.'}}));
     json(await client.call({command:'send',context:c,arguments:{memoir:'workshop'}}));
