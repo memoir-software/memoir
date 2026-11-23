@@ -3680,7 +3680,7 @@
    "review_stage": [
     {
      "name": "review_stage",
-     "description": "Identify the exact stage and its old/proposed comparison pages. Request those pages with review_page; preparationRequired describes current needs, not a fixed ancestor checklist.",
+     "description": "Identify the exact stage and its old/proposed comparison pages. Use firstReads with review_page to start the comparison, then request remaining targets directly.",
      "parameters": {
       "type": "object",
       "properties": {},

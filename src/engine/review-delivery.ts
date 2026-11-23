@@ -103,8 +103,11 @@ export class ReviewDelivery {
       return covered.get(p.id)!;};
     const listed=new Set(stage.filter(p=>!cover(p)).map(p=>p.id)),order=new Map<string,Page>();
     for(const p of stage)if(listed.has(p.id))for(const x of this.dependencies.preparation(s,p.id,graph))if(!order.has(x.id)&&(listed.has(x.id)||!ids.has(x.id)&&!cover(x)))order.set(x.id,x);
+    const orderedIds=[...order.keys()],pages=orderedIds.filter(id=>listed.has(id));
     const preparation=[...order.values()].filter(p=>!listed.has(p.id));
-    return {pages:[...order.keys()].filter(id=>listed.has(id)),preparation:preparation.map(p=>({id:p.id,title:p.title,proseCharacters:proseLength(p.body)}))};
+    // Stop at the first comparison page. Later reads may credit the other version.
+    const firstReads=orderedIds.slice(0,orderedIds.indexOf(pages[0])+1).map(page=>({version,page}));
+    return {pages,preparation:preparation.map(p=>({id:p.id,title:p.title,proseCharacters:proseLength(p.body)})),firstReads};
   }
   /** The writer's selected sources, then those the stage's old or proposed
    * pages cite without selecting, each with its size (#712). */
@@ -126,9 +129,10 @@ export class ReviewDelivery {
     const packet={review:r.id,reviewScope:r.data.reviewScope??'structural',reviewRound:r.data.reviewRound??1,lastReview:r.data.reviewRound===2,rulePages:r.data.rulePages??[],previousReview:r.data.previousReview??null,previousFindings:previous?.findings??null,...delta,summary:r.data.summary,explanation:r.data.explanation,
       ...(r.data.companions?{companions:this.dependencies.rules(r.data.companions)}:{}),
       ...(this.planDelivered(s,t,r)?{writerNotesUnchanged:true}:{writerNotes:r.data.explanation}),
+      firstReads:reading.old.firstReads.length?reading.old.firstReads:reading.proposed.firstReads,
       readingRequired:{old:reading.old.pages,proposed:reading.proposed.pages},preparationRequired:{old:reading.old.preparation,proposed:reading.proposed.preparation},
       ...(reading.old.preparation.length||reading.proposed.preparation.length?{
-        preparationNote:'Request each comparison page with review_page first. If withheld, follow nextRead. This preview can overlap across versions because review_page credits unchanged preparation already read in this context.',
+        preparationNote:'Use firstReads in order with review_page. Then request the remaining comparison pages directly. The preparation lists overlap when the versions share ancestors; review_page credits unchanged reads.',
       }:{}),
       retired:(r.data.retired??[]).map((p:Page)=>({id:p.id,title:p.title})),old:this.reviewedPages(r,'old').map((p:Page)=>({id:p.id,title:p.title,proseCharacters:proseLength(p.body)})),proposed:this.reviewedPages(r,'proposed').map((p:Page)=>({id:p.id,title:p.title,proseCharacters:proseLength(p.body),...changed.pages(p.id),...revised(p)})),...changed.note,...(r.data.reviewScope==='rules'?{}:{sources:this.reviewSources(s,r),...deliveredWarnings(r.data.warnings??[])}),
       ...(r.data.reviewScope==='rules'?{}:this.structure(s,r))};
