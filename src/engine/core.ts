@@ -2232,7 +2232,12 @@ export class Engine {
     const unchanged=new Set<string>(sameContext?r.data.unchanged?.pages??[]:[]),repeated=new Set<string>(sameContext?r.data.warningsUnchanged?.sources??[]:[]),changed=reviewParagraphCounts(r,'draft_read',unchanged);
     const comparisonBase=sameContext?r.data.writerComparisonBase:undefined;
     const compare=this.reviewDelivery.compareCandidates(s,r,comparisonBase);
-    return {token:r.id as string,...(!sameContext&&plans?{summary:r.data.summary,explanation:r.data.explanation,sources:r.data.sources}:{}),...(r.data.reviewScope?{reviewScope:r.data.reviewScope,reviewRound:r.data.reviewRound,lastReview:r.data.reviewRound===2,...(r.data.finalJudgment?{finalJudgment:{...r.data.finalJudgment,message:'The two review rounds are complete. Apply their findings using your final judgment, then publish this mechanically valid candidate. No third reviewer will run.'}}:{})}:{}),...(r.data.companions?{companions:this.companions.delivery(r.data.companions)}:{}),...(r.data.reviewers?{reviewers:r.data.reviewers as string[]}:{}),
+    const reviewers=r.data.reviewers as string[]|undefined;
+    const guidance=r.data.writerOverviewVersion===2&&plans?{
+      requiredFullPages:Object.values(plans).filter(plan=>plan.inspect).length,
+      ...(reviewers?.length?{reviewerWaits:reviewers.map(task=>({operation:'task_wait',arguments:{task}}))}:{})
+    }:undefined;
+    return {token:r.id as string,...(!sameContext&&plans?{summary:r.data.summary,explanation:r.data.explanation,sources:r.data.sources}:{}),...(r.data.reviewScope?{reviewScope:r.data.reviewScope,reviewRound:r.data.reviewRound,lastReview:r.data.reviewRound===2,...(r.data.finalJudgment?{finalJudgment:{...r.data.finalJudgment,message:'The two review rounds are complete. Apply their findings using your final judgment, then publish this mechanically valid candidate. No third reviewer will run.'}}:{})}:{}),...(r.data.companions?{companions:this.companions.delivery(r.data.companions)}:{}),...(reviewers?{reviewers}:{}),...guidance,
       ...(comparisonBase?{comparedWithReview:comparisonBase as string}:{}),
       candidate:(r.data.candidate as Page[]).map((p):WriterPageView=>{
         const currentName=r.data.writerPages&&this.store.get<Page>(p.id)?.data.name;
@@ -2509,7 +2514,9 @@ export class Engine {
       if(!bounded){if(this.writerInspection.inspected(s,review))this.creditReviewedDrafts(s,review);return result;}
       review.data.boundedInspection=true;this.store.put(review);
       const text=this.partText(s,result),version=digest(text);
-      return {token,inspectionRequired:true,...(result.reviewers?.length?{reviewers:result.reviewers}:{}),version,totalCharacters:text.length,next:{operation:'publication_review_part',arguments:{token,offset:0,version}}};
+      return {token,inspectionRequired:true,...(result.reviewers?.length?{reviewers:result.reviewers}:{}),
+        ...(result.requiredFullPages!==undefined?{requiredFullPages:result.requiredFullPages}:{}),...(result.reviewerWaits?{reviewerWaits:result.reviewerWaits}:{}),
+        version,totalCharacters:text.length,next:{operation:'publication_review_part',arguments:{token,offset:0,version}}};
     });
   }
   publicationReviewPart(token:string,review:string,offset=0,limit=8000,version?:string,page?:string,structure=false) {
