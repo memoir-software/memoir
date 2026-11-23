@@ -167,10 +167,24 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
   .tip{top:auto;bottom:calc(90px + var(--path-height,17px));left:var(--gut);width:calc(100% - 2 * var(--gut));max-height:32vh}
   .controls:has(.find:not([hidden])){z-index:1;background:var(--bg);right:var(--gut)}
 }
-.replay-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-#replay-note,#session-time{font:400 12px/1.4 var(--memoir-ui);color:var(--fg);font-variant-numeric:tabular-nums}
-.controls:has(#session-time:not([hidden])){max-width:calc(100% - 2 * var(--gut))}
-@media(max-width:760px){.controls{align-items:flex-start}.replay-controls{max-width:calc(100vw - 120px)}}
+.usage-panel{position:absolute;left:50%;bottom:calc(var(--path-height,17px) + 22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);box-sizing:border-box;width:min(470px,calc(100vw - 2 * var(--gut)));padding:12px 17px 10px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel) 95%,transparent);pointer-events:auto}
+.usage-head,.usage-transport,.usage-limits{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.usage-head output{font:400 13px/1.4 var(--memoir-ui);color:var(--fg);font-variant-numeric:tabular-nums}
+.usage-transport{gap:4px}
+.usage-transport button{font:500 12px var(--memoir-ui);color:var(--fg);border:0;border-radius:6px;background:transparent;cursor:pointer;min-height:28px;min-width:28px}
+.usage-transport button:hover{background:var(--line)}
+.usage-transport button:disabled{opacity:.3;cursor:default}
+.usage-track{position:relative;margin:6px 8px 1px;height:24px}
+.usage-track::before{content:"";position:absolute;left:0;right:0;top:11px;height:1px;background:var(--muted)}
+#usage-ticks i{position:absolute;top:9px;width:5px;height:5px;background:var(--branch);border-radius:50%;transform:translateX(-50%);pointer-events:none}
+#usage-slider{position:absolute;inset:0 -8px;width:calc(100% + 16px);height:24px;margin:0;background:transparent;appearance:none;cursor:pointer}
+#usage-slider:focus-visible{outline:1px solid var(--branch);outline-offset:2px;border-radius:8px}
+#usage-slider::-webkit-slider-thumb{appearance:none;border:2px solid var(--branch);width:16px;height:16px;border-radius:50%;background:var(--panel);box-shadow:0 0 7px color-mix(in srgb,var(--branch) 40%,transparent)}
+#usage-slider::-moz-range-thumb{border:2px solid var(--branch);width:12px;height:12px;border-radius:50%;background:var(--panel)}
+.usage-limits{font:400 10px/1.4 var(--memoir-ui);color:var(--muted)}
+#replay[aria-expanded="true"]{color:var(--branch);border-color:var(--branch)}
+@media(max-width:950px){.usage-panel{bottom:calc(var(--path-height,17px) + 66px + env(safe-area-inset-bottom,0px))}}
+.ui.card-open .usage-panel{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -186,16 +200,25 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
       <button class="icon-btn txt" id="btn-flat" aria-pressed="true">2D</button>
       <button class="icon-btn txt" id="btn-sphere" aria-pressed="false">3D</button>
     </div>
-    <div class="replay-controls">
-      <button class="act" id="replay">Replay sessions</button>
-      <button class="act" id="stop-replay" hidden>Stop</button>
-      <span id="replay-note" role="status" hidden></span>
-      <time id="session-time" aria-live="polite" hidden></time>
-    </div>
+    <button class="act" id="replay" aria-expanded="false" aria-controls="usage-panel">Memory usage</button>
     <input class="find" id="find" type="search" placeholder="Find a page" list="titles" autocomplete="off" aria-label="Find a page by title" hidden>
     <datalist id="titles"></datalist>
   </div>
   <div class="ticker" id="ticker" aria-live="polite"></div>
+
+  <section class="usage-panel" id="usage-panel" aria-label="Memory usage timeline" hidden>
+    <div class="usage-head"><output id="usage-date" aria-live="polite"></output>
+      <div class="usage-transport" id="usage-transport">
+        <button id="usage-left" aria-label="Session to the left">‹</button>
+        <button id="usage-play">Pause</button>
+        <button id="usage-right" aria-label="Session to the right">›</button>
+      </div>
+    </div>
+    <div id="usage-axis">
+      <div class="usage-track"><span id="usage-ticks" aria-hidden="true"></span><input id="usage-slider" type="range" min="0" max="10000" step="1" aria-label="Session timeline"></div>
+      <div class="usage-limits"><span id="usage-start"></span><span id="usage-end"></span></div>
+    </div>
+  </section>
 
   <aside class="card" id="card" hidden>
     <button class="close" id="card-close" aria-label="Close page">×</button>
@@ -686,14 +709,34 @@ function pathTo(top,d){const p=[];let n=d;while(n){p.push(n);if(n===top)break;n=
 const sessionDate=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
 function resetPlayback(v){
   v.play=null;v.trav=[];
-  const history=DATA.memoirs[v.key].sessions;
-  $('replay-note').hidden=true;
-  $('replay').textContent=history?.[0]?.sampled?(history.length===1?'Replay sample':'Replay samples'):'Replay sessions';$('stop-replay').hidden=true;$('stop-replay').textContent='Stop';$('session-time').hidden=true;
+  $('usage-panel').hidden=true;$('replay').setAttribute('aria-expanded','false');
 }
-function startSession(v,index){
-  const sessions=DATA.memoirs[v.key].sessions;
-  if(index>=sessions.length){resetPlayback(v);return;}
-  const session=sessions[index];
+function openUsage(v,sessions){
+  $('usage-panel').hidden=false;$('replay').setAttribute('aria-expanded','true');
+  $('usage-transport').hidden=$('usage-axis').hidden=!sessions?.length;
+  if(!sessions?.length){
+    const m=DATA.memoirs[v.key];
+    $('usage-date').textContent=m.portable?'Session details are private. Open a private snapshot to see activity.':
+      sessions===null?'Session history is unavailable for this memoir.':'No sessions recorded yet.';
+    return;
+  }
+  const dated=!!sessions[0].startedAt;
+  $('usage-left').setAttribute('aria-label',dated?'Earlier session':'Previous session');
+  $('usage-right').setAttribute('aria-label',dated?'Later session':'Next session');
+  const times=sessions.map(s=>Date.parse(s.startedAt));
+  const span=times[0]-times.at(-1);
+  v.positions=sessions.map((_,i)=>sessions.length===1?0:dated&&span>0?(times[i]-times.at(-1))/span:
+    (dated?sessions.length-1-i:i)/(sessions.length-1));
+  $('usage-ticks').replaceChildren(...v.positions.map(x=>{const tick=document.createElement('i');tick.style.left=(x*100)+'%';return tick;}));
+  const sameDay=dated&&new Date(times[0]).toDateString()===new Date(times.at(-1)).toDateString();
+  const axisDate=new Intl.DateTimeFormat(undefined,sameDay?{hour:'numeric',minute:'2-digit'}:{month:'short',day:'numeric'});
+  $('usage-start').textContent=dated?axisDate.format(times.at(-1)):'Session 1';
+  $('usage-end').textContent=sessions.length===1?'':dated?axisDate.format(times[0]):'Session '+sessions.length;
+  $('usage-slider').disabled=sessions.length===1;
+  startSession(v,0);
+}
+function startSession(v,index,manual=false){
+  const sessions=DATA.memoirs[v.key].sessions,session=sessions[index];
   const pages=session.pages.map(id=>trees[v.key].byId.get(id)).filter(Boolean);
   const arrivals=new Map([[v.top,0]]),visits=new Map();
   const stride=session.ordered?clamp(12000/(pages.length+1),80,320):420;
@@ -708,52 +751,72 @@ function startSession(v,index){
     visits.set(d,visit);
     if(session.ordered)end+=stride*0.5;
   }
-  v.play={index,arrivals,visits,stride,end,elapsed:reduce?end:0,last:performance.now(),paused:false};
-  if(session.sampled){
-    $('replay-note').textContent='Sample '+(index+1)+' of '+sessions.length+(session.truncated?' · partial tree':'')+' · date unavailable';
-    $('replay-note').hidden=false;
-  }else{
-    $('session-time').dateTime=session.startedAt;
-    $('session-time').textContent=sessionDate.format(new Date(session.startedAt));
-    $('session-time').hidden=false;
-  }
-  $('stop-replay').hidden=false;$('replay').textContent='Pause';
+  v.play={index,arrivals,visits,stride,end,elapsed:reduce||manual?end:0,last:performance.now(),paused:manual};
+  const label=session.startedAt?sessionDate.format(new Date(session.startedAt)):
+    'Session '+(index+1)+' of '+sessions.length+' · Time unavailable';
+  $('usage-date').textContent=label+(session.truncated?' · Partial history':'');
+  $('usage-slider').value=Math.round(v.positions[index]*10000);
+  $('usage-slider').setAttribute('aria-valuetext',label);
+  const left=index+(session.startedAt?1:-1),right=2*index-left;
+  $('usage-left').disabled=left<0||left>=sessions.length;
+  $('usage-right').disabled=right<0||right>=sessions.length;
+  $('usage-play').textContent=manual?'Play':'Pause';
 }
 $('replay').onclick=()=>{
   const v=currentView();
-  if(!v.play){
-    const memoir=DATA.memoirs[v.key];
-    if(!memoir.sessions?.length){
-      $('replay-note').textContent=memoir.portable?'Use a private-detail snapshot to replay sessions.':
-        memoir.sessions===null?'Session history is unavailable for this snapshot.':'No recorded sessions for this account.';
-      $('replay-note').hidden=false;$('stop-replay').hidden=false;$('stop-replay').textContent='Close';
-      return;
-    }
-    setScene(scene);startSession(v,0);
-  }else{
-    v.play.paused=!v.play.paused;v.play.last=performance.now();
-    $('replay').textContent=v.play.paused?'Resume':'Pause';
-  }
+  if(!$('usage-panel').hidden){resetPlayback(v);return;}
+  if(v.top!==trees[scene]||v.group||v.sel)setScene(scene);
+  openUsage(v,DATA.memoirs[v.key].sessions);
 };
-$('stop-replay').onclick=()=>resetPlayback(currentView());
+function moveUsage(direction){
+  const v=currentView(),sessions=DATA.memoirs[v.key].sessions;
+  if(!v.play)return;
+  const i=v.play.index+direction*(sessions[0].startedAt?-1:1);
+  if(i>=0&&i<sessions.length)startSession(v,i,true);
+}
+$('usage-left').onclick=()=>moveUsage(-1);
+$('usage-right').onclick=()=>moveUsage(1);
+$('usage-slider').oninput=e=>{
+  const v=currentView(),x=e.target.valueAsNumber/10000;
+  const index=v.positions.reduce((best,p,i)=>Math.abs(p-x)<Math.abs(v.positions[best]-x)?i:best,0);
+  startSession(v,index,true);
+};
+$('usage-slider').onkeydown=e=>{
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();moveUsage(e.key==='ArrowLeft'?-1:1);}
+};
+$('usage-play').onclick=()=>{
+  const v=currentView(),play=v.play;
+  if(!play)return;
+  if(play.finished){startSession(v,0);return;}
+  play.paused=!play.paused;play.last=performance.now();
+  $('usage-play').textContent=play.paused?'Play':'Pause';
+};
 function tickPlayback(v,now){
   v.trav=v.trav.filter(tr=>now-tr.t0<tr.per*(tr.path.length-1)+900);
   const play=v.play;if(!play)return;
   if(!play.paused)play.elapsed+=clamp(now-play.last,0,120);
   play.last=now;
-  if(play.elapsed>=play.end+3400)startSession(v,play.index+1);
+  if(play.elapsed>=play.end+3400){
+    if(play.index+1<DATA.memoirs[v.key].sessions.length)startSession(v,play.index+1);
+    else{play.elapsed=play.end;play.paused=play.finished=true;$('usage-play').textContent='Play';}
+  }
 }
-// A sharp wavefront follows actual parent edges and leaves the visited tree lit.
+// Use the same colored light sprites as the resting branches. A soft crest
+// travels along each curve, leaving a quieter trail after the page arrives.
 function drawReplayEdge(play,node,pts,opacity){
   const arrival=play.arrivals.get(node);
-  if(arrival===undefined)return;
-  const f=clamp(1+(play.elapsed-arrival)/play.stride);
-  if(!f)return;
-  ctx.globalAlpha=0.92*opacity;ctx.strokeStyle=mix(node.c,T.fg,0.72);ctx.lineWidth=1.9;
-  strokeBez(pts,f);
-  if(f<1){
-    const [x,y]=bez(pts,f);glow(x,y,2.8,node.c,opacity,6);dot(x,y,1.8,T.fg,opacity);
+  if(arrival===undefined||opacity<=0)return;
+  const progress=clamp(1+(play.elapsed-arrival)/play.stride);
+  if(!progress)return;
+  const length=Math.hypot(pts[3][0]-pts[0][0],pts[3][1]-pts[0][1]);
+  const steps=clamp(Math.ceil(length/4),3,96);
+  for(let i=0;i<=steps*progress;i++){
+    const t=i/steps,[x,y]=bez(pts,t);
+    const crest=Math.exp(-Math.pow((progress-t)*length/13,2));
+    const strength=opacity*(0.34+0.24*Math.sin(t*12+node.ph)**2+0.42*crest);
+    glow(x,y,1.65,node.c,strength,5);
   }
+  if(progress<1){const [x,y]=bez(pts,progress);glow(x,y,2.4,node.c,opacity,7);}
 }
 function drawTravelers(v,now,flash,edgeFn){
   if(!v.trav)return;
@@ -978,7 +1041,7 @@ function drawTreeView(v,now){
   updateOrb(v,now,nodes,appear);
   tickPlayback(v,now);
   const play=v.play;
-  const replayLight=play?(reduce?1:Math.min(clamp(play.elapsed/400),clamp((play.end+3400-play.elapsed)/800))):0;
+  const replayLight=play?(reduce?1:Math.min(clamp(play.elapsed/400),(play.index+1===DATA.memoirs[v.key].sessions.length?1:clamp((play.end+3400-play.elapsed)/800)))):0;
   const resting=1-0.66*replayLight;
   const onPath=new Set(v.path),kids=new Set(v.sel?(v.sel.children||[]).filter(c=>v.set.has(c)):[]),hovPath=new Set(v.hover?pathTo(top,v.hover):[]);
   const beating=!growing&&!reduce&&!play;
@@ -1016,7 +1079,7 @@ function drawTreeView(v,now){
     const arrived=play&&play.elapsed>=(play.arrivals.get(d)??Infinity);
     const visited=play&&play.elapsed>=(play.visits.get(d)??Infinity);
     drawNode(d,now,shimmer(d.c,d,now,shim),a*(focus(d)?1:0.22)*dA(d)*hd(d)*(hr&&d.reg===hr?1.15:1)*useK(d,top)*lvK(d)*(arrived?1:resting),{scale:d.s*SK,hover:d===v.hover,lit:visited||pi>=0&&pi<=pulseK,flash:Math.max(heartbeat,flash.get(d)||0),folded:d.folded});
-    if(visited)dot(d.px,d.py,nodeR(d)*d.sz*d.s*SK*0.51,T.fg,0.95*replayLight);
+    if(visited)glow(d.px,d.py,nodeR(d)*d.sz*d.s*SK,d.c,0.65*replayLight,4.5);
   }
   // A received page keeps a white halo once its light arrives; search matches glow faintly for a few seconds.
   const arrived=new Set();

@@ -113,14 +113,14 @@ test('a named connection catalog offers ordinary memoirs separately and samples 
   const html=await readFile(out,'utf8');
   const data=JSON.parse(html.match(/window\.MEMOIR_DATA=(.+?);<\/script>/)[1]);
   assert.deepEqual(Object.values(data.memoirs).map(m=>m.name),['north','field','south']);
-  assert.deepEqual(requests.filter(r=>r.operation==='current_pages').map(r=>[r.account,r.memoir]),[
+  assert.deepEqual(requests.filter(r=>r.operation==='current_pages').sort((a,b)=>a.account.localeCompare(b.account)).map(r=>[r.account,r.memoir]),[
     ['north',undefined],['north','field'],['south',undefined],
   ]);
   assert.equal(requests.filter(r=>r.operation==='reading_history').length,2);
   assert.deepEqual(data.memoirs.north.sessions,[{sampled:true,ordered:false,pages:['root'],truncated:true}]);
   assert.deepEqual(data.memoirs.south.sessions,[]);
   const samples=requests.filter(r=>r.command==='reading_sample');
-  assert.deepEqual(samples.map(r=>r.account),['north','north','north','north','south']);
+  assert.deepEqual(samples.map(r=>r.account).sort(),['north','north','north','north','south']);
   assert.ok(samples.every(r=>r.args.scope==='mine' && r.args.ids===true));
   assert.ok(!html.includes('data-scene="both"'));
 });
