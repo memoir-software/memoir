@@ -35,3 +35,26 @@ test('the fictional Orb retains both original example memoirs and their cross-me
   assert.match(html, /class="memoir-signature"/);
   assert.match(html, /data:image\/svg\+xml;base64,/);
 });
+
+test('private pages keep the whole opening and body, including text beyond the old excerpt', async () => {
+  const {demo, orbGraph} = await import('./graph.mjs');
+  const {result} = demo().personal;
+  const opening = 'A short opening.';
+  const body = opening + '\n\n' + 'A longer page. '.repeat(200) + '\n\n[^end]: final source';
+  result.pages[0].body = body;
+  const page = orbGraph(result, null, null).pages[0];
+  assert.equal(page.narrative, opening);
+  assert.equal(page.body, body);
+});
+
+test('private session sampling preserves first visits and keeps older unordered samples together', async () => {
+  const {sessionSamples} = await import('./graph.mjs');
+  const packet = nodes => ({format:'memoir-reading-sample-1',scope:'mine',nodes});
+  const a = {id:'fictional-a', delivered:true}, b = {id:'fictional-b', delivered:true};
+  const ordered = packet([{...a, firstVisit:1}, {...b, firstVisit:0}, {id:'ancestor', delivered:false}]);
+  const packets = [ordered, ordered, packet([a,b]), packet([b,a]), {...ordered,scope:'memoir'}];
+  assert.deepEqual(await sessionSamples(() => packets.shift()), [
+    {ordered:true, pages:[b.id,a.id]}, {ordered:false, pages:[a.id,b.id]},
+  ]);
+  assert.deepEqual(await sessionSamples(() => { throw Error('unsupported'); }), []);
+});

@@ -255,6 +255,19 @@ test('account telemetry filters group membership and start dates before counting
     assert.equal(all.scope,'memoir');assert.equal(all.nodes.filter((n:any)=>n.delivered).length,3);
     assert.doesNotMatch(JSON.stringify(all),/retained-shared-context|test-context|p_retired/);
     assert.equal(f.e.store.writes,writes);assert.equal(f.e.store.list('session').length,sessionCount);
+    // Repeated deliveries and other accounts in the same reading group must
+    // not change this account's first-visit order, even with identical times.
+    seedRead(f.e.store,memoir,branch.id,firstSession,now);
+    const delivery=(session:string,page:string)=>f.e.store.event(memoir,'fictional','private',session,'page_delivered',{session,page},now);
+    delivery(secondSession,branch.id);
+    delivery(firstSession,mine.id);
+    const incomplete=f.call('reading_sample',{scope:'mine'}).value;
+    assert.ok(incomplete.nodes.every((n:any)=>n.firstVisit===undefined));
+    delivery(firstSession,branch.id);
+    delivery(firstSession,mine.id);
+    const visits=f.call('reading_sample',{scope:'mine'}).value.nodes.filter((n:any)=>n.delivered)
+      .sort((a:any,b:any)=>a.firstVisit-b.firstVisit);
+    assert.deepEqual(visits.map((n:any)=>[n.id,n.firstVisit]),[[mine.id,0],[branch.id,1]]);
     const credential=f.e.store.get(digest(f.a.token))!;credential.state='revoked';f.e.store.put(credential);
     assert.equal(f.call('reading_sample').value.error,'unavailable');
   }finally{f.close();}

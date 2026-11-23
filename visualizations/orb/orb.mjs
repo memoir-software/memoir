@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadConnection, accountCommand } from '../atlas/server.mjs';
 import { applyViewerBrand } from '../brand.mjs';
-import { orbGraph, crossLinks, demo } from './graph.mjs';
+import { orbGraph, crossLinks, demo, sessionSamples } from './graph.mjs';
 
 // The default account export keeps only relationships and coarse recency.
 export function shapeOf(snapshot, now = Date.now()) {
@@ -58,7 +58,7 @@ async function readership(account) {
   try {
     do {
       const packet = await accountCommand(account, 'structure', {
-        ids: true, depth: 8, limit: 200, ...(cursor ? {cursor} : {}),
+        scope: 'mine', ids: true, depth: 8, limit: 200, ...(cursor ? {cursor} : {}),
       }, fetch, signal);
       const result = JSON.parse(packet.content.find(c => c.type === 'text').text);
       if (!result.readActivity?.available) return null;
@@ -72,16 +72,16 @@ async function readership(account) {
     } while (cursor);
     return { activity, pages };
   } catch {
-    console.error('Reading activity unavailable; drawing the pages without the Use overlay.');
+    console.error('Reading activity unavailable; drawing the pages without readership.');
     return null;
   }
 }
 
 function detailedDrawing(entries) {
   const raw = {}, memoirs = {};
-  for (const [slot, {result, reads}] of Object.entries(entries)) {
+  for (const [slot, {result, reads, sessions}] of Object.entries(entries)) {
     raw[slot] = result;
-    memoirs[slot] = orbGraph(result, null, reads);
+    memoirs[slot] = {...orbGraph(result, null, reads), sessions};
   }
   return {memoirs, cross:crossLinks(raw, memoirs)};
 }
@@ -109,7 +109,7 @@ async function main() {
     throw new Error('Choose --demo, --connection FILE [--account NAME], or --personal FILE / --shared FILE. Supply --out NEW.html.');
   }
   let drawing;
-  if (values.demo) drawing = detailedDrawing(demo());
+  if (values.demo) drawing = {...detailedDrawing(demo()), example:true};
   else {
     const slots = values.connection ? {personal:values.connection} : {personal:values.personal, shared:values.shared};
     const memoirs = {}, entries = {};
@@ -119,8 +119,14 @@ async function main() {
       const account = config.routes ? config.routes.get(values.account) : config;
       if (!account || (!config.routes && values.account)) throw new Error('Select one configured account.');
       const result = await currentPages(account);
-      if (values['private-details']) entries[slot] = {result, reads:await readership(account)};
-      else memoirs[slot] = portableMemoir(shapeOf(result));
+      if (values['private-details']) {
+        const signal = AbortSignal.timeout(8000);
+        const sessions = await sessionSamples(async () => {
+          const packet = await accountCommand(account, 'reading_sample', {scope:'mine', ids:true}, fetch, signal);
+          return JSON.parse(packet.content[0].text);
+        });
+        entries[slot] = {result, reads:await readership(account), sessions};
+      } else memoirs[slot] = portableMemoir(shapeOf(result));
     }
     drawing = values['private-details'] ? detailedDrawing(entries) : {memoirs, cross:[]};
   }
