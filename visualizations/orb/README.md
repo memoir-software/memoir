@@ -1,6 +1,8 @@
 # Memoir Orb
 
-Orb is Seb Boyer’s original visualization. Pages grow out from the index as points of light, branches occupy colored regions, and fine arcs connect related pages. Click **2D** or press **D** to flatten the sphere into a disc. Use the same control to return to 3D. Drag to rotate, zoom, focus a branch, or replay its growth.
+Pages grow out from the index as lights. Branches show parentage, fine arcs show other page links, and small motes beside a page represent cited footnotes (up to six, or nine at the index). Region colors distinguish branches. Page size reflects text length and descendants. Recent changes and measured account readership contribute to brightness. The disc has a ring of fine dust, and a wave of light travels through the branches. The dust and far background stars are decorative.
+
+Orb opens on the full memoir in **2D**. A dropdown appears when there are multiple memoirs to choose from. Choose **3D** to unfold the disc into a rotating sphere. Drag to pan in 2D or rotate in 3D. Scroll or pinch to zoom. Hover a page to see its title and opening narrative, with the full title path along the bottom. Click or tap the light to open the full page in a detailed snapshot. The region names focus their branches. Press **/** to find a page, **D** to switch dimensions, **P** to save the canvas as a PNG, and **Escape** to close a page or leave a branch.
 
 From the repository root with Node 24.4 or newer in the 24.x series:
 
@@ -8,14 +10,16 @@ From the repository root with Node 24.4 or newer in the 24.x series:
 node visualizations/orb/orb.mjs --demo --out demo-orb.html
 ```
 
-Open the printed file. Seb’s fictional example includes **Personal**, **Shared** and **Both**, cross-memoir threads, source motes and an owner readership overlay. **PNG** saves the current canvas, including any displayed labels. The page uses local system fonts and runs offline.
+The offline demo lets you switch between two fictional memoirs, each with its own full tree and example sessions.
 
 ## Draw your account
 
-Replace `--demo` with `--connection /private/connection.json`. For a named collection, add `--account NAME`. For two separate account files, use `--personal FILE --shared FILE`. Choose a new output filename each time.
+Replace `--demo` with `--connection /private/connection.json`. A named connection file offers all configured accounts. Add `--account NAME` to restrict the snapshot to one connection. Each connection includes its home and the other ordinary memoirs in its readable server catalog. For two separate account files, use `--personal FILE --shared FILE`. Choose a new output filename each time.
 
-The default account snapshot uses numbered pages, their relationships and a recent-change flag. Titles, passages, account names, credentials, original page IDs and exact update times stay out of the file. Some visual detail depends on information absent from this portable view.
+The default portable snapshot contains numbered pages, relationships and coarse recency. Add **`--private-details`** for a private reading copy. It contains the selected memoir's name, identifiers, titles, complete page bodies including footnote definitions, update times, and available reading activity. Keep this HTML with your private data.
 
-For Seb’s full view of your own data, explicitly add **`--private-details`**. This private HTML contains the selected memoir’s name, page identifiers, titles, opening passages, update times, linked pages, source counts and available readership. These drive the original node sizes, freshness highlights, source motes, searchable titles and page cards. Keep that HTML with your private data. For sharing, use the default portable snapshot or review what is visible before saving a PNG. Viewing the local snapshot creates no AI reading credit.
+The graph opens at rest. Cross-reference sparks appear when a page is hovered or selected. **Replay sessions** appears when the signed-in account has dated history. It starts at the newest session and continues toward the oldest, with each session’s start time in the viewer’s local timezone. A wave lights the visited subtree while the surrounding tree dims. Pause, resume, or stop at any point. Playback stops after the last session.
 
-The renderer, graph layout and fictional demonstration are Seb Boyer’s work. Its wordmark and type styles match Atlas and the original memoir.page homepage.
+Private snapshots include up to 50 recent dated external reading contexts for each configured account’s home memoir. First deliveries determine visit order where retained. With only delivery membership, the wave expands by depth through the current hierarchy. Earlier servers without the `reading_history` operation still supply the graph. Viewing the snapshot creates no AI reading credit.
+
+The renderer, layout and fictional demonstration are based on Seb Boyer's original Orb.

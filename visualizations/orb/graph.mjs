@@ -1,46 +1,14 @@
 // Seb Boyer’s original Orb graph projection and fictional demo.
-// Characters Obsidian cannot use in a file name, for the optional "Open in Obsidian" link.
-const safeName = (name) => name.replace(/[\/\\:#^|\[\]]/g, '-').replace(/^\.+/, '_').slice(0, 180) || 'untitled';
-
-const plain = (body, titleOf) => body
-  .replace(/```[\s\S]*?```/g, ' ')
-  .replace(/^\[\^[^\]]+\]:.*$/gm, '')
-  .replace(/\[\^[^\]]+\]/g, '')
-  .replace(/\[\[([^\]|\n]+)\|([^\]\n]+)\]\]/g, '$2')
-  .replace(/\[\[([^\]\n]+)\]\]/g, (_, t) => titleOf(t))
-  .replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, '$1')
-  .replace(/^#+\s.*$/gm, '')
-  .replace(/[*_`]/g, '');
-
-// The card's reading text: from the first real paragraph on, several paragraphs (list items
-// kept as their own lines, tables dropped) up to about 1,800 characters, cut at a word.
-const EXCERPT = 1800;
-function excerpt(body, titleOf) {
-  const paragraphs = plain(body, titleOf).split(/\n\s*\n|\n(?=\s*[-*] )/)
-    .map((p) => p.replace(/^\s*[-*]\s+/, '· ').replace(/\s+/g, ' ').trim())
-    .filter((p) => p && !/^[|>]/.test(p));
-  const first = Math.max(0, paragraphs.findIndex((p) => p.length > 60 && !p.startsWith('·')));
-  const out = [];
-  let size = 0;
-  for (const p of paragraphs.slice(first)) {
-    if (size + p.length <= EXCERPT) { out.push(p); size += p.length; continue; }
-    const room = EXCERPT - size;
-    if (room > 200 || !out.length) {
-      const cut = p.slice(0, Math.max(room, 400));
-      out.push(`${cut.slice(0, Math.max(cut.lastIndexOf(' '), cut.length - 80))}…`);
-    } else out[out.length - 1] += ' …';
-    break;
-  }
-  return out.join('\n\n');
+// Older snapshots may keep the Markdown title at the beginning of the body.
+function pageText(page) {
+  const heading = /^# ([^\n]+)\r?\n/.exec(page.body);
+  const body = heading?.[1].trim() === page.title ? page.body.slice(heading[0].length).trimStart() : page.body;
+  return {body, narrative: body.trim().split(/\n\s*\n/, 1)[0]};
 }
 
+const safeName = (name) => name.replace(/[\/\\:#^|\[\]]/g, '-').replace(/^\.+/, '_').slice(0, 180) || 'untitled';
+
 function orbGraph(result, vault, reads) {
-  const byId = new Map(result.pages.map((p) => [p.id, p]));
-  const byName = new Map(result.pages.map((p) => [p.name, p]));
-  const titleOf = (target) => {
-    const name = target.includes(':') ? target.slice(target.indexOf(':') + 1) : target;
-    return (byId.get(target) ?? byName.get(name))?.title ?? name;
-  };
   return {
     name: result.memoir.name, index: result.memoir.index, vault: vault ?? null,
     contentRevision: result.contentRevision,
@@ -55,7 +23,7 @@ function orbGraph(result, vault, reads) {
       src: new Set(p.body.match(/^\[\^[^\]]+\]:/gm) ?? []).size,
       l: (p.links ?? []).map((l) => [l.target, l.door ? 1 : 0]),
       r: p.requires ?? [],
-      x: excerpt(p.body, titleOf),
+      ...pageText(p),
     })),
     // Cross-memoir links written as [[personal:name]] / [[shared:name]].
     named: [...new Set(result.pages.flatMap((p) => [...p.body.matchAll(/\[\[(personal|shared):([^\]|\n]+)/g)]
@@ -125,7 +93,11 @@ function demo() {
     }
     const reads = !readsOn ? null : {activity: {asOf: new Date(now).toISOString(), earliestIncludedContext: new Date(now - 14 * 24 * 3600e3).toISOString(), decay: {halfLifeDays: 30}},
       pages: new Map(pages.map((p) => { const c = p.parent ? Math.floor(rnd() ** 2 * 40) : 60; return [p.id, {contexts: c, score: c * (0.6 + rnd() * 0.4)}]; }))};
-    return {result: {format: 'memoir-current-pages-1', memoir: {name: memoirName, index}, contentRevision: 1, pages}, reads};
+    const sessions = sections.slice(0, 3).map(([title], i) => {
+      const branch = pages.find(p => p.title === title);
+      return {startedAt:new Date(now-(i*24+2)*3600e3).toISOString(), ordered:true, pages: [index, branch.id, ...pages.filter(p => p.parent === branch.id).map(p => p.id)]};
+    });
+    return {sessions, result: {format: 'memoir-current-pages-1', memoir: {name: memoirName, index}, contentRevision: 1, pages}, reads};
   };
   const personal = build('Alex Rivera', [
     ['Garden', ['Watering schedule', 'Seed swaps', 'Compost']],
