@@ -18,8 +18,16 @@ Replace `--demo` with `--connection /private/connection.json`. A named connectio
 
 The default portable snapshot contains numbered pages, relationships and coarse recency. Add **`--private-details`** for a private reading copy. It contains the selected memoir's name, identifiers, titles, complete page bodies including footnote definitions, update times, and available reading activity. Keep this HTML with your private data.
 
-The graph opens at rest. Cross-reference sparks appear when a page is hovered or selected. **Replay sessions** plays dated history when available. It starts at the newest session and continues toward the oldest, with each session’s start time in the viewer’s local timezone. A wave lights the visited subtree while the surrounding tree dims. Pause, resume, or stop at any point. Playback stops after the last session.
+The graph opens at rest. **Memory usage** opens the session timeline at the bottom. Drag the marker or use the arrow buttons to hold a session’s subtree in view. Play moves through dated sessions from newest to oldest. Each mark is placed at its local date and time, and the colored wave follows the branch it illuminates. Choose **Memory usage** again to close the timeline.
 
-Private snapshots include up to 50 recent dated external reading contexts for each configured account’s home memoir. First deliveries determine visit order where retained. With only delivery membership, the wave expands by depth through the current hierarchy. On earlier servers, **Replay sample** or **Replay samples** shows distinct sampled subtrees from the signed-in account, explicitly labeled as undated. If a snapshot has no replayable data, the replay control explains why. Viewing the snapshot creates no AI reading credit.
+Private snapshots include up to 50 recent dated sessions for each configured account’s home memoir. First deliveries determine visit order where retained. With only delivery membership, the wave expands by depth. When the server supplies only undated sessions, the timeline uses numbered positions and displays **Time unavailable**. Browsing creates no AI reading credit.
+
+### Open from a macOS menu
+
+```sh
+node visualizations/orb/macos-open.mjs --connection /private/connection.json --directory /private/orb-cache
+```
+
+The first launch builds a private snapshot. Later launches open the saved file immediately while the launcher refreshes that file for the next reload or visit. Refreshing keeps its existing URL and preserves the last complete snapshot on failure. A change in connections or credentials selects a separate cache. Use `--refresh-only` to prepare a snapshot without opening a browser.
 
 The renderer, layout and fictional demonstration are based on Seb Boyer's original Orb.

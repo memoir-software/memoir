@@ -144,7 +144,7 @@ function detailedDrawing(entries, pairedExample=false) {
   return {memoirs, cross};
 }
 
-async function renderDrawing(drawing) {
+export async function renderDrawing(drawing) {
   const template = await readFile(new URL('orb.html', import.meta.url), 'utf8');
   const branded = await applyViewerBrand(template, 'Orb');
   const json = JSON.stringify({generatedAt: new Date().toISOString(), ...drawing, errors:{}})
@@ -154,6 +154,35 @@ async function renderDrawing(drawing) {
 
 export function renderOrb(shape) {
   return renderDrawing({memoirs:{personal:portableMemoir(shape)}, cross:[]});
+}
+
+export async function accountDrawing(accounts, privateDetails) {
+  const memoirs = Object.create(null), entries = Object.create(null);
+  const routes=[...accounts];
+  // At most two connections refresh concurrently. Preserve configured order
+  // in the chooser regardless of which connection responds first.
+  for(let i=0;i<routes.length;i+=2){
+    const batch=await Promise.all(routes.slice(i,i+2).map(async ([slot,account])=>{
+      const [home, additional, sessions, reads] = await Promise.all([
+        currentPages(account), additionalMemoirs(account),
+        privateDetails ? sessionHistory(account) : null,
+        privateDetails ? readership(account) : null,
+      ]);
+      const snapshots=[[slot,{result:home,reads,sessions}]];
+      for(const id of additional)snapshots.push([slot+'/'+id,{result:await currentPages(account,id),reads:null,sessions:null}]);
+      return snapshots;
+    }));
+    for(const snapshots of batch)for(const [key,entry] of snapshots){
+      if(privateDetails)entries[key]=entry;
+      else {
+        const position=Object.keys(memoirs).length+1;
+        const m=portableMemoir(shapeOf(entry.result));
+        if(accounts.size>1||snapshots.length>1)m.name='Memoir '+position;
+        memoirs['view-'+position]=m;
+      }
+    }
+  }
+  return privateDetails ? detailedDrawing(entries) : {memoirs,cross:[]};
 }
 
 async function main() {
@@ -184,24 +213,7 @@ async function main() {
         if (values[slot]) accounts.set(slot, loadConnection(resolve(values[slot])));
       }
     }
-    const memoirs = Object.create(null), entries = Object.create(null);
-    for (const [slot, account] of accounts) {
-      const additional = await additionalMemoirs(account);
-      for (const id of [undefined, ...additional]) {
-        const result = await currentPages(account,id);
-        if (!values['private-details']) {
-          const position = Object.keys(memoirs).length+1;
-          const m = portableMemoir(shapeOf(result));
-          if (accounts.size > 1 || additional.length) m.name = 'Memoir '+position;
-          memoirs['view-'+position] = m;
-          continue;
-        }
-        const key = id ? slot+'/'+id : slot;
-        const sessions = id ? null : await sessionHistory(account);
-        entries[key] = {result, reads:id ? null : await readership(account), sessions};
-      }
-    }
-    drawing = values['private-details'] ? detailedDrawing(entries) : {memoirs, cross:[]};
+    drawing = await accountDrawing(accounts,values['private-details']);
   }
   const html = await renderDrawing(drawing);
   const handle = await open(values.out, 'wx', 0o600);
