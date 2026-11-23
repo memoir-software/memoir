@@ -10,7 +10,7 @@ import type {Server} from 'node:http';
 import {Engine} from '../src/engine/core.ts';
 import {loadSystem} from '../src/system.ts';
 import {createMemoryService} from '../src/memory-service.ts';
-import {createClientService} from '../src/client-mcp.ts';
+import {createClientService,createClientMcp} from '../src/client-mcp.ts';
 import {MemoirClient,HttpCommandBackend} from '../src/memoir-client.ts';
 import {ClientStateStore} from '../src/client-state.ts';
 import {loadClientConfiguration} from '../src/client-config.ts';
@@ -47,6 +47,35 @@ async function login(base:string,token:string){
 }
 const refresh=(base:string,id:string,token:string)=>fetch(base+'/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:id,refresh_token:token})});
 
+test('private client configurations select startup pages per login and keep other connections available',async t=>{
+  const alpha=await backend('alpha'),beta=await backend('beta');
+  t.after(async()=>{await alpha.stop();await beta.stop();});
+  const dir=realpathSync(mkdtempSync(join(tmpdir(),'memoir-startup-config-')));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,'local.json'),connections=[alpha.connection,beta.connection];
+  const startupPages=[{memoir:'beta',page:'index'}];
+  writeFileSync(path,JSON.stringify({connections,startupPages}),{mode:0o600});
+  const local=loadClientConfiguration(path,false).client!;
+  try{
+    const call=createClientMcp(local);
+    const request=(input:unknown)=>call({id:1,jsonrpc:'2.0',method:'tools/call',params:{name:'memoir',arguments:input}});
+    const first=(await request({command:'startup'})).result;
+    assert.match(text(first),/^# beta \/ index$/m);assert.doesNotMatch(text(first),/^# alpha \/ index$/m);
+    const read=(await request({command:'read',context:context(first),arguments:{memoir:'alpha',page:'index'}})).result;
+    assert.match(text(read),/^# alpha \/ index$/m);
+  }finally{local.close();}
+  const tokens=[randomBytes(32).toString('base64url'),randomBytes(32).toString('base64url')];
+  const hostedPath=join(dir,'bundles.json');
+  writeFileSync(hostedPath,JSON.stringify({bundles:[{token:tokens[0],connections,startupPages},{token:tokens[1],connections}]}),{mode:0o600});
+  const bundles=loadClientConfiguration(hostedPath,true).bundles!;
+  try{
+    const selected=await bundles[0].client.call({command:'startup'});
+    assert.doesNotMatch(text(selected),/^# alpha \/ index$/m);assert.match(text(selected),/^# beta \/ index$/m);
+    const ordinary=await bundles[1].client.call({command:'startup'});
+    assert.match(text(ordinary),/^# alpha \/ index$/m);assert.match(text(ordinary),/^# beta \/ index$/m);
+  }finally{for(const bundle of bundles)bundle.client.close();}
+});
+
 test('MCP-client-only OAuth and bearer login isolate individual bundles without a cohost account',async()=>{
   const a=await backend('alpha'),b=await backend('beta'),dir=realpathSync(mkdtempSync(join(tmpdir(),'memoir-mcp-client-')));
   const alphaToken=randomBytes(32).toString('base64url'),betaToken=randomBytes(32).toString('base64url');
@@ -69,6 +98,10 @@ test('MCP-client-only OAuth and bearer login isolate individual bundles without 
     assert.deepEqual((await (await rpc(base,alphaToken,'tools/list')).json() as any).result.tools,[contextTool]);
     const started=await call(base,alpha.access_token,{command:'startup'}),ac=context(started),bc=context(await call(base,beta.access_token,{command:'startup'}));
     assert.match(text(started),/Memoir: alpha/);assert.doesNotMatch(text(started),/Memoir: beta/);
+    // A newly installed single-memoir bundle needs no startup preference.
+    assert.match(text(started),/^# alpha \/ index$/m);
+    assert.match(text(started),/^# system \/ external$[\s\S]*^# alpha \/ index$/m);
+    assert.match(text(started),/Startup complete\.$/);
     const cross=await call(base,beta.access_token,{command:'read',context:ac,arguments:{memoir:'beta',page:'index'}});
     assert.equal(JSON.parse(text(cross)).error,'context_unknown');
     const denied=await call(base,alpha.access_token,{command:'read',context:ac,arguments:{memoir:'beta',page:'index'}});assert.equal(denied.isError,true);

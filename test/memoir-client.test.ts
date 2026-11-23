@@ -1,7 +1,7 @@
 import {encodeJson,refsCell} from '../src/content.ts';
 import {attachFixtureResources} from './helpers.ts';
 import {createUnitEngine,openUnitEngine} from '../src/unit.ts';
-import {readSequentially} from './helpers.ts';
+import {readSequentially,worker,prepare,workshopMarkdown} from './helpers.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -58,6 +58,56 @@ test('two independent servers share exact teaching, never credentials, contexts 
     const restarted=new MemoirClient([{name:'alpha',backend:a.backend},{name:'beta',backend:b.backend}]);
     assert.equal(decode(await restarted.call({command:'read',context:c,arguments:{memoir:'alpha',page:'index'}})).error,'context_unknown');
   }finally{await a.stop();await b.stop();}
+});
+
+test('configured startup pages and one-call selections deliver ordered, authorized preparation',async()=>{
+  const a=await fixture('Alpha'),b=await fixture('Beta');
+  try{
+    b.e.fund(b.m.memoir,100000,crypto.randomUUID());
+    const writer=worker(b.e,b.m.memoir),index=b.m.index,key=()=>crypto.randomUUID();
+    prepare(b.e,writer.token,index);b.e.prepareEdit(writer.token,index);
+    const child=b.e.draft(writer.token,null,workshopMarkdown('Guide','Keep the workshop door closed.'),key()).page;
+    b.e.draft(writer.token,index,workshopMarkdown('Index','[[guide]] explains the workshop.'),key());
+    for(const page of [index,child])b.e.prepareEdit(writer.token,page);
+    const review=b.e.review(writer.token,'Add guide','Make the guide discoverable.',[],key());
+    b.e.publish(writer.token,review.token,key());b.e.tasks.finish(writer.token,'success','Saved.',key());
+
+    const alpha={memoir:'alpha',page:'index'},guide={memoir:'beta',page:'guide'};
+    const client=new MemoirClient([{name:'alpha',backend:a.backend},{name:'beta',backend:b.backend,startup:false}],{startupPages:[guide]});
+    const headings=(r:any)=>text(r).split('\n').filter((line:string)=>/^# (alpha|beta) \/ /.test(line));
+    const ordinary=await client.call({command:'startup'});
+    assert.deepEqual(headings(ordinary),['# beta / index','# beta / guide']);
+    assert.match(text(ordinary),/Keep the workshop door closed/);
+    assert.match(text(ordinary),/Startup complete\.$/);
+    const selected=await client.call({command:'startup',arguments:{pages:[{memoir:'beta',page:'index'},alpha,guide,guide]}});
+    assert.deepEqual(headings(selected),['# beta / index','# alpha / index','# beta / guide']);
+    assert.equal((text(selected).match(/^# system \/ purpose$/gm)??[]).length,1);
+    assert.match(text(selected),/Startup complete\.$/);
+    const missing=await client.call({command:'startup',arguments:{pages:[{memoir:'beta',page:'absent'},alpha]}});
+    assert.deepEqual(headings(missing),['# alpha / index']);assert.match(text(missing),/partially complete/);
+    const deferred=await client.call({command:'startup',arguments:{pages:[]}});
+    assert.deepEqual(headings(deferred),[]);
+    assert.match(text(await client.call({command:'read',context:context(deferred),arguments:alpha})),/Exact fictional Alpha/);
+    assert.deepEqual(headings(await client.call({command:'startup'})),headings(ordinary));
+    const credential=b.e.store.get(digest(b.a.token))!;
+    credential.state='revoked';b.e.store.put(credential);
+    const revoked=await client.call({command:'startup',arguments:{pages:[guide,alpha]}});
+    assert.deepEqual(headings(revoked),['# alpha / index']);assert.match(text(revoked),/partially complete/);
+  }finally{await a.stop();await b.stop();}
+});
+
+test('a bounded startup selection commits no credit for a page outside the output budget',async()=>{
+  const a=await fixture('Alpha');
+  try{
+    const api=createCommandApi(a.e),contract=api.discover(a.a.token);
+    const started=await api.command(a.a.token,{contract,alias:'alpha',input:{command:'startup',arguments:{indexes:false}}});
+    const input={command:'startup',context:started.context,arguments:{pages:[{memoir:'alpha',page:'index'}]}};
+    const capped=await api.command(a.a.token,{contract,alias:'alpha',input,startupBudget:1,acknowledge:started.requestId});
+    assert.equal(decode(capped.result).error,'startup_output_budget');
+    assert.equal(a.e.store.db.prepare('SELECT COUNT(*) n FROM credits WHERE page=?').get(a.m.index)!.n,0);
+    const retried=await api.command(a.a.token,{contract,alias:'alpha',input,startupBudget:200000,acknowledge:capped.requestId});
+    assert.match(text(retried.result),/Exact fictional Alpha/);
+  }finally{await a.stop();}
 });
 
 test('deferred indexes, progressive preparation and contribution destinations remain enforced',async()=>{

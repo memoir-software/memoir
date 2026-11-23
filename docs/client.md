@@ -157,11 +157,34 @@ See [movement reconciliation](v04-foundation.md#movement-notices-and-recipient-r
 for notice import, fresh-context requirements and installed-operation limits.
 This option neither grants access nor automatically discovers or imports notices.
 
+### Choosing startup pages
+
+With one memoir connected, an ordinary `{"command":"startup"}` opens its full index after the required instructions. A fresh installation needs no startup setting.
+
 Each bundle and the stdio form use `MemoirClient` and the same MCP dispatcher. Distinct contexts can
 run concurrently; a second call in the same context receives an explicit refusal
 while the first is outstanding. Use `startup:false` on a connection to leave
 its index unselected. Startup obtains bounded account/route metadata and initializes contexts for all loaded connections. Unselected connections defer indexes; their ordinary pages remain unread. Even with no selected indexes, startup attempts to receive
 common teaching from an available compatible server.
+
+To choose a default for a local stdio client, put `startupPages` beside `connections` in its private configuration. In a hosted client, put it beside `connections` in the individual login bundle. The following field selects the workshop guide and then the team index. Use the connection names from that client and the page names from those memoirs.
+
+```json
+{
+  "startupPages": [
+  {"memoir":"workshop","page":"guide"},
+  {"memoir":"team","page":"index"}
+  ]
+}
+```
+
+For a single task, supply `pages` in the startup call. The next ordinary startup uses the saved defaults again.
+
+```json
+{"command":"startup","arguments":{"pages":[{"memoir":"team","page":"shipping"}]}}
+```
+
+The result includes each target's required preparation, starting with its unread ancestors. An empty list or `indexes:false` defers all ordinary pages. If a page is unavailable, read the partial result before using any successful selection. After an interruption, repeat the page selection with the same context to continue it. If a selection exceeds the output budget, read its prerequisites and target individually.
 
 ## Bound unavailable connections
 

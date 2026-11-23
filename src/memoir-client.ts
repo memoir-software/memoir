@@ -19,6 +19,8 @@ import type {ReadingDiscoveryRequest,ReadingDiscovery} from './delegated-discove
 import {commandEndpoint} from './command-http.ts';
 export {HttpCommandBackend} from './command-http.ts';
 import {validSystemDelivery,validSharedTeaching,type SharedTeaching,type TeachingView,type SystemDelivery} from './system-delivery.ts';
+import {validStartupPages,type StartupPage} from './startup-pages.ts';
+import {pageHeadroom} from './memory-bridge.ts';
 import {validStartupPresentation,collectStartup,composeStartup,type StartupSummary} from './startup-presentation.ts';
 export interface CommandBackend {
   /** Optional synchronous local disposition check, never a network health probe. */
@@ -50,6 +52,7 @@ export function startupHeading(context:string){
 }
 export class MemoirClient {
   private contexts=new Map<string,ClientContext>();
+  private readonly startupPages?:StartupPage[];
   private preparing=new Set<string>();
   private outputs=new Map<string,{delivery:string;result:any;acknowledgments:[string,string][]}>();
   private identities=new Map<string,string>();
@@ -59,7 +62,11 @@ export class MemoirClient {
   private store?:ClientStateStore;
   private leases=new Map<string,ClientStateLease>();
   private stateIds=new WeakMap<ClientContext,string>();
-  constructor(connections:ClientConnection[],options:{now?:()=>number;store?:ClientStateStore}={}) {
+  constructor(connections:ClientConnection[],options:{now?:()=>number;store?:ClientStateStore;startupPages?:StartupPage[]}={}) {
+    if(options.startupPages!==undefined){
+      if(!validStartupPages(options.startupPages)||options.startupPages.some(p=>!connections.some(c=>c.name===p.memoir)))throw Error('invalid_client_configuration');
+      this.startupPages=options.startupPages.map(ref=>({...ref}));
+    }
     this.store=options.store;
     this.now=options.now??(()=>Math.floor(Date.now()/1000));
     if(!connections.length||connections.length>32||new Set(connections.map(c=>c.name)).size!==connections.length||connections.some(c=>! /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(c.name)||c.name==='system'))throw Error('invalid_client_configuration');
@@ -127,13 +134,13 @@ export class MemoirClient {
   }
   private target(state:ClientContext,name:string,identity:string){const ids=state.targets.get(name)??new Set<string>();ids.add(identity);state.targets.set(name,ids);}
   private async exchange(state:ClientContext,connection:ClientConnection,input:CommandInput,
-    deadline=deadlineAfter(input.command==='wait'?clientTimeouts.waitMs:clientTimeouts.ordinaryMs),knownContract?:CommandDiscovery,teaching?:{view:TeachingView;testing?:boolean;page?:string;reuse?:boolean}) {
+    deadline=deadlineAfter(input.command==='wait'?clientTimeouts.waitMs:clientTimeouts.ordinaryMs),knownContract?:CommandDiscovery,teaching?:{view:TeachingView;testing?:boolean;page?:string;reuse?:boolean},startupBudget?:number) {
     const metadata=knownContract??state.metadata.get(connection.name)??await beforeDeadline(deadline,signal=>connection.backend.contract(signal));
     const contract:CommandContract={api:metadata.api,teaching:metadata.teaching,...(metadata.version!==undefined?{version:metadata.version}:{})};
     if(!validContract(contract)||state.contract&&!matches(state.contract,contract))throw Error('contract_mismatch');
     this.discovery(state,connection,metadata);
     const interrupted=state.inflight.get(connection.name);
-    const request=interrupted??{contract,alias:connection.name,input,received:[...state.teaching.values()],...(state.sharedTeaching.length?{sharedTeaching:state.sharedTeaching}:{}),...(teaching?{teachingView:teaching.view,teachingTest:!!teaching.testing,...(teaching.reuse?{reuseTeaching:true}:{}),...(teaching.page?{teachingPage:teaching.page}:{})}:{}),requestId:randomUUID(),acknowledge:state.receivedAcks.get(connection.name)??state.acknowledged.get(connection.name)};
+    const request=interrupted??{contract,alias:connection.name,input,received:[...state.teaching.values()],...(state.sharedTeaching.length?{sharedTeaching:state.sharedTeaching}:{}),...(teaching?{teachingView:teaching.view,teachingTest:!!teaching.testing,...(teaching.reuse?{reuseTeaching:true}:{}),...(teaching.page?{teachingPage:teaching.page}:{})}:{}),...(startupBudget!==undefined?{startupBudget}:{}),requestId:randomUUID(),acknowledge:state.receivedAcks.get(connection.name)??state.acknowledged.get(connection.name)};
     state.inflight.set(connection.name,request);
     this.checkpoint(state);
     let sent=false;
@@ -323,7 +330,11 @@ export class MemoirClient {
     state.progress={input:{...input,context},content:[]};
     if(input.command==='startup'){
       const args=input.arguments??{};
-      if(Object.keys(args).some(k=>k!=='indexes')||args.indexes!==undefined&&typeof args.indexes!=='boolean')return refusal('invalid_arguments','Startup accepts only indexes:false to defer indexes.');
+      if(Object.keys(args).some(k=>k!=='indexes'&&k!=='pages')||
+        args.indexes!==undefined&&typeof args.indexes!=='boolean'||
+        args.pages!==undefined&&(args.indexes!==undefined||!validStartupPages(args.pages)))return refusal('invalid_arguments','Use pages with an ordered list of {memoir,page} selections, or indexes:false to defer them.');
+      const selected:StartupPage[]|undefined=args.pages??(args.indexes===false?undefined:this.startupPages);
+      try{refuseIdArguments(selected,{page:()=>undefined,memoir:()=>undefined});}catch(error){return refusal((error as any).code,(error as Error).message);}
       const content:any[]=[text(startupHeading(context))];
       state.progress.content.push(content[0]);
       const recoveredOutput=(out:{recovered:boolean;result:any})=>{
@@ -376,18 +387,34 @@ export class MemoirClient {
           catch(error){failed++;content.push(...this.failure(source.name,error).content);}
         }
       }
-      for(const connection of connections){
+      // Interleaved selections keep caller order. Other configured accounts still
+      // establish contexts so the next explicit read can address them directly.
+      const plan:{connection?:ClientConnection;target?:StartupPage}[]=selected===undefined
+        ?connections.map(connection=>({connection}))
+        :[...selected.map(target=>({connection:this.connections.find(c=>c.name===target.memoir),target})),
+          ...connections.filter(c=>!selected.some(ref=>ref.memoir===c.name)).map(connection=>({connection}))];
+      for(const {connection,target} of plan){
+        if(!connection){failed++;content.push(...refusal('memoir_unavailable',`No configured connection named ${target!.memoir}. Other selections remain usable.`).content);continue;}
         const contract=contracts.get(connection.name)!;
         if(contract.status==='rejected'){failed++;content.push(...this.failure(connection.name,contract.reason).content);continue;}
+        if(target&&contract.value.startupPages!==true){
+          failed++;content.push(...refusal('startup_pages_unsupported',`${connection.name} does not support startup page selections. Use ordinary startup and read the requested page explicitly.`).content);continue;
+        }
         if(failedSources.has(connection.name)){failed++;continue;}
         if(!source){failed++;content.push(...refusal('startup_deferred',`${connection.name} was not attempted because startup could not obtain complete common instructions. Call startup with this same client context to recover.`).content);continue;}
         if(performance.now()>=deadline){failed++;content.push(...refusal('startup_deferred',`${connection.name} was not attempted because startup reached its time budget. Call startup with this same client context to prepare it; any earlier pending request still needs recovery.`).content);continue;}
         try{
-          const request=()=>({...input,context:state!.contexts.get(connection.name),...(connection.startup===false?{arguments:{indexes:false}}:{})});
-          let out=await this.exchange(state,connection,request(),Math.min(deadline,deadlineAfter(clientTimeouts.startupConnectionMs)),contract.value);
+          const request=()=>({...input,context:state!.contexts.get(connection.name),
+            arguments:target?{pages:[target]}:selected!==undefined||connection.startup===false?{indexes:false}:args});
+          // Leave room for notices from every remaining selection. The server
+          // checks the actual serialized result before committing its reading credit.
+          const remaining=()=>Math.max(0,pageHeadroom-JSON.stringify(composeStartup(content,state!.progress?.startup,false)).length-8192);
+          const budget=()=>target?remaining():undefined;
+          let out=await this.exchange(state,connection,request(),Math.min(deadline,deadlineAfter(clientTimeouts.startupConnectionMs)),contract.value,undefined,budget());
           const recovery=recoveredOutput(out);if(recovery)return recovery;
           // Startup alone may automatically read missing system requirements.
           // Every source read still checks its own graph; ordinary reads remain progressive.
+          content.push(...out.result.content);
           const todo=[...(out.packet.requiredTeaching??[])],attempted=new Set<string>();
           const view=contract.value.view??'external';
           while(todo.length&&performance.now()<deadline){
@@ -400,11 +427,16 @@ export class MemoirClient {
             content.push(...taught.result.content);
             if(taught.packet.requiredTeaching?.length){attempted.delete(page);todo.unshift(...taught.packet.requiredTeaching.filter(required=>required!==page),page);}
           }
-          if(out.packet.requiredTeaching?.length&&!todo.length)out=await this.exchange(state,connection,request(),Math.min(deadline,deadlineAfter(clientTimeouts.startupConnectionMs)),contract.value);
-          const retriedRecovery=recoveredOutput(out);if(retriedRecovery)return retriedRecovery;
-          content.push(...out.result.content);if(out.result.isError||out.packet.requiredTeaching?.length)failed++;
+          if(out.packet.requiredTeaching?.length&&!todo.length){
+            out=await this.exchange(state,connection,request(),Math.min(deadline,deadlineAfter(clientTimeouts.startupConnectionMs)),contract.value,undefined,budget());
+            const retriedRecovery=recoveredOutput(out);if(retriedRecovery)return retriedRecovery;
+            content.push(...out.result.content);
+          }
+          if(target&&(out.result.isError||out.packet.startup?.partial||out.packet.requiredTeaching?.length))content.push(text(`Could not finish startup for ${target.memoir} / ${target.page}. Inspect the reported failure before using that page.`));
+          if(out.result.isError||out.packet.requiredTeaching?.length||out.packet.startup?.partial)failed++;
         }catch(error){failed++;content.push(...this.failure(connection.name,error).content);}
       }
+      if(failed&&selected!==undefined)content.push(text('To retry this selection, use the same context and ordered pages, or read the missing prerequisites and pages individually.'));
       return {content:composeStartup(content,state.progress?.startup,!failed)};
     }
     let args=input.arguments??{};

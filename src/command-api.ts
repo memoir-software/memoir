@@ -1,3 +1,5 @@
+import {pageHeadroom} from './memory-bridge.ts';
+import {validStartupPages} from './startup-pages.ts';
 import {refuseIdArguments} from './presentation.ts';
 import type {UpdateAvailability} from './update-availability.ts';
 /** Canonical authenticated command dispatch, independent of MCP framing. */
@@ -20,9 +22,9 @@ export type {CommandContract} from './command-contract.ts';
 import {compatible,type CommandContract} from './command-contract.ts';
 import {version} from './release.ts';
 import {startupPresentation,type StartupPresentation} from './startup-presentation.ts';
-export interface CommandDiscovery extends CommandContract {participant?:string;identity?:string;routes?:DelegatedRouteDescriptor[];view?:TeachingView;testMode?:boolean;}
+export interface CommandDiscovery extends CommandContract {startupPages?:boolean;participant?:string;identity?:string;routes?:DelegatedRouteDescriptor[];view?:TeachingView;testMode?:boolean;}
 export interface CommandInput {command:string;context?:string;arguments?:Record<string,unknown>;}
-export interface CommandRequest {contract:CommandContract;alias:string;input:CommandInput;received?:SystemDelivery[];sharedTeaching?:SharedTeaching[];teachingView?:TeachingView;teachingTest?:boolean;teachingPage?:string;reuseTeaching?:boolean;requestId?:string;acknowledge?:string;}
+export interface CommandRequest {startupBudget?:number;contract:CommandContract;alias:string;input:CommandInput;received?:SystemDelivery[];sharedTeaching?:SharedTeaching[];teachingView?:TeachingView;teachingTest?:boolean;teachingPage?:string;reuseTeaching?:boolean;requestId?:string;acknowledge?:string;}
 export interface CommandPacket {contract:CommandContract;context?:string;result:any;teaching:SystemDelivery[];memoirs:string[];identities?:{name:string;memoir:string}[];doors?:import('./foreign-references.ts').DeliveredDoor[];requestId:string;requiredTeaching?:string[];sharedTeaching?:SharedTeaching;discovery?:CommandDiscovery;startup?:StartupPresentation;}
 const refusal=(error:string,message:string)=>({isError:true,content:[{type:'text' as const,text:JSON.stringify({error,message})}]});
 /** Reads may write credits/evidence receipts, but need no retained response.
@@ -44,7 +46,7 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
   function discover(token:string,config?:DelegatedConfiguration):CommandDiscovery {
     const account=engine.accountCredential(token),credential=engine.store.get(digest(token))!;
     const routes=readingRoutes(engine,account.memoir,config,m=>credential.data.memoirs===undefined||credential.data.memoirs.includes(m));
-    return {...contract(),identity:account.memoir,participant:account.id,routes,view:account.data.owner?'owner':'external',testMode:!!options.testMode};
+    return {...contract(),startupPages:true,identity:account.memoir,participant:account.id,routes,view:account.data.owner?'owner':'external',testMode:!!options.testMode};
   }
   const entryKey=(connection:Connection)=>digest(JSON.stringify([connection.name,connection.credential]));
   function entry(connection:Connection){
@@ -118,13 +120,15 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
   /** Host API: metadata is never exposed as model command arguments. */
   async function command(token:string,request:CommandRequest,userAgent?:string):Promise<CommandPacket> {
     const account=engine.accountCredential(token);
-    if(!request||typeof request!=='object'||Object.keys(request).some(k=>!['contract','alias','input','received','sharedTeaching','teachingView','teachingTest','teachingPage','reuseTeaching','requestId','acknowledge'].includes(k))||
+    if(!request||typeof request!=='object'||Object.keys(request).some(k=>!['contract','alias','input','received','sharedTeaching','teachingView','teachingTest','teachingPage','reuseTeaching','startupBudget','requestId','acknowledge'].includes(k))||
       typeof request.alias!=='string'||!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(request.alias)||request.alias==='system')fail('invalid_arguments');
     if(!request.input||typeof request.input!=='object'||Array.isArray(request.input)||typeof request.input.command!=='string'||
       request.input.context!==undefined&&typeof request.input.context!=='string'||
       [request.requestId,request.acknowledge].some(id=>id!==undefined&&(typeof id!=='string'||! /^[a-zA-Z0-9-]{1,128}$/.test(id))))fail('invalid_arguments');
     // The host envelope has one context location. Direct MCP's legacy nested
     // spelling must not bypass this protocol's pending-response boundary.
+    if(request.startupBudget!==undefined&&(request.input.command!=='startup'||!Number.isSafeInteger(request.startupBudget)||
+      request.startupBudget<0||request.startupBudget>pageHeadroom))fail('invalid_arguments');
     if(request.input.arguments?.context!==undefined)fail('invalid_arguments','Put context beside command, not inside arguments.');
     let current=contract();
     if(!compatible(request.contract,current))fail('contract_mismatch','The client and server need the same supported API series. Nothing was done.');
@@ -171,7 +175,14 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
       if(context&&!result.isError&&(request.input.command==='startup'||request.teachingPage||request.teachingView&&request.input.command==='read')){
         const reader=engine.contexts.open(token,context),session=engine.session(reader.token);
         const target=request.teachingPage??(request.teachingView&&request.input.command==='read'?engine.contexts.hostScopedSpelling(reader.token,'system',new Map([['system','system']]),String(request.input.arguments?.page)):undefined);
-        const targets=target?[target]:[session.data.entry,...(options.testMode||request.teachingTest?['sys_testing']:[]),...(request.input.arguments?.indexes===false?[]:[engine.memoir(account.memoir).data.index])];
+        const ordinary:string[]=[];
+        const selected=request.input.arguments?.pages;
+        if(validStartupPages(selected)){
+          for(const ref of selected)if(ref.memoir===request.alias){
+            try{ordinary.push(engine.contexts.hostScopedPage(reader.token,account.memoir,ref.page));}catch{/* The selection reports unavailable itself. */}
+          }
+        }else if(request.input.arguments?.indexes!==false)ordinary.push(engine.memoir(account.memoir).data.index);
+        const targets=target?[target]:[session.data.entry,...(options.testMode||request.teachingTest?['sys_testing']:[]),...ordinary];
         if(request.teachingView)packet.sharedTeaching={source:current,view:request.teachingView,pages:engine.sourceTeachingReceipts(reader.token)};
         try{packet.requiredTeaching=[...new Set(targets.flatMap(target=>engine.preparationStatus(reader.token,target).filter(p=>!p.delivered&&p.id.startsWith('sys_')).map(p=>p.id)))];}catch{packet.requiredTeaching=[];}
       }
@@ -193,9 +204,19 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
           reserve();
           // Local startup, context/credit effects and the exact whole packet
           // commit together. No Promise is awaited inside the transaction.
-          const result=run(true);
-          if(result instanceof Promise)throw Error('Local startup must remain synchronous');
-          return complete(result);
+          try{
+            const limit=request.startupBudget??(request.input.arguments?.pages!==undefined?pageHeadroom:undefined);
+            const result=limit===undefined?run(true):engine.store.delivery(()=>run(true),result=>{
+              if(result instanceof Promise)throw Error('Local startup must remain synchronous');
+              if(JSON.stringify(result.content).length>limit)throw new RangeError('startup_output_budget');
+            });
+            if(result instanceof Promise)throw Error('Local startup must remain synchronous');
+            return complete(result);
+          }catch(error){
+            if(!(error instanceof RangeError)||error.message!=='startup_output_budget')throw error;
+            entries.delete(entryKey(connection));
+            return complete(refusal('startup_output_budget','This selection exceeded the remaining startup output budget. Read its prerequisites and page individually in this context.'));
+          }
         });}catch(error){
           // Reader/namespace/startup caches are disposable, unlike the database.
           // They may now contain sessions whose creation was rolled back.
