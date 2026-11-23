@@ -39,7 +39,7 @@ import {Store,row,id,digest,fail,MemoirError,PublishedIntegrityError,type Record
 import {resolveHandle,handleFor} from '../handles.ts';
 import {storeSnapshot} from '../review-snapshots.ts';
 import {NEW_PAGE_LIMIT,NEW_PAGE_RULE} from '../refusals.ts';
-import {parsePage,validateNarrative,pageName,renderPage,applyPassageEdits,stripDefinitions,citations,storedCitations,deliveredCitations,proseLength,contentRevision,sameText,refreshLinkNames,linkPassages,type Page} from '../pages.ts';
+import {parsePage,validateNarrative,narrativeOpening,NARRATIVE_MINIMUM,pageName,renderPage,applyPassageEdits,stripDefinitions,citations,storedCitations,deliveredCitations,proseLength,contentRevision,sameText,refreshLinkNames,linkPassages,type Page} from '../pages.ts';
 import {Contexts} from './contexts.ts';
 import {Branch,PageGraph} from './page-graph.ts';
 import {Tasks} from './tasks.ts';
@@ -990,15 +990,16 @@ export class Engine {
       // A page with no draft of its own differs only by derivation from the
       // writer's other drafts, such as a new parent link (#473).
       const published=branch&&this.store.get<Page>(page);
+      const opening=this.writerOpening(s,p,'markdown' in presentation&&(!branch||published?.kind==='page'));
       if(branch&&(published?.kind!=='page'||published.data.revision!==p.revision)){
         const own=this.store.get(`${this.draftOwner(s)}:${page}`)?.state==='active';
         return {status:'delivered' as const,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),
-          proseCharacters:proseLength(p.body),markdown,editorialRules,doorBindings:this.deliveredDoors(s,shown),...(own?{draft:true}:{derived:true}),publishedBase:published?.kind==='page'?{operation:'base_read',arguments:{page}}:null};
+          proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,editorialRules,doorBindings:this.deliveredDoors(s,shown),...(own?{draft:true}:{derived:true}),publishedBase:published?.kind==='page'?{operation:'base_read',arguments:{page}}:null};
       }
       // An ordinary writer keeps an existing page's title: say so before it
       // composes a draft rather than when draft_write refuses (#443).
       const protection=this.protectionNotice(s,page),fixedTitle=p.memoir===s.memoir&&this.ordinaryWriting(s);
-      return {status:'delivered' as const,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),markdown,editorialRules,doorBindings:this.deliveredDoors(s,shown),protection,editableTitle:fixedTitle?false:undefined};
+      return {status:'delivered' as const,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,editorialRules,doorBindings:this.deliveredDoors(s,shown),protection,editableTitle:fixedTitle?false:undefined};
     });
   }
   /** A reorganization writer's credit for published versions its branch hides.
@@ -1033,7 +1034,8 @@ export class Engine {
       this.writerInspection.remember(s,p,markdown);
       this.rememberReadLinks(s,shown);
       this.event(s.memoir,s.actor,'memoir',s.data.task??s.id,'published_base_delivered',{session:s.id,page,revision:p.revision,markdown});
-      return {status:'delivered' as const,published:true,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),markdown,writingCredit:false};
+      const opening=this.writerOpening(s,p);
+      return {status:'delivered' as const,published:true,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,writingCredit:false};
     });
   }
   preparationStatus(token:string,page:string) {
@@ -1269,7 +1271,7 @@ export class Engine {
       if(command==='page_history')result=history.pageHistory(reader.page(args.page,args.snapshot??args.before),args.before,args.limit);
       else if(command==='history_read')result=history.read(reader.page(args.page,args.snapshot),args.snapshot);
       else if(command==='passage_history')result=history.passage(reader.page(args.page,args.snapshot),args.quote,args.snapshot,args.limit);
-      else if(command==='publication_read')result=history.publication(args.publication);
+      else if(command==='publication_read')result=history.publication(args.publication,args.summaryOnly);
       else if(command==='source_read')result=this.sourceRead(token,args.source,archive);
       else if(command==='source_read_part')result=this.sourceReadPart(token,args.source,args.offset,args.limit,args.version,archive);
       else if(command==='source_locate')result=this.sourceLocate(token,args.source,args.quote,args.after,args.limit,args.version,archive);
@@ -1310,8 +1312,8 @@ export class Engine {
   passageHistory(token:string,page:string,quote:string,snapshot?:string,limit=100) {
     return this.store.snapshot(()=>{const s=this.session(token);return this.history(token).passage(this.readTarget(s,page),quote,snapshot,limit);});
   }
-  publicationRead(token:string,publication:string) {
-    return this.store.snapshot(()=>this.history(token).publication(publication));
+  publicationRead(token:string,publication:string,summaryOnly=false) {
+    return this.store.snapshot(()=>this.history(token).publication(publication,summaryOnly));
   }
   structuralWriter(s:RecordRow<Context>) {return s.data.role==='editor'&&!!s.data.task;}
   private writable(s:RecordRow<Context>) {
@@ -1736,6 +1738,12 @@ export class Engine {
     }
     return reparented;
   }
+  /** Only full, existing local page bodies delivered to a writer carry this pre-edit measure. */
+  private writerOpening(s:RecordRow<Context>,p:Page,existingBody=true):{openingCharacters?:number;openingMinimumCharacters?:number} {
+    if(!existingBody||p.memoir!==s.memoir||p.memoir==='system'||s.data.remoteCredentialHash||s.data.delegatedAuthorization)return {};
+    if(!this.structuralWriter(s)&&(!this.ordinaryWriting(s)||this.batches.publishedReport(s.data.task!)))return {};
+    return {openingCharacters:narrativeOpening(p.body).length,openingMinimumCharacters:NARRATIVE_MINIMUM};
+  }
   /** A drafted page's engine size count (#442), with the NEW_PAGE_LIMIT every
    * writer must meet for a new page and a structural writer for its automatic size target. */
   private proseSize(s:RecordRow<Context>,p:Page):{proseCharacters:number;proseLimit?:number} {
@@ -1768,7 +1776,8 @@ export class Engine {
     return this.store.transaction(()=>{
       const draft=this.store.get<Page>(`${this.draftOwner(s)}:${page}`),graph=this.graph(s),p=graph.get(page);
       const own=draft?.kind==='draft'&&draft.state==='active';
-      if(!p||p.memoir!==s.memoir||!own&&this.store.get<Page>(page)?.data.revision===p.revision)fail('unavailable');
+      const published=this.store.get<Page>(page);
+      if(!p||p.memoir!==s.memoir||!own&&published?.data.revision===p.revision)fail('unavailable');
       // Infer the proposed path without requiring unrelated incomplete drafts
       // to be publishable. A conflicting path is diagnosed before delivery.
       const parents=new Map<string,Page[]>();
@@ -1805,7 +1814,9 @@ export class Engine {
       this.rememberReadLinks(s,shown);
       this.event(s.memoir,s.actor,'memoir',s.data.task!,'draft_delivered',{session:s.id,page,revision:p.revision,markdown});
       const protection=this.protectionNotice(s,page);
-      return {status:'delivered' as const,draft:true,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),markdown,
+      const opening=this.writerOpening(s,p,published?.kind==='page');
+      return {status:'delivered' as const,draft:true,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),
+        openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,
         placement:p.parent?'connected':'unplaced',preparation:preparation.map(p=>({id:p.id,title:p.title})),publishedReadingCredit:false,protection};
     });
   }
@@ -2233,7 +2244,12 @@ export class Engine {
     const unchanged=new Set<string>(sameContext?r.data.unchanged?.pages??[]:[]),repeated=new Set<string>(sameContext?r.data.warningsUnchanged?.sources??[]:[]),changed=reviewParagraphCounts(r,'draft_read',unchanged);
     const comparisonBase=sameContext?r.data.writerComparisonBase:undefined;
     const compare=this.reviewDelivery.compareCandidates(s,r,comparisonBase);
-    return {token:r.id as string,...(!sameContext&&plans?{summary:r.data.summary,explanation:r.data.explanation,sources:r.data.sources}:{}),...(r.data.reviewScope?{reviewScope:r.data.reviewScope,reviewRound:r.data.reviewRound,lastReview:r.data.reviewRound===2,...(r.data.finalJudgment?{finalJudgment:{...r.data.finalJudgment,message:'The two review rounds are complete. Apply their findings using your final judgment, then publish this mechanically valid candidate. No third reviewer will run.'}}:{})}:{}),...(r.data.companions?{companions:this.companions.delivery(r.data.companions)}:{}),...(r.data.reviewers?{reviewers:r.data.reviewers as string[]}:{}),
+    const reviewers=r.data.reviewers as string[]|undefined;
+    const guidance=r.data.writerOverviewVersion===2&&plans?{
+      requiredFullPages:Object.values(plans).filter(plan=>plan.inspect).length,
+      ...(reviewers?.length?{reviewerWaits:reviewers.map(task=>({operation:'task_wait',arguments:{task}}))}:{})
+    }:undefined;
+    return {token:r.id as string,...(!sameContext&&plans?{summary:r.data.summary,explanation:r.data.explanation,sources:r.data.sources}:{}),...(r.data.reviewScope?{reviewScope:r.data.reviewScope,reviewRound:r.data.reviewRound,lastReview:r.data.reviewRound===2,...(r.data.finalJudgment?{finalJudgment:{...r.data.finalJudgment,message:'The two review rounds are complete. Apply their findings using your final judgment, then publish this mechanically valid candidate. No third reviewer will run.'}}:{})}:{}),...(r.data.companions?{companions:this.companions.delivery(r.data.companions)}:{}),...(reviewers?{reviewers}:{}),...guidance,
       ...(comparisonBase?{comparedWithReview:comparisonBase as string}:{}),
       candidate:(r.data.candidate as Page[]).map((p):WriterPageView=>{
         const currentName=r.data.writerPages&&this.store.get<Page>(p.id)?.data.name;
@@ -2510,7 +2526,9 @@ export class Engine {
       if(!bounded){if(this.writerInspection.inspected(s,review))this.creditReviewedDrafts(s,review);return result;}
       review.data.boundedInspection=true;this.store.put(review);
       const text=this.partText(s,result),version=digest(text);
-      return {token,inspectionRequired:true,...(result.reviewers?.length?{reviewers:result.reviewers}:{}),version,totalCharacters:text.length,next:{operation:'publication_review_part',arguments:{token,offset:0,version}}};
+      return {token,inspectionRequired:true,...(result.reviewers?.length?{reviewers:result.reviewers}:{}),
+        ...(result.requiredFullPages!==undefined?{requiredFullPages:result.requiredFullPages}:{}),...(result.reviewerWaits?{reviewerWaits:result.reviewerWaits}:{}),
+        version,totalCharacters:text.length,next:{operation:'publication_review_part',arguments:{token,offset:0,version}}};
     });
   }
   publicationReviewPart(token:string,review:string,offset=0,limit=8000,version?:string,page?:string,structure=false) {

@@ -560,7 +560,7 @@
    "publication_read": [
     {
      "name": "publication_read",
-     "description": "Inspect a publication’s explanation, selected sources, responsible task and old/new revision IDs.",
+     "description": "Inspect intent, sources, task and revision changes. summaryOnly omits rule paths and evidence passages.",
      "inputSchema": {
       "type": "object",
       "required": [
@@ -571,6 +571,9 @@
        "publication": {
         "type": "string",
         "minLength": 1
+       },
+       "summaryOnly": {
+        "type": "boolean"
        },
        "archive": {
         "anyOf": [
@@ -1894,7 +1897,7 @@
    "publication_read": [
     {
      "name": "publication_read",
-     "description": "Inspect a publication’s explanation, selected sources, task and old/new revision IDs.",
+     "description": "Inspect intent, sources, task and revision changes. summaryOnly omits rule paths and evidence passages.",
      "parameters": {
       "type": "object",
       "required": [
@@ -1903,6 +1906,9 @@
       "properties": {
        "publication": {
         "type": "string"
+       },
+       "summaryOnly": {
+        "type": "boolean"
        },
        "archive": {
         "anyOf": [
@@ -2744,7 +2750,7 @@
    "page_rename": [
     {
      "name": "page_rename",
-     "description": "Draft a title change and its local named-link updates, retaining identity and history. Read and prepare affected pages and retained drafts named by refusals; editors also protect them. Inspect updatedLinks with draft_read and repair misleading introductions before publication.",
+     "description": "Rename with identity and history intact. Read and prepare affected pages and drafts; editors protect them. Repair the short opening named in a refusal. Inspect updatedLinks with draft_read; fix misleading introductions.",
      "parameters": {
       "type": "object",
       "required": [
@@ -3680,7 +3686,7 @@
    "review_stage": [
     {
      "name": "review_stage",
-     "description": "Identify the exact stage and its old/proposed comparison pages. Request those pages with review_page; preparationRequired describes current needs, not a fixed ancestor checklist.",
+     "description": "Identify the exact stage and its old/proposed comparison pages. Use firstReads with review_page to start the comparison, then request remaining targets directly.",
      "parameters": {
       "type": "object",
       "properties": {},

@@ -140,7 +140,9 @@ test('host effects survive unit rollback once and independent units share the se
 }finally{f.e.close();b.engine.close();host.close();peer.close();}});
 test('host feedback replays one submission after unit rollback and ordinary export retains only its policy audience',()=>{const f=fixture(),host=new HostState(join(f.root,'host-private.sqlite'));try{
  f.e.attachFeedbackState(host);enrollDogfood(f.e,f.s.session);const session=f.e.session(f.s.token),submission={key:'unsent:1',at:f.e.now()};
- assert.throws(()=>f.e.store.transaction(()=>{recordFeedback(f.e,session,'Fictional tool observation.',submission);throw Error('unit rollback');}),/unit rollback/);recordFeedback(f.e,session,'Fictional tool observation.',submission);assert.equal(host.list('developer-feedback').length,1);assert.equal(f.e.store.list('developer-feedback').length,0);
+ assert.throws(()=>f.e.store.transaction(()=>{recordFeedback(f.e,session,'Fictional tool observation.',submission);throw Error('unit rollback');}),/unit rollback/);recordFeedback(f.e,session,'Fictional tool observation.',{...submission,intakeRelease:'f'.repeat(40)});assert.equal(host.list('developer-feedback').length,1);
+ assert.equal(host.list('developer-feedback')[0].data.intakeRelease,undefined,'Retry never fills in an unknown historical release.');
+ assert.throws(()=>recordFeedback(f.e,session,'Different observation.',submission),{code:'feedback_operation_reused'});assert.equal(f.e.store.list('developer-feedback').length,0);
  const p=policy(f);f.e.draft(p.token,f.unit.ordinary.root,ruleDocument({thisPage:'',everythingBelow:'Explain useful routes.'}),key(),'editorial-rules');const reviewed=f.e.review(p.token,'Policy','Authorized local policy.',[],key());approve(f.e,reviewed);f.e.publish(p.token,reviewed.token,key());
  f.e.store.put(row('source',id('s'),f.unit.editor.scope,{title:'Private editor sentinel',content:'PRIVATE-DO-NOT-EXPORT'}));
  const snapshot=exportSnapshot(f.e.store,f.unit.memoir,m=>m===f.unit.memoir||m==='system');assert.equal(snapshot.companions?.length,1);assert.equal(snapshot.companionHistory?.length,1);assert.doesNotMatch(JSON.stringify(snapshot),/PRIVATE-DO-NOT-EXPORT/);

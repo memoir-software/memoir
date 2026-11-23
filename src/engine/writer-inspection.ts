@@ -104,6 +104,8 @@ export class WriterInspection {
   plan(s:Session,r:RecordRow,previous?:RecordRow) {
     const plans=this.pagePlans(s,r,previous);
     r.data.writerPages=plans;
+    // Older bounded overviews must keep their original bytes across an upgrade.
+    r.data.writerOverviewVersion=2;
     if(r.data.unchanged){
       r.data.unchanged.pages=r.data.unchanged.pages.filter((id:string)=>plans[id]?.fromReview===previous?.id&&plans[id]?.changes?.length===0);
       if(!r.data.unchanged.pages.length)delete r.data.unchanged;

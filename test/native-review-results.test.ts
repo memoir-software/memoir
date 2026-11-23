@@ -28,6 +28,7 @@ for(const receive of ['task_wait','task_inspect'] as const)test(`an editor recei
   const approved=await call('task_wait',{task:v.task});
   assert.equal(approved.state,'approved');assert.equal(approved.outcome,'success');
   assert.equal(approved.reviewFeedback.commitEligible,true);
+  assert.match(approved.afterPublication,/Once the reviewer ends.*task_wait/);
   assert.equal(approved.resultDelivery,undefined,'Approval has not ended the reviewer or created a terminal receipt.');
   assert.equal(e.store.list('child-result',{parent:w.task}).length,0);
 
@@ -46,7 +47,7 @@ for(const receive of ['task_wait','task_inspect'] as const)test(`an editor recei
   const terminal=await call(receive,{task:remaining[0].ids[0]});
   assert.equal(terminal.state,'finished');
   assert.deepEqual(terminal.resultDelivery,{status:'delivered',recipientTask:w.task});
-  const {state:_approvedState,...approvalBody}=approved;
+  const {state:_approvedState,afterPublication:_later,...approvalBody}=approved;
   const {state:_terminalState,resultDelivery:_receipt,...terminalBody}=terminal;
   assert.deepEqual(terminalBody,approvalBody,'Only lifecycle state and terminal delivery changed in this unchanged successful review.');
   const status=await call('editor_status');assert.deepEqual(status.pendingChildResults,[]);

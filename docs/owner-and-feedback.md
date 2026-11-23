@@ -236,7 +236,11 @@ names the `release` and `version` whose inspector produced the output (null from
 checkout) and returns new shared feedback, feedback IDs, opaque context IDs, role, host,
 sender, timestamps and completion/reflection metadata. `host` is the bounded User-Agent an
 outside host sent with its startup request, or `internal` for Memoir's workers; it
-is absent when the host sent none or the feedback predates it. `sender.account`
+is absent when the host sent none or the feedback predates it. An item's optional
+`intakeRelease` is the commit of the installed process that first accepted it
+as unsent feedback. Sending or inspecting it on another release preserves that
+value. Older items and unstamped development builds omit it. A report may describe
+an earlier interaction, whose build this field cannot establish. `sender.account`
 is the sending participant's opaque ID. In native operation the separately
 selected feedback host store holds no portable participant or memoir records,
 so the inspector returns no resolved `name` or memoir name. It performs no

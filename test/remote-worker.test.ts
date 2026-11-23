@@ -206,6 +206,7 @@ test('directional remote read delivers source preparation, isolates contexts, an
     assert.doesNotMatch(JSON.stringify(missing),/Fictional upstream/);
     const out=await readPages(call,'procedure');
     assert.equal(out.memoir,'upstream');assert.equal(out.result.status,'delivered');assert.equal(out.result.page,'procedure');
+    for(const response of [missing.result,out.result])assert.doesNotMatch(JSON.stringify(response),/openingCharacters|openingMinimumCharacters/);
     assert.equal(out.result.deliveredPreparation,undefined);
     assert.doesNotMatch(JSON.stringify(out),/Context ID:|You are an outside|Call startup/);
     assert.equal(a.e.store.db.prepare('SELECT count(*) n FROM credits WHERE page=?').get(target)!.n,0);

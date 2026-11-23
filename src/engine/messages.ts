@@ -18,7 +18,7 @@ export interface RelevantPage {page:string;revision:string;name:string;draft?:tr
  * message from the editor, or the owner acting as editor, may name the
  * account `to` receive it instead of its default: the editor for the owner,
  * the owner for the editor. */
-export interface Message {item:number;kind:MessageKind;text:string;pages:RelevantPage[];added:string;to?:string;}
+export interface Message {item:number;kind:MessageKind;text:string;pages:RelevantPage[];added:string;to?:string;intakeRelease?:string;}
 export interface MessageInput {kind:MessageKind;text:string;pages?:string[];to?:string;}
 /** An immutable copy of outside evidence, admitted to the memoir at send. */
 export interface UnsentSource {source:number;title:string;content:string;added:string;}
@@ -115,6 +115,6 @@ export const kinds:Record<MessageKind,Kind>={
     allowed:(e,s)=>dogfoodStatus(e,s.id).enabled,
     recipient:()=>'developers',route:'deliver',
     // item is the durable, monotonically increasing per-session/destination admission number; sending never resets it.
-    deliver:(e,s,memoir,m)=>{recordFeedback(e,s,m.text,{key:JSON.stringify([memoir,m.item,m.added]),at:m.added});},
+    deliver:(e,s,memoir,m)=>{recordFeedback(e,s,m.text,{key:JSON.stringify([memoir,m.item,m.added]),at:m.added,intakeRelease:m.intakeRelease});},
   },
 };

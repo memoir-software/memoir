@@ -134,7 +134,11 @@ test('common preparation delivers each rule projection once per context and roll
   const tool=workerTools(e,w.token,'report').find(t=>t.name==='edit_prepare')!;
   const call=async(page:string)=>JSON.parse((await tool.execute(key(),{page})).content.filter(c=>c.type==='text').map(c=>c.text).join(''));
   const first=await call('equipment');assert.match(first.rules,/Keep dated measurements/);assert.doesNotMatch(first.rules,/overview local/);
-  const repeated=await call('equipment');assert.equal(repeated.rules,'');assert.deepEqual(repeated.old,first.old);assert.equal(repeated.fingerprint,first.fingerprint);
+  const repeated=await call('equipment');assert.equal(repeated.rules,'');
+  assert.deepEqual(repeated.old,first.old.map((entry:{ruleText:string})=>({
+    ...entry,ruleText:entry.ruleText==='included'?'previously_delivered':entry.ruleText
+  })));
+  assert.equal(repeated.fingerprint,first.fingerprint);
   const newScope=await call('index');assert.match(newScope.rules,/overview local/,'Inherited-only credit cannot suppress the local scope.');
   policy(f,m.index,{thisPage:'Keep the overview local.',everythingBelow:'Keep dates and qualifications with measurements.'});
   const changed=await call('equipment');assert.match(changed.rules,/qualifications/);assert.notEqual(changed.fingerprint,first.fingerprint);

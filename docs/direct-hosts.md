@@ -57,7 +57,9 @@ before dependent work. A useful instruction is:
 > independently; after compaction, never reuse the ID: call startup again and
 > read needed memory afresh.
 
-Use the actual connected tool name. A helper or subagent calls startup itself
+Use the actual connected tool name. After a connector cutover, check the startup
+instruction loaded by the host or project for a retired tool name and verify
+startup in a fresh context. A helper or subagent calls startup itself
 and never receives the parent's context ID.
 
 Host instructions, skills and host memory carry only this startup instruction.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parsePage,validateNarrative,contentRevision,type Page} from '../src/pages.ts';
+import {parsePage,validateNarrative,narrativeOpening,contentRevision,type Page} from '../src/pages.ts';
 import {setup,worker,prepare,markdown,commissioned} from './helpers.ts';
 
 const key=()=>crypto.randomUUID();
@@ -26,6 +26,49 @@ test('narrative floor counts the first paragraph, excluding citations and review
   assert.doesNotThrow(()=>validateNarrative(`${opening}\n\n[[equipment]] explains maintenance.`));
   // Historical inspection is deliberately not a demand to rewrite old pages.
   assert.doesNotThrow(()=>parsePage(markdown('Legacy','A short earlier narrative.')));
+});
+
+test('writers see the exact opening count for the existing page version they receive',()=>{
+  const {e,m,s}=setup();try{
+    const w=worker(e,m.memoir);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
+    const before=e.page(m.index),read=e.read(w.token,m.index);
+    assert.equal(read.status,'delivered');
+    assert.equal(read.openingCharacters,before.body.length);
+    assert.equal(read.openingMinimumCharacters,500);
+    short(()=>e.draft(w.token,m.index,markdown('Index',before.body+'\n\nOne later observation.'),key()),read.openingCharacters!);
+    const text=atLength(497)+'😀.';
+    const decorated=text+'[^note] #remind/2026-11-12';
+    assert.equal(narrativeOpening(decorated).length,500);
+    assert.doesNotThrow(()=>validateNarrative(decorated));
+    const body=text+'\n\nRecorded separately.';
+    e.draft(w.token,m.index,markdown('Index',body),key());
+    const draft=e.draftRead(w.token,m.index);
+    assert.equal(draft.openingCharacters,500);
+    assert.equal(draft.openingMinimumCharacters,500);
+    assert.equal(draft.publishedReadingCredit,false);
+    assert.equal(e.read(w.token,m.index).openingCharacters,read.openingCharacters);
+    const newPage=e.draft(w.token,null,markdown('Equipment',opening),key()).page;
+    prepare(e,s.token,m.index);
+    for(const out of [e.read(s.token,m.index),e.read(w.token,w.entry),e.readDocument(w.token,m.index,'editorial-rules'),
+      e.draftRead(w.token,newPage),e.read(w.token,newPage)]){
+      assert.doesNotMatch(JSON.stringify(out),/openingCharacters|openingMinimumCharacters/);
+    }
+  }finally{e.close();}
+});
+
+test('editor branch and base opening counts describe only their own delivered versions',()=>{
+  const {e,m,s,unit}=setup();try{
+    const page=unit.editor.root,w=commissioned(e,m.editor,s.token,[page]);
+    e.prepareEdit(w.token,page);
+    const before=e.page(page);
+    e.draft(w.token,page,markdown(before.title,atLength(500)+'\n\nKeep the recorded qualification.'),key());
+    assert.equal(e.read(w.token,page).openingCharacters,500);
+    const base=e.baseRead(w.token,page);
+    assert.equal(base.openingCharacters,narrativeOpening(before.body).length);
+    assert.equal(base.writingCredit,false);
+    prepare(e,w.token,m.index);
+    assert.doesNotMatch(JSON.stringify(e.read(w.token,m.index)),/openingCharacters|openingMinimumCharacters/);
+  }finally{e.close();}
 });
 
 test('the native continuation case rejects its observed 406-character rewritten opening',()=>{

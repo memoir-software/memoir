@@ -35,6 +35,9 @@ function fixture(t:any,name:string,patch:number,owner=false,testing=false,omitTe
  t.after(()=>{if(e.store.db.isOpen)e.close();rmSync(dir,{recursive:true,force:true});});return {e,m,a,api,backend,requests,dir};
 }
 for(const reversed of [false,true])test(`newest source uses real changed graph, independent of order (${reversed})`,async t=>{
+ // These in-process backends answer immediately in the scenario. Time spent
+ // scheduling other test files must not turn a version comparison into an outage.
+ t.mock.method(performance,'now',()=>0);
  const old=fixture(t,'Old',1),latest=fixture(t,'Latest',2),connections=[{name:'old',backend:old.backend},{name:'latest',backend:latest.backend}];
  const client=new MemoirClient(reversed?connections.reverse():connections),started=await client.call({command:'startup'}),out=text(started),c=context(started);
  assert.doesNotMatch(out,/Fictional Old common instructions|Fictional Old rule|Fictional obsolete prerequisite/);

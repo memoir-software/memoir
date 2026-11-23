@@ -5,6 +5,7 @@
  * finish. Idle outside items are sent automatically; refused items stay private. */
 import {Store,row,fail,MemoirError,type RecordRow} from '../store.ts';
 import {sourceLimit} from '../refusals.ts';
+import {release} from '../release.ts';
 import type {Page} from '../pages.ts';
 import {kinds,messageKinds,managing,addressee,type Message,type MessageKind,type MessageInput,type UnsentList,type RelevantPage} from './messages.ts';
 import {stageReportSource} from '../report-evidence.ts';
@@ -56,7 +57,7 @@ export class UnsentItems {
     const box=this.box(s,memoir);
     const pages=[...new Map((input.pages??[]).map(page=>this.relevantPage(s,memoir,page)).map(p=>[p.page,p])).values()];
     const item=box.data.next.item++;
-    box.data.items.push({item,kind:input.kind,text:input.text,pages,added:this.core.now(),...(to?{to}:{})});
+    box.data.items.push({item,kind:input.kind,text:input.text,pages,added:this.core.now(),...(input.kind==='feedback'&&release?{intakeRelease:release}:{}),...(to?{to}:{})});
     this.bound(box.data);this.touched(box);
     return {item};
   }

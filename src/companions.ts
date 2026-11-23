@@ -106,10 +106,18 @@ export class Companions {
     });
   }
   preparationDelivery(s:RecordRow<Context>,state:CompanionPreparation){
-    const guidance=new Map<string,CompanionPathEntry>(),entry=(e:CompanionPathEntry)=>{const {text:_,...ref}=e;guidance.set(JSON.stringify([e.page,e.revision,e.scope]),e);return ref;};
-    const path={...state,old:state.old.map(entry),proposed:state.proposed.map(entry)};
-    const delivered=this.deliverRules(s,[...guidance.values()].map(p=>({...p,parent:null})));
-    return {...path,rules:delivered.filter(p=>p.text).map(p=>`Rules from ${p.page} (revision ${p.revision}):\n\n${p.text}`).join('\n\n')};
+    const guidance=new Map([...state.old,...state.proposed].map(entry=>[this.deliveryKey(s,entry),entry]));
+    const delivered=this.deliverRules(s,[...guidance.values()]).filter(entry=>entry.text);
+    const included=new Set(delivered.map(entry=>this.deliveryKey(s,entry)));
+    const describe=(entry:CompanionPathEntry)=>{
+      const {text,...reference}=entry;
+      const ruleText=text
+        ?(included.has(this.deliveryKey(s,entry))?'included':'previously_delivered')
+        :(entry.revision===null?'absent':'none_applicable');
+      return {...reference,ruleText};
+    };
+    return {...state,old:state.old.map(describe),proposed:state.proposed.map(describe),
+      rules:delivered.map(p=>`Rules from ${p.page} (revision ${p.revision}):\n\n${p.text}`).join('\n\n')};
   }
   /** Refer to the rule the scribe actually received, even if it has since changed. */
   preparedRule(s:RecordRow<Context>,page:string,revision:string){

@@ -174,16 +174,16 @@ export class History {
     this.delivered(result);
     return result;
   }
-  publication(publication:string) {
+  publication(publication:string,summaryOnly=false) {
     const p=this.records.get(publication);
     if(!p||p.kind!=='publication'||!this.allowed(p.memoir))fail('unavailable');
     // Never spread publication.data: it includes whole-store freshness bindings,
     // grants and snapshots which can name otherwise inaccessible memoirs.
     const revisions=this.records.publication(p.memoir,publication);
     return {publication,memoir:p.memoir,summary:p.data.summary,explanation:p.data.explanation,
-      sources:p.data.sources,...(p.data.evidencePassages?{evidencePassages:p.data.evidencePassages.map((r:any)=>({receipt:r.receipt,source:r.source,version:r.version,offset:r.offset,end:r.end}))}:{}),
-      ...(p.data.companions?{companions:p.data.companions}:{}),
-      task:p.data.task,session:p.data.session,at:p.data.at,plan:p.data.explanation,
+      ...(summaryOnly?{summaryOnly:true}:{}),sources:p.data.sources,...(!summaryOnly&&p.data.evidencePassages?{evidencePassages:p.data.evidencePassages.map((r:any)=>({receipt:r.receipt,source:r.source,version:r.version,offset:r.offset,end:r.end}))}:{}),
+      ...(!summaryOnly&&p.data.companions?{companions:p.data.companions}:{}),
+      task:p.data.task,session:p.data.session,at:p.data.at,...(summaryOnly?{}:{plan:p.data.explanation}),
       warnings:p.data.warnings??[],intentionalCitationRemovals:p.data.intentionalCitationRemovals??[],
       changes:revisions.map(raw=>{
         const r:Revision=raw;

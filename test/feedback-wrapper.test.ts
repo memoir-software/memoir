@@ -5,9 +5,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {setup} from './helpers.ts';
-import {enrollDogfood,recordDogfoodHost,recordFeedback,closeDogfood} from '../src/test-feedback.ts';
-import type {Context} from '../src/engine/core.ts';
+import {prepare,setup} from './helpers.ts';
+import {inspectDeveloperFeedback} from '../src/developer-feedback.ts';
+import {enrollDogfood,recordDogfoodHost,closeDogfood} from '../src/test-feedback.ts';
 const renderScript=fileURLToPath(new URL('../deploy/render-feedback.sh',import.meta.url));
 
 test('installed feedback wrapper fixes its paths, clears runtime selectors and bounds arguments',()=>{
@@ -34,7 +34,7 @@ test('installed feedback wrapper fixes its paths, clears runtime selectors and b
   }
 });
 
-test('deploy binds the command to its release: the real inspector reports that release and the current record shape',()=>{
+test('deploy binds the command to its release: the real inspector distinguishes feedback intake from its own release',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'memoir-feedback-release-')),commit='c'.repeat(40);
   // A fictional staged release: this checkout's package under next/ with its RELEASE.
   const next=join(dir,'releases',commit,'next');
@@ -42,10 +42,29 @@ test('deploy binds the command to its release: the real inspector reports that r
   cpSync(fileURLToPath(new URL('../package.json',import.meta.url)),join(next,'package.json'));
   writeFileSync(join(next,'RELEASE'),`v0.2.99 ${commit}`);
   symlinkSync(join(dir,'releases'),join(dir,'linked'));
-  const {e,a,s,hostPath:path}=setup();
+  symlinkSync(fileURLToPath(new URL('../node_modules',import.meta.url)),join(next,'node_modules'));
+  const {UnsentItems}=await import(join(next,'src/engine/unsent.ts'));
+  const {e,a,s,m,hostPath:path}=setup();
   try{
     enrollDogfood(e,s.session,'outside');recordDogfoodHost(e,'outside','Fictional-Host/1.0');
-    recordFeedback(e,e.store.get<Context>(s.session)!,'Fictional reflection: startup was clear.');closeDogfood(e,s.session,true);
+    prepare(e,s.token,s.entry);
+    const installed=new UnsentItems(e);
+    const input={kind:'feedback' as const,text:'Fictional reflection: startup was clear.'};
+    const initial=installed.add(s.token,m.memoir,input,'installed-add');
+    assert.deepEqual(e.unsent.add(s.token,m.memoir,input,'installed-add'),initial);
+    assert.equal(inspectDeveloperFeedback(path).items.length,0);
+    const sent=e.unsent.send(s.token,m.memoir,'checkout-send');
+    assert.deepEqual(installed.send(s.token,m.memoir,'checkout-send'),sent);
+    e.unsent.add(s.token,m.memoir,{...input,text:'Added from a checkout.'},'checkout-add');
+    installed.send(s.token,m.memoir,'installed-send');
+    closeDogfood(e,s.session,true);
+    const view=inspectDeveloperFeedback(path);
+    assert.equal(view.release,null);
+    assert.deepEqual(view.items.map(item=>item.intakeRelease),[commit,undefined]);
+    const queue=e.feedbackStore.list('feedback-delivery');
+    assert.ok(queue.every(record=>!record.data.payload.body.includes('intakeRelease')));
+    const first=queue.find(record=>record.parent===view.items[0].id)!;
+    assert.match(first.data.payload.body,/"origin":\{"version":null,"release":null\}/);
   }finally{e.close();}
   const render=(...args:string[])=>spawnSync('bash',[renderScript,...args],{encoding:'utf8'});
   // Through a symlinked release directory, which the entry-point check would refuse.
@@ -56,7 +75,7 @@ test('deploy binds the command to its release: the real inspector reports that r
   const wrapper=join(dir,'memoir-feedback');writeFileSync(wrapper,rendered.stdout,{mode:0o755});
   const result=spawnSync(wrapper,['0','1'],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
   const output=JSON.parse(result.stdout);
-  assert.equal(output.release,commit);assert.equal(output.version,'v0.2.99');
+  assert.equal(output.release,commit);assert.equal(output.version,'v0.2.99');assert.equal(output.items[0].intakeRelease,commit);
   assert.equal(output.items[0].host,'Fictional-Host/1.0');assert.deepEqual(output.items[0].sender,{account:a.account});assert.equal('final' in output.items[0],false);
   assert.equal(output.recentContexts[0].reflection,'retained');
   for(const args of [[process.execPath,join(next,'src/developer-feedback.ts'),"/fictional/it's.sqlite"],[process.execPath,join(next,'src/missing.ts'),path]])

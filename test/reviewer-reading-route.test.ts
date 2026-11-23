@@ -69,27 +69,33 @@ function readTarget(e:Engine,token:string,version:Version,page:string,trace:Trac
  return result;
 }
 
-for(const scope of ['structural','rules'] as const)test(`${scope} review target requests avoid five duplicate ancestor acknowledgements`,t=>{
- const traces:{eager:Trace[];target:Trace[]}={eager:[],target:[]};
- for(const route of ['eager','target'] as const){
+for(const scope of ['structural','rules'] as const)test(`${scope} review starts directly on the required path and credits unchanged ancestors`,t=>{
+ const traces:{eager:Trace[];target:Trace[];guided:Trace[]}={eager:[],target:[],guided:[]};
+ for(const route of ['eager','target','guided'] as const){
   const f=fixture(scope),{e,v,packet,path}=f,trace=traces[route];try{
    assert.deepEqual(packet.preparationRequired.old.map(p=>p.id),path.slice(0,-1));
    assert.deepEqual(packet.preparationRequired.proposed,packet.preparationRequired.old);
-   assert.match(packet.preparationNote??'',/review_page first.*follow nextRead.*overlap across versions/);
+   assert.deepEqual(packet.firstReads,path.map(page=>({page,version:'old'})));
+   assert.deepEqual(e.reviewStage(v.token).firstReads,packet.firstReads);
+   assert.throws(()=>e.reviewVerdict(v.token,f.r.token,true,checks,key()),{code:'review_pages_unread'});
+   if(route==='guided')for(const {version,page} of packet.firstReads)
+    assert.equal(call(e,v.token,version,page,trace).status,'delivered');
    for(const version of ['old','proposed'] as const){
     if(route==='eager')for(const p of packet.preparationRequired[version])readTarget(e,v.token,version,p.id,trace);
     // Compare the full stage inventory, not only revision-based readingRequired.
-    for(const p of packet[version])readTarget(e,v.token,version,p.id,trace);
+    for(const p of packet[version]){
+     if(route!=='guided'||!packet.firstReads.some(step=>step.version===version&&step.page===p.id))readTarget(e,v.token,version,p.id,trace);
+    }
    }
    const settled=e.reviewStage(v.token);
    assert.deepEqual(settled.readingRequired,{old:[],proposed:[]});
-   assert.equal('preparationNote' in settled,false);
+   assert.equal('preparationNote' in settled,false);assert.deepEqual(settled.firstReads,[]);
    assert.equal(e.reviewVerdict(v.token,f.r.token,true,checks,key()).status,'awaiting_completion');
    e.tasks.finish(v.token,'success','Compared both fictional stage versions.',key());
    assert.equal(e.publish(f.w.token,f.r.token,key()).status,'published');
   }finally{e.close();}
  }
- assert.equal(traces.eager.length,12);assert.equal(traces.target.length,8);
+ assert.equal(traces.eager.length,12);assert.equal(traces.target.length,8);assert.equal(traces.guided.length,7);
  assert.equal(traces.eager.filter(p=>p.status==='already_delivered').length,5);
  assert.equal(traces.target.filter(p=>p.status==='already_delivered').length,0);
  for(const trace of Object.values(traces))assert.equal(trace.filter(p=>p.status==='delivered').length,7,'Both routes receive five ancestor bodies and both stage texts.');
@@ -100,6 +106,7 @@ for(const scope of ['structural','rules'] as const)test(`${scope} review target 
 test('target-first reading still withholds an unchanged ancestor behind changed proposed preparation',()=>{
  const f=fixture('structural',true),{e,v,leaf,parent,path}=f,trace:Trace[]=[];try{
   readTarget(e,v.token,'old',leaf,trace);
+  assert.deepEqual(e.reviewStage(v.token).firstReads,[{version:'proposed',page:parent}]);
   const blocked=call(e,v.token,'proposed',leaf,trace);assert.equal(blocked.status,'withheld');
   if(blocked.status!=='withheld')assert.fail('Changed preparation must block.');
   assert.deepEqual(blocked.missing.map(p=>p.id),path.slice(2,-1));

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {Engine} from '../src/engine/core.ts';
 import {ContextAdmission} from '../src/context.ts';
 import {workerTools,checkDelivery} from '../src/runner.ts';
-import {MemoirError} from '../src/store.ts';
+import {digest,MemoirError} from '../src/store.ts';
 import {shortHandles,resolveHandle,longIds} from '../src/handles.ts';
 import {createAssistantMessageEventStream,type AssistantMessage,type Model,type Api} from '@earendil-works/pi-ai';
 import {MemoryBridge} from '../src/memory-bridge.ts';
@@ -182,10 +182,12 @@ test('a stale writer checks the concurrent change and then its own rebased chang
   assert.equal(recovery.arguments.changesSince,own.base.revision);
   const concurrent=await invoke(own.tools,recovery.operation,recovery.arguments);
   assert.equal(concurrent.markdown,undefined);
+  assert.equal(concurrent.openingCharacters,undefined);
   assert.deepEqual(concurrent.changes.map((c:any)=>[c.beforeMarkdown,c.afterMarkdown]),[['Monday','Tuesday']]);
   const fresh=worker(e,m.memoir),other=guarded(e,fresh.token);
   const independent=await invoke(other,'read',recovery.arguments);
   assert.equal(independent.changes,undefined);assert.match(independent.markdown,/opens Tuesday/);
+  assert.ok(independent.openingCharacters>=independent.openingMinimumCharacters);
   await invoke(own.tools,'edit_prepare',{page:'index'});
   await assert.rejects(invoke(overlap.tools,'publication_commit',{token:overlap.review.token}),(err:any)=>{
     const refusal=JSON.parse(err.message);assert.deepEqual(refusal.conflicts,['index']);return err.code==='stale_review';
@@ -213,7 +215,7 @@ test('bounded exact aggregate review publishes only after full delivery, preserv
   assert.equal(e.store.list('review').length,1);
   assert.equal(prepared.reviewers,undefined);assert.equal(prepared.candidate.length,9);assert.deepEqual(prepared.warnings,[]);
   const required=prepared.candidate.filter((p:any)=>p.inspectionRequired).reverse();
-  assert.equal(required.length,8);
+  assert.equal(required.length,8);assert.equal(prepared.requiredFullPages,8);
   for(const page of required){
     await assert.rejects(invoke(tools,'publication_commit',{token:prepared.token}),{code:'publication_unread'});
     const text=await openCandidatePage(tools,prepared.token,page.page);
@@ -361,6 +363,25 @@ test('complete candidate delivery does not waive edits, other contexts or stale 
  }finally{e.close();}
 });
 
+test('a bounded writer review from before inspection counts retains its continuation bytes',()=>{
+ const {e,m}=setup();try{
+  const w=worker(e,m.memoir);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
+  e.draft(w.token,m.index,markdown('Index',note('A fictional retained note.')),key());
+  const prepared=e.publicationPrepare(w.token,'Retain','Check the exact candidate.',[],key(),[],false,'pages');
+  const overview=e.publicationReviewPart(w.token,prepared.token);
+  assert.ok(overview.complete);
+  const earlier=JSON.parse(overview.text);
+  assert.equal(typeof earlier.requiredFullPages,'number');
+  delete earlier.requiredFullPages;
+  const text=JSON.stringify(earlier);
+  const retained=e.store.get(prepared.token)!;
+  delete retained.data.writerOverviewVersion;
+  e.store.put(retained);
+  const resumed=e.publicationReviewPart(w.token,prepared.token,19,8000,digest(text));
+  assert.equal(resumed.text,text.slice(19));
+ }finally{e.close();}
+});
+
 test('adaptive review preserves full results, refusal gates and zero-effect context exhaustion',async()=>{
  const {e,m}=setup();try{
   const w=worker(e,m.memoir);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);e.draft(w.token,m.index,markdown('Index',note('A fictional retained note.')),key());
@@ -429,7 +450,8 @@ test('structural adaptive review creates one reviewer and retains independent ap
   step='deliver the exact candidate to the original writer';
   const writerTools=guarded(e,w.token,'editor');
   const prepared=await invoke(writerTools,'publication_review',{summary:'Reorganize',explanation:'Fictional review protocol check.',sources:[],bounded:true});
-  assert.equal(prepared.reviewers.length,1);
+  assert.equal(prepared.reviewers.length,1);assert.equal(prepared.requiredFullPages,1);
+  assert.deepEqual(prepared.reviewerWaits,[{operation:'task_wait',arguments:{task:prepared.reviewers[0]}}]);
   const overview=await invoke(writerTools,'publication_review_part',prepared.next.arguments);
   assert.equal(overview.complete,true);
   assert.equal(JSON.parse(overview.text).structure.unchanged,true);
@@ -437,6 +459,7 @@ test('structural adaptive review creates one reviewer and retains independent ap
   while(map.next){map=await invoke(writerTools,map.next.operation,map.next.arguments);mapText+=map.text;}
   assert.equal(JSON.parse(mapText).structure.pages[0].body,'changed');
   const r=JSON.parse(overview.text);assert.deepEqual(r.reviewers,prepared.reviewers);
+  assert.deepEqual(r.reviewerWaits,prepared.reviewerWaits);assert.equal(r.requiredFullPages,prepared.requiredFullPages);
   r.token=resolveHandle(e.store,r.token);
   assert.equal(r.candidate[0].inspectionRequired,true);assert.equal(e.store.list('task').filter(t=>t.data.role==='reviewer').length,1);
   await openCandidatePage(guarded(e,w.token,'editor'),r.token,'facts');
@@ -476,7 +499,7 @@ test('structural adaptive review creates one reviewer and retains independent ap
   const resumed=JSON.parse(text);
   assert.equal(resumed.summary,'Reorganize');assert.deepEqual(resumed.sources,[]);
   assert.equal(resumed.candidate[0].baseline,ownRead.revision);assert.deepEqual(resumed.candidate[0].changes,[]);
-  assert.equal(resumed.candidate[0].inspectionRequired,undefined);
+  assert.equal(resumed.candidate[0].inspectionRequired,undefined);assert.equal(resumed.requiredFullPages,0);
   assert.equal(e.store.list('task').filter(t=>t.data.role==='reviewer').length,1);
   step='publish the exact approved candidate';
   e.publish(n.token,r.token,key());assert.equal(e.store.get(r.token)!.state,'published');

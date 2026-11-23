@@ -91,7 +91,7 @@ export class Tasks {
     }
     if(terminal(t.state))for(const result of this.store.list('child-result',{actor:s.actor,parent:'',state:'pending'}).filter(r=>r.data.child===task)){result.state='delivered';this.store.put(result);}
     const verdict=t.data.role==='reviewer'&&t.data.stage?this.store.get(`verdict:${t.id}:${t.data.stage}`)?.data:undefined;
-    // An approval counts for commit only once the reviewer finishes successfully.
+    // A successful approval can authorize commit while the reviewer waits for dependency changes.
     const reviewFeedback=verdict&&{...verdict,reviewRound:this.store.get(t.data.stage!)?.data.reviewRound??1,lastReview:this.store.get(t.data.stage!)?.data.reviewRound===2,commitEligible:!!verdict.approved&&['finished','approved'].includes(t.state)&&t.data.outcome==='success'};
     // Automatic recovery is ordinary processing, not public attention.
     const {processingPause,assignmentSource,...data}=t.data,pause=processingPause?.next==='administrator_review'?{processingPause}:{};
@@ -112,6 +112,9 @@ export class Tasks {
       ...(waitingForMaintenance?{waitingForMaintenance}:{}),
       publications:publications.slice(0,20),
       ...(publications.length>20?{morePublications:{operation:'task_history',arguments:{task,type:'publication'}}}:{}),
+      ...(state==='approved'&&role==='reviewer'&&s.data.role==='editor'&&parent===s.data.task?{
+        afterPublication:'Once the reviewer ends, receive its final result with task_wait before finishing the editor task.'
+      }:{}),
       ...(childResult?{resultDelivery:{status:childResult.state,recipientTask:s.data.task}}:{}),
       // An optional follow-up, not something this call requested (#531).
       ...(!full&&result.view!=='status'?{moreDetails:{operation:'task_inspect',arguments:{task,full:true},adds:'assignment, scratchpad, handoff and funding'}}:{})};

@@ -404,6 +404,7 @@ test('intact correction rounds retain reviewer identity, feedback and exact cred
   assert.equal(revised.previousReview,first.token);assert.deepEqual(revised.previousFindings,checks);
   assert.deepEqual(revised.readingRequired,{old:[],proposed:[m.index]},'Only the changed proposed page needs rereading in this intact context.');
   assert.deepEqual(revised.preparationRequired,{old:[],proposed:[]});
+  assert.deepEqual(revised.firstReads,[{version:'proposed',page:m.index}]);
   assert.throws(()=>e.reviewVerdict(v.token,second.token,true,checks,key()),{code:'review_pages_unread'});
   const correction=e.reviewPage(v.token,'proposed',m.index);assert.equal(correction.status,'delivered');assert.equal(correction.markdown,markdown('Index',corrected)+'\n');
   const finalChecks={...checks,preservation:'Retain the observation-versus-permission distinction for future additions.'};
@@ -892,6 +893,7 @@ test('a continuing structural writer reads the published base beside its draft w
   // Published preparation comes first; the drafted index has a different base.
   const withheld=e.baseRead(next.token,leaf) as any;
   assert.equal(withheld.status,'withheld');assert.deepEqual(withheld.missing.map((p:any)=>p.id),[m.index]);
+  assert.doesNotMatch(JSON.stringify(withheld),/openingCharacters|openingMinimumCharacters/);
   const index=e.baseRead(next.token,m.index) as any;
   assert.equal(index.status,'delivered');assert.equal(index.published,true);assert.ok(index.markdown.includes(publishedIndex.slice(0,60)));
   const base=e.baseRead(next.token,leaf) as any;
@@ -1082,6 +1084,7 @@ test('a reviewer receives an unchanged ancestor once across current, old and pro
   // The identical index this context already received is credited for each
   // version in the same call, with a receipt, instead of a probe and a call each (#357).
   const old=e.reviewPage(v.token,'old',child);assert.equal(old.status,'delivered');
+  for(const result of [old,e.read(v.token,m.index)])assert.doesNotMatch(JSON.stringify(result),/openingCharacters|openingMinimumCharacters/);
   assert.deepEqual((old as any).creditedPreparation,[{id:m.index,title:'Index',revision}]);
   const proposed=e.reviewPage(v.token,'proposed',child);assert.equal(proposed.status,'delivered');assert.match((proposed as any).markdown,/Proposed clarification/);
   assert.deepEqual((proposed as any).creditedPreparation,[{id:m.index,title:'Index',revision}]);
@@ -1146,6 +1149,7 @@ test('review_stage lists unread stage pages and their other preparation in deliv
   const r=e.review(w.token,'Clarify both','The index and observations change; records stays identical.',[],key());
   const v=start(e,r.reviewers![0]);const packet=e.reviewStage(v.token);
   assert.deepEqual(packet.readingRequired,{old:[m.index,child],proposed:[m.index,child]});
+  assert.deepEqual(packet.firstReads,[{version:'old',page:m.index}],'The index is ready even though a later target needs Records.');
   const records=[{id:mid,title:'Records',proseCharacters:proseLength(e.store.get(mid)!.data.body)}];
   assert.deepEqual(packet.preparationRequired,{old:records,proposed:records},'Records is outside the stage but prepares the child; its size lets the reviewer plan before reading (#357, #712).');
   assert.ok(!('preparationCharacters' in packet),'One list per version, not a parallel size map (#712).');
