@@ -111,7 +111,7 @@ async function commandSurface(account, body, fetchImpl, signal) {
     throw new Upstream(401, "unauthorized");
   throw new Upstream(upstream.status, code || "upstream_unavailable");
 }
-async function accountCommand(account, command, args, fetchImpl, signal) {
+export async function accountCommand(account, command, args, fetchImpl, signal) {
   for (let attempt = 0; ; attempt++) {
     let contract = attempt ? undefined : contracts.get(account);
     if (!contract) {

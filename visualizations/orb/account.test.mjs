@@ -31,11 +31,16 @@ test('a member generates an offline snapshot through the real account endpoint',
   const run = () => exec(process.execPath, [cli, '--connection', connection, '--out', out]);
   await run();
   const html = await readFile(out, 'utf8');
-  const data = JSON.parse(html.match(/id="shape">([^<]+)</)[1]);
-  assert.ok(data.nodes.length > 0);
+  const data = JSON.parse(html.match(/window\.MEMOIR_DATA=(.+?);<\/script>/)[1]);
+  assert.ok(data.memoirs.personal.pages.length > 0);
   for (const text of [member.token, unit.ordinary.root, unit.memoir, 'Fictional secret workshop']) {
     assert.ok(!html.includes(text));
   }
   await assert.rejects(run(), /EEXIST/);
+  const privateOut = join(dir, 'private.html');
+  await exec(process.execPath, [cli, '--connection', connection, '--private-details', '--out', privateOut]);
+  const detailed = await readFile(privateOut, 'utf8');
+  assert.ok(detailed.includes(unit.ordinary.root));
+  assert.ok(!detailed.includes(member.token));
   assert.equal(await readFile(out, 'utf8'), html);
 });
