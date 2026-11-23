@@ -50,10 +50,10 @@ async function inspectAccount(account, request) {
 async function sessionHistory(account) {
   try {
     const result = await inspectAccount(account, {operation:'reading_history'});
-    if (result?.format === 'memoir-reading-history-1' && Array.isArray(result.sessions)) return result.sessions;
+    if (result?.format === 'memoir-reading-history-1' && Array.isArray(result.sessions) && result.sessions.length) return result.sessions;
   } catch { /* Older servers can supply the graph without chronological history. */ }
-  // Earlier servers can still describe a real delivered subtree for this
-  // account. A sample carries neither chronology nor a session timestamp.
+  // Retained deliveries can outlive their timestamps. Earlier servers also
+  // provide samples without chronology. In both cases keep that distinction.
   const samples=[],seen=new Set(),signal=AbortSignal.timeout(8000);
   try {
     for(let attempt=0;attempt<4;attempt++){

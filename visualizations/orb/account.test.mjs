@@ -96,7 +96,7 @@ test('a named connection catalog offers ordinary memoirs separately and samples 
         ...(account==='north'?[{id:'field',tree:true,kind:'ordinary'}]:[]),
       ]};
       const packet = input.command==='memoirs'?catalog:input.command==='structure'
-        ?{readActivity:{available:false}}:{format:'memoir-reading-sample-1',scope:'mine',nodes:[{id:'ancestor',delivered:false},{id:'root',delivered:true}],truncated:true};
+        ?{readActivity:{available:false}}:{format:'memoir-reading-sample-1',scope:'mine',nodes:account==='north'?[{id:'ancestor',delivered:false},{id:'root',delivered:true}]:[],truncated:true};
       result={result:{content:[{type:'text',text:JSON.stringify(packet)}]}};
     }
     res.setHeader('content-type','application/json');
@@ -120,6 +120,7 @@ test('a named connection catalog offers ordinary memoirs separately and samples 
   assert.deepEqual(data.memoirs.north.sessions,[{sampled:true,ordered:false,pages:['root'],truncated:true}]);
   assert.deepEqual(data.memoirs.south.sessions,[]);
   const samples=requests.filter(r=>r.command==='reading_sample');
-  assert.ok(samples.length>0 && samples.every(r=>r.account==='north' && r.args.scope==='mine' && r.args.ids===true));
+  assert.deepEqual(samples.map(r=>r.account),['north','north','north','north','south']);
+  assert.ok(samples.every(r=>r.args.scope==='mine' && r.args.ids===true));
   assert.ok(!html.includes('data-scene="both"'));
 });
