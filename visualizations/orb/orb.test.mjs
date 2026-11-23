@@ -35,3 +35,14 @@ test('the fictional Orb retains both original example memoirs and their cross-me
   assert.match(html, /class="memoir-signature"/);
   assert.match(html, /data:image\/svg\+xml;base64,/);
 });
+
+test('private pages keep the whole opening and body, including text beyond the old excerpt', async () => {
+  const {demo, orbGraph} = await import('./graph.mjs');
+  const {result} = demo().personal;
+  const opening = 'A short opening.';
+  const body = opening + '\n\n' + 'A longer page. '.repeat(200) + '\n\n[^end]: final source';
+  result.pages[0].body = body;
+  const page = orbGraph(result, null, null).pages[0];
+  assert.equal(page.narrative, opening);
+  assert.equal(page.body, body);
+});

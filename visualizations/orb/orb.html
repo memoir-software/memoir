@@ -13,17 +13,9 @@
   Truthful mapping: a light is a page, a branch is its parent, faint arcs are
   the page's other links, orbiting motes are its sources (footnotes), and
   pages updated recently glow brighter. Dark mode only.
-  Exploring: zoom and pan the camera, focus the orb on one branch (it is
-  redrawn as its own orb), limit how many levels show, and turn on labels.
-  Regions: like the lobes of a brain, the large branches below the top of the
-  view each get their own cone of the orb and a shade of its colour; smaller
-  branches share an "Other pages" region. Clicking a region goes into it: the
-  region is redrawn as its own orb, with its own regions, and so on down.
-  A region fills space in proportion to its content (pages and their length):
-  its cone's width and how far it reaches from the core both grow with it.
-  Use: on an owner's connection, branches to pages that AI contexts read more
-  carry a slightly brighter light (Seb M.'s Atlas readership measure).
-  2D: the whole drawing presses flat into a disc and opens back up (D).
+  Drag to pan the disc or rotate the sphere. Page visits illuminate the
+  sampled session's subtree. Its page titles and narrative are available
+  on hover, and a click opens the page. Press / to find a page by title.
   Orb live: served by orb-live.mjs, an Ask Memoir bar sends a question to the
   person's own Claude Code and Memoir, and the pages it receives light up as it
   reads them. Opened as a file, the page has no bar.
@@ -54,11 +46,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--memoir-ui);
 .crumbs span{opacity:.45}
 .crumbs .x{margin-left:6px;width:20px;height:20px;padding:0;border:1px solid var(--line);border-radius:50%;line-height:1;text-align:center}
 
-.nav{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--gut) - 8px + env(safe-area-inset-bottom,0px));display:flex;gap:26px;pointer-events:auto}
-.nav button{padding:8px 2px;background:transparent;border:0;color:var(--muted);font:400 11px/1 var(--memoir-ui);letter-spacing:.22em;text-transform:uppercase;position:relative;cursor:pointer;white-space:nowrap}
-.nav button[aria-pressed="true"]{color:var(--fg)}
-.nav button[aria-pressed="true"]::after{content:"";position:absolute;left:50%;bottom:-6px;width:4px;height:4px;border-radius:50%;background:var(--c,var(--accent));transform:translateX(-50%)}
-.nav button:disabled{opacity:.35;cursor:default}
+#memoir-select{pointer-events:auto;margin-left:auto;max-width:min(36vw,28ch);font:inherit;font-size:12px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 10px}
 button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .controls{position:absolute;left:var(--gut);bottom:calc(var(--gut) - 10px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;max-width:420px;pointer-events:auto}
@@ -68,12 +56,6 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .icon-btn:hover{color:var(--fg);border-color:var(--muted)}
 .icon-btn[aria-pressed="true"]{color:var(--bg);background:var(--fg);border-color:var(--fg)}
 .icon-btn.txt{font:500 11px/1 var(--memoir-ui);letter-spacing:.02em}
-.pill{display:flex;align-items:center;height:30px;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);border-radius:999px}
-.pill button{width:28px;height:28px;border:0;background:transparent;color:var(--muted);font:400 14px/1 var(--memoir-ui);cursor:pointer;border-radius:50%}
-.pill button:hover{color:var(--fg)}
-.pill button:disabled{opacity:.3;cursor:default}
-.pill span{font-family:var(--memoir-ui);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
-.gap{width:6px}
 .find{width:190px;font:400 12px/1 var(--memoir-ui);color:var(--fg);background:transparent;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);border-radius:999px;padding:8px 12px}
 .find::placeholder{color:var(--muted)}
 
@@ -116,8 +98,10 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .regions button:hover i,.regions button.on i{opacity:1;transform:scale(1.35)}
 .ui.card-open .regions{opacity:.35}
 
-.tip{position:absolute;transform:translate(-50%,calc(-100% - 14px));font:400 10.5px/1 var(--memoir-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--fg);white-space:nowrap;text-shadow:0 0 10px var(--bg),0 0 4px var(--bg)}
-.tip small{display:block;margin-top:5px;font-size:9.5px;color:var(--muted);text-align:center}
+.tip{position:absolute;right:var(--gut);top:calc(var(--gut) + 52px);width:min(32ch,calc(100vw - 2 * var(--gut)));box-sizing:border-box;padding:16px 19px;border-radius:14px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);max-height:60vh;overflow:auto;pointer-events:auto;color:var(--fg);font:400 14px/1.48 var(--memoir-ui)}
+.tip strong{display:block;font:400 22px/1.18 var(--memoir-display)}
+.tip p{margin:8px 0 0;color:var(--muted);white-space:pre-line}
+.page-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6;margin:18px 0}
 /* Orb live: a question to Memoir and the pages it reads, as it reads them. Only when served by orb-live.mjs.
    The question bar sits wide at the top; what Memoir read and its answer open on the right, where cards open. */
 .askbar{position:absolute;top:calc(var(--gut) - 16px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(680px,calc(100% - 2 * var(--gut) - 600px));display:flex;align-items:center;gap:8px;padding:5px 5px 5px 18px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--panel) 82%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 0 30px color-mix(in srgb,var(--accent) 14%,transparent);transition:border-color .2s,box-shadow .2s;pointer-events:auto}
@@ -156,13 +140,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
   .controls{right:var(--gut);max-width:none;bottom:calc(var(--gut) + 40px + env(safe-area-inset-bottom,0px))}
   .ticker{max-width:calc(100vw - 2 * var(--gut))}
   .find{flex:1;width:auto;min-width:0;min-height:34px;box-sizing:border-box}
-  /* Seven controls share one row on a phone: a little tighter so the last ones fit. */
   .controls .row{gap:6px}
   .controls .gap{display:none}
   .icon-btn{width:28px;height:28px}
   .card{top:auto;bottom:calc(var(--gut) + 56px + env(safe-area-inset-bottom,0px));left:var(--gut);right:var(--gut);width:auto;max-height:52%}
   .ui.card-open .controls{visibility:hidden}
-  .nav{gap:22px}
   .regions{top:calc(var(--gut) + 30px + env(safe-area-inset-top,0px));transform:none;left:0;right:0;width:auto;flex-direction:row;gap:16px;overflow-x:auto;padding:0 var(--gut);scrollbar-width:none}
   .regions::-webkit-scrollbar{display:none}
   .ui.focused .regions{top:calc(var(--gut) + 54px + env(safe-area-inset-top,0px))}
@@ -177,38 +159,42 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
   .ui.live-on.focused .regions{top:calc(var(--gut) + 112px + env(safe-area-inset-top,0px))}
   .live{top:auto;left:var(--gut);right:var(--gut);width:auto;bottom:calc(var(--gut) + 150px + env(safe-area-inset-bottom,0px));max-height:34%}
 }
+.controls{bottom:calc(48px + env(safe-area-inset-bottom,0px))}
+.controls{right:auto;flex-direction:row;align-items:center}
+.ticker{position:absolute;left:var(--gut);right:var(--gut);bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:none;max-height:30vh;white-space:normal;overflow:auto;overflow-wrap:anywhere;line-height:1.5;pointer-events:auto}
+.ui:has(.ticker:not(:empty)) .controls{bottom:calc(var(--path-height,17px) + 23px + env(safe-area-inset-bottom,0px))}
+@media(max-width:760px){
+  .tip{top:auto;bottom:calc(90px + var(--path-height,17px));left:var(--gut);width:calc(100% - 2 * var(--gut));max-height:32vh}
+  .controls:has(.find:not([hidden])){z-index:1;background:var(--bg);right:var(--gut)}
+}
+.replay-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#session-time{font:400 12px/1.4 var(--memoir-ui);color:var(--fg);font-variant-numeric:tabular-nums}
+.controls:has(#session-time:not([hidden])){max-width:calc(100% - 2 * var(--gut))}
+@media(max-width:760px){.controls{align-items:flex-start}.replay-controls{max-width:calc(100vw - 120px)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <canvas id="cv" role="img" aria-label="Memoirs drawn as slowly rotating orbs of light: each light is a real page, branching out from the memoir's index"></canvas>
 <div class="ui" id="ui">
-  <header class="top"><div class="memoir-signature"><!-- Memoir signature --></div><div class="meta" id="meta"></div></header>
+  <header class="top"><div class="memoir-signature"><!-- Memoir signature --></div><select id="memoir-select" aria-label="Memoir" hidden></select><div class="meta" id="meta"></div></header>
   <nav class="crumbs" id="crumbs" aria-label="Focused branch" hidden></nav>
   <nav class="regions" id="regions" aria-label="Regions of this view" hidden></nav>
 
   <div class="controls" id="controls">
-    <div class="row">
-      <button class="icon-btn" id="btn-replay" aria-label="Draw again from the top of the view" title="Draw again">&#8635;</button>
-      <input class="find" id="find" type="search" placeholder="Find a page" list="titles" autocomplete="off" aria-label="Find a page by title">
-      <datalist id="titles"></datalist>
-      <button class="icon-btn txt" id="btn-motion" aria-label="Pause rotation" aria-pressed="false" title="Pause rotation">Ⅱ</button>
-      <button class="icon-btn txt" id="btn-png" aria-label="Save drawing as PNG" title="Save drawing as PNG">PNG</button>
+    <div class="row" role="group" aria-label="Projection">
+      <button class="icon-btn txt" id="btn-flat" aria-pressed="true">2D</button>
+      <button class="icon-btn txt" id="btn-sphere" aria-pressed="false">3D</button>
     </div>
-    <div class="row">
-      <button class="icon-btn" id="btn-zout" aria-label="Zoom out" title="Zoom out (−)">&#8722;</button>
-      <button class="icon-btn" id="btn-zin" aria-label="Zoom in" title="Zoom in (+)">+</button>
-      <button class="icon-btn" id="btn-fit" aria-label="Reset the view" title="Reset the view (0)">&#9678;</button>
-      <span class="gap"></span>
-      <div class="pill" id="levels" title="How many levels below the top to show ([ and ])">
-        <button id="lvl-less" aria-label="Show fewer levels">&#8722;</button><span id="lvl-text">All levels</span><button id="lvl-more" aria-label="Show more levels">+</button>
-      </div>
-      <button class="icon-btn txt" id="btn-labels" aria-pressed="false" aria-label="Show page titles" title="Page titles (L)">Aa</button>
-      <button class="icon-btn txt" id="btn-flat" aria-pressed="false" aria-label="Flatten the orb into a disc" title="Flatten into 2D (D)">2D</button>
-      <button class="icon-btn txt" id="btn-use" aria-pressed="false" aria-label="Light branches by how much AI reads them" title="Light branches by how much AI reads them (R)">Use</button>
+    <div class="replay-controls">
+      <button class="act" id="replay" hidden>Replay sessions</button>
+      <button class="act" id="stop-replay" hidden>Stop</button>
+      <time id="session-time" aria-live="polite" hidden></time>
     </div>
-    <div class="ticker" id="ticker" aria-live="polite"></div>
+    <input class="find" id="find" type="search" placeholder="Find a page" list="titles" autocomplete="off" aria-label="Find a page by title" hidden>
+    <datalist id="titles"></datalist>
   </div>
+  <div class="ticker" id="ticker" aria-live="polite"></div>
 
   <aside class="card" id="card" hidden>
     <button class="close" id="card-close" aria-label="Close page">×</button>
@@ -227,11 +213,6 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
   </aside>
   <div class="tip" id="tip" hidden></div>
 
-  <nav class="nav" id="nav" aria-label="Memoirs">
-    <button data-scene="personal" aria-pressed="false" style="--c:var(--personal)">Personal</button>
-    <button data-scene="shared" aria-pressed="false" style="--c:var(--shared)">Shared</button>
-    <button data-scene="both" aria-pressed="false" style="--c:var(--fg)">Both</button>
-  </nav>
   <div class="empty" id="empty" hidden><div><h1>No memoir data</h1>Draw it with <code>node orb.mjs</code>, which fills it from your memoirs.</div></div>
 </div>
 
@@ -240,39 +221,26 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 (function(){
 const $=id=>document.getElementById(id);
 const DATA=window.MEMOIR_DATA;
-const KEYS=['personal','shared'].filter(k=>DATA&&DATA.memoirs&&DATA.memoirs[k]&&DATA.memoirs[k].pages.length);
-const LABEL={personal:'Personal',shared:'Shared'};
-if(!KEYS.length){$('empty').hidden=false;$('controls').hidden=true;$('nav').hidden=true;return;}
+const KEYS=Object.keys(DATA?.memoirs||{}).filter(k=>DATA.memoirs[k].pages.length);
+if(!KEYS.length){$('empty').hidden=false;$('controls').hidden=true;return;}
 
 /* ---------- Helpers ---------- */
 const cv=$('cv'), ctx=cv.getContext('2d');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const UI_FONT=getComputedStyle(document.documentElement).getPropertyValue('--memoir-ui').trim();
 let rotationPaused = false;
-$('btn-motion').onclick = () => {
-  rotationPaused = !rotationPaused;
-  const button = $('btn-motion');
-  button.textContent = rotationPaused ? '▶' : 'Ⅱ';
-  button.title = rotationPaused ? 'Resume rotation' : 'Pause rotation';
-  button.setAttribute('aria-label', button.title);
-  button.setAttribute('aria-pressed', String(rotationPaused));
-};
-$('btn-png').onclick = () => cv.toBlob(blob => {
-  if (!blob) return;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'memoir-orb.png';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-}, 'image/png');
+function savePNG(){cv.toBlob(blob=>{
+  if(!blob)return;
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='memoir-orb.png';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+},'image/png');}
 const TAU=Math.PI*2;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;}
-const store={get(k){try{return localStorage.getItem(k);}catch(_){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(_){}}};
 
-let W=0,H=0,DPR=1,scene=KEYS[0],T={},sprites={},labelsOn=store.get('memoir-orb-labels')==='1';
+let W=0,H=0,DPR=1,scene=KEYS[0],T={},sprites={};
 function readTokens(){const s=getComputedStyle(document.documentElement);for(const k of ['bg','bg-2','fg','muted','faint','personal','shared','fog','aura'])T[k]=s.getPropertyValue('--'+k).trim();T.spark='#ffffff';sprites={};}
 function rgb(hex){const h=hex.replace('#','');const f=h.length===3?h.split('').map(c=>c+c).join(''):h;const n=parseInt(f,16);return [n>>16&255,n>>8&255,n&255];}
 function rgba(hex,a){const [r,g,b]=rgb(hex);return `rgba(${r},${g},${b},${a})`;}
@@ -286,7 +254,7 @@ function hslHex(h,s,l){
   h=((h%360)+360)%360;const a=s*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;return l-a*Math.max(-1,Math.min(k-3,9-k,1));};
   return '#'+[f(0),f(8),f(4)].map(v=>Math.round(clamp(v)*255).toString(16).padStart(2,'0')).join('');
 }
-const col=key=>T[key];
+const col=key=>T[KEYS.indexOf(key)%2?'shared':'personal'];
 function ago(iso){
   if (iso === 'recent') return 'within the past week';
   if (iso === 'undated') return 'outside the recent window or undated';
@@ -510,8 +478,6 @@ let fl=0,flT=0,flRaw=0,flLast=0;
 // Motion clock: it runs with real time in the orb and slows to a stop as the drawing flattens, so
 // on the disc nothing moves (no drift, orbiting or swaying) while lights still glow and travel.
 let mt=0;
-// Use view (0 = off, 1 = on, eased): lights branches and pages by how much AI contexts read them.
-let uo=0,uoT=0;
 function projQ(o,P,Q){
   if(fl<=0)return proj(o,P);
   const b=[o.cxC+Q[0]*o.R,o.cyC+Q[1]*o.R,1,0.8-0.25*Math.hypot(Q[0],Q[1])];
@@ -589,20 +555,14 @@ function strokeBez(p,f){
 // Heartbeat: every few seconds the top page pulses and a wavefront travels outward through every branch.
 const HB=4800;
 const hbFront=(now,R)=>reduce?-999:((now%HB)/HB)*R*1.3;
-// `use` (0–1): how much AI contexts read the page at the end of the branch, against the most read
-// page in view (null when the memoir has no numbers). A well-used branch carries a fuller, whiter
-// light; an unread one dims slightly, so the difference reads without the orb getting brighter overall.
-function drawLink(pts,color,alpha,f,now,strong,cx,cy,front,use=null){
+function drawLink(pts,color,alpha,f,now,strong,cx,cy,front){
   if(alpha<=0.01||f<=0)return;
   const xs=[pts[0][0],pts[1][0],pts[2][0],pts[3][0]],ys=[pts[0][1],pts[1][1],pts[2][1],pts[3][1]];
   if(Math.max(...xs)<0||Math.min(...xs)>W||Math.max(...ys)<0||Math.min(...ys)>H)return;
   const len=Math.hypot(pts[3][0]-pts[0][0],pts[3][1]-pts[0][1])*1.12+1,t=reduce?0:now;
-  // With Use on, unread branches fall back to 40% and read ones grow whiter, wider and brighter.
-  let u=0;
-  if(use!=null&&uo>0){u=use*uo;if(!strong){alpha*=1-uo*0.6*(1-use);if(use>0)color=mix(color,T.fg,0.5*u);}}
   ctx.lineCap='round';ctx.strokeStyle=color;
-  ctx.globalAlpha=Math.min(1,alpha*(strong?0.16:0.07+0.2*u));ctx.lineWidth=strong?7:5+5*u;strokeBez(pts,f);
-  ctx.globalAlpha=Math.min(1,alpha*(strong?0.75:0.3+u));ctx.lineWidth=strong?1.6:1+1.6*u;strokeBez(pts,f);
+  ctx.globalAlpha=Math.min(1,alpha*(strong?0.16:0.07));ctx.lineWidth=strong?7:5;strokeBez(pts,f);
+  ctx.globalAlpha=Math.min(1,alpha*(strong?0.75:0.3));ctx.lineWidth=strong?1.6:1;strokeBez(pts,f);
   const n=Math.min(160,Math.max(3,Math.floor(len/(strong?5:8)))),speed=strong?220:460;
   for(let i=1;i<n;i++){
     const s=i/n;if(s>f)break;
@@ -611,7 +571,7 @@ function drawLink(pts,color,alpha,f,now,strong,cx,cy,front,use=null){
     const wob=(reduce?0:Math.sin(mt/900+i*1.7))*(1+1.8*Math.sin(Math.PI*s));
     const x=p[0]+nx*wob,y=p[1]+ny*wob,rd=Math.hypot(p[0]-cx,p[1]-cy);
     const w=0.5+0.5*Math.sin(rd/16-t/speed),w2=w*w,hb=Math.exp(-Math.pow((rd-front)/18,2));
-    glow(x,y,1.3,color,GK*alpha*(0.12+0.5*w2+0.75*hb)*(1+1.8*u),strong?5:4.4);
+    glow(x,y,1.3,color,GK*alpha*(0.12+0.5*w2+0.75*hb),strong?5:4.4);
     if(w>0.78||hb>0.35)dot(x,y,0.8,'#ffffff',alpha*Math.max(0.5*(w-0.78)/0.22,0.8*hb));
   }
   if(strong)for(let j=0;j<3;j++){
@@ -622,28 +582,31 @@ function drawLink(pts,color,alpha,f,now,strong,cx,cy,front,use=null){
   }
 }
 // Links between pages other than parent and child: faint arcs through the orb, lit when one end is in focus.
-function drawRefs(o,refs,color,now,hot,k=1){
+function drawRefs(o,refs,now,hot,k=1){
+  if(!hot.size)return;
   ctx.lineCap='round';
+  let sparks=0;
   for(const r of refs){
-    const rc=color||r.a.c,c=mix(rc,T.aura,0.45);
-    const on=hot.has(r.a)||hot.has(r.b),da=0.3+0.7*(r.a.fr+r.b.fr)/2,al=(on?0.6:0.075)*da*k*Math.min(r.a.ap??1,r.b.ap??1);
+    if(!hot.has(r.a)&&!hot.has(r.b))continue;
+    const da=0.3+0.7*(r.a.fr+r.b.fr)/2,al=0.36*da*k*Math.min(r.a.ap??1,r.b.ap??1);
     if(al<0.01)continue;
     const m=projQ(o,v3.sc(v3.add(r.a.Pc,r.b.Pc),0.3),v3.sc(v3.add(r.a.Qc,r.b.Qc),0.3)),A=[r.a.px,r.a.py],M=[m[0],m[1]],B=[r.b.px,r.b.py];
-    ctx.globalAlpha=al;ctx.strokeStyle=on?T.fg:c;ctx.lineWidth=on?1:0.7;
+    ctx.globalAlpha=al;ctx.strokeStyle=T.fg;ctx.lineWidth=0.8;
     ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.quadraticCurveTo(M[0],M[1],B[0],B[1]);ctx.stroke();
-    const f=reduce?0.5:((now/(on?1600:6000))+r.ph/TAU)%1,p=qpt(A,M,B,f),env=Math.sin(Math.PI*f);
-    glow(p[0],p[1],on?1.6:1.2,on?T.fg:rc,al*env*(on?1.6:3.5),on?7:5);
+    if(sparks++>=4)continue;
+    const f=reduce?0.5:((now/2200)+r.ph/TAU)%1,p=qpt(A,M,B,f),env=Math.sin(Math.PI*f);
+    glow(p[0],p[1],1.2,T.fg,al*env,5);
   }
 }
-// Use on: pages AI reads stay lit and unread ones dim to about half; the top page and memoirs without numbers are untouched.
-const useK=(d,top)=>uo<=0||d===top||d.uk==null?1:1+uo*(0.45*d.uk-0.5*(1-d.uk));
+// Available readership adds light without dimming other pages.
+const useK=(d,top)=>d===top||d.uk==null?1:1+0.12*d.uk;
 function drawNode(d,now,color,alpha,o={}){
   const {scale=1,hover=false,lit=false,flash=0,folded=0}=o;
   if(alpha<=0.003)return;
   const fresh=d.fresh,b=breath(d,now),r=nodeR(d,scale)*d.sz*(hover?1.5:1)*b*(1+flash*0.4);
   if(off(d.px,d.py,r*30))return;
-  glow(d.px,d.py,r,color,alpha*(GK*(0.32+0.3*(b-0.84)/0.32)+flash*0.8+(lit?0.35:0)+fresh*0.3),(d.rd===0?16:11)*(0.6+0.4*GK)+flash*8+(lit?5:0)+fresh*4);
-  glow(d.px,d.py,r,color,alpha*0.55*GK,4);
+  glow(d.px,d.py,r,color,alpha*(GK*(0.32+0.3*(b-0.84)/0.32)+flash*0.8+(lit?0.35:0)+fresh*0.3),(d.rd===0?15:9)*(0.6+0.4*GK)+flash*8+(lit?5:0)+fresh*4);
+  glow(d.px,d.py,r,color,alpha*0.46*GK,3.4);
   // Ripples: on the top page and its first branches, and on any page updated recently.
   if(!reduce&&(d.rd<=1||fresh>0.3)){
     const rp=((now/d.rpp)+d.ph/TAU)%1;
@@ -665,14 +628,10 @@ function drawNode(d,now,color,alpha,o={}){
     }
   }
 }
-// Page titles, only when asked for. More levels get titles as you zoom in; titles never overlap.
-// `always` (the pages an Orb live run received) get titles even with titles off.
-function drawLabels(nodes,zoom,color,force,always){
-  if(!labelsOn&&!(always&&always.size))return;
-  if(!labelsOn)force=always;else if(always)force=new Set([...force,...always]);
-  const lim=Math.floor(Math.log2(Math.max(1,zoom))*1.6)+(nodes.length<=30?3:nodes.length<=80?2:1);
-  const cand=nodes.filter(d=>(d.ap??1)>0.6&&!off(d.px,d.py,0)&&(force.has(d)||labelsOn&&(d.rd<=lim&&d.fr>0.36)))
-    .sort((a,b)=>(force.has(b)-force.has(a))||(a.rd-b.rd)||(b.fr-a.fr));
+// Only pages delivered by a live run need persistent labels.
+function drawLabels(arrived){
+  if(!arrived.size)return;
+  const cand=[...arrived].filter(d=>!off(d.px,d.py,0)).sort((a,b)=>a.rd-b.rd||b.fr-a.fr);
   ctx.font=`400 11px ${UI_FONT}`;ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
   const boxes=[];
   for(const d of cand){
@@ -686,40 +645,77 @@ function drawLabels(nodes,zoom,color,force,always){
     const b=[x-3,y-8,x+w+3,y+8];
     if(boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]))continue;
     boxes.push(b);
-    const a=force.has(d)?0.95:0.3+0.55*d.fr;
+    const a=0.95;
     ctx.globalAlpha=a;ctx.lineWidth=3.5;ctx.strokeStyle=T.bg;ctx.strokeText(t,x,y);
-    ctx.fillStyle=d.rd===0?T.fg:mix(T.fg,d.c||color,0.25);ctx.fillText(t,x,y);
+    ctx.fillStyle=d.rd===0?T.fg:mix(T.fg,d.c,0.25);ctx.fillText(t,x,y);
   }
 }
-// Travelers: every light starts at the top of the view and walks the read path to a page.
-// Bright ones go to pages in proportion to how recently they were updated.
+// Record one subtree per sample. Its paths follow the current page hierarchy.
 function pathTo(top,d){const p=[];let n=d;while(n){p.push(n);if(n===top)break;n=n.parent;}return p.reverse();}
-function pickWeighted(pool,w){let s=0;for(const d of pool)s+=w(d);let r=Math.random()*s;for(const d of pool){r-=w(d);if(r<=0)return d;}return pool[pool.length-1];}
-function spawnTraveler(v,now,nodes,bright){
-  let pool=nodes.filter(d=>d.rd>=(bright?1:2));if(!pool.length)pool=nodes.filter(d=>d.rd>=1);if(!pool.length)return null;
-  // Faint travellers favour the pages AI contexts read most, so used branches also carry more traffic.
-  const d=bright?pickWeighted(pool,x=>0.03+x.fresh*x.fresh):uoT&&pool.some(x=>x.uk>0)?pickWeighted(pool,x=>0.2+x.uk):pool[Math.floor(Math.random()*pool.length)];
-  v.trav.push({path:pathTo(v.top,d),t0:now,per:bright?200:430,bright});return d;
+const sessionDate=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+function resetPlayback(v){
+  v.play=null;v.trav=[];
+  const history=DATA.memoirs[v.key].sessions;
+  $('replay').hidden=!history?.length;
+  $('replay').textContent='Replay sessions';$('stop-replay').hidden=true;$('session-time').hidden=true;
 }
-function tickTravelers(v,now,nodes,ready){
-  if(reduce)return;
-  if(!v.trav){v.trav=[];v.nextAmb=now+300;v.nextSpark=now+1400;}
-  // While an Orb live trace shows here, only its own lights travel (faint ones return once it has finished).
-  const trace=live.on&&live.key===v.key;
-  if(ready){
-    if(now>v.nextAmb&&v.trav.length<10&&!live.running){spawnTraveler(v,now,nodes,false);v.nextAmb=now+240+Math.random()*420;}
-    if(now>v.nextSpark&&!trace){
-      const d=spawnTraveler(v,now,nodes,true);v.nextSpark=now+1600+Math.random()*1800;
-      if(d&&!v.sel)setTicker(`Updated ${ago(d.data.u)} · ${d.ancestors().reverse().map(n=>n.name).join(' → ')}`);
+function startSession(v,index){
+  const sessions=DATA.memoirs[v.key].sessions;
+  if(index>=sessions.length){resetPlayback(v);return;}
+  const session=sessions[index];
+  const pages=session.pages.map(id=>trees[v.key].byId.get(id)).filter(Boolean);
+  const arrivals=new Map([[v.top,0]]),visits=new Map();
+  const stride=session.ordered?clamp(12000/(pages.length+1),80,320):420;
+  let end=0;
+  for(const d of pages){
+    for(const node of pathTo(v.top,d)){
+      if(arrivals.has(node))continue;
+      const at=session.ordered?end+stride:node.rd*stride;
+      arrivals.set(node,at);end=Math.max(end,at);
     }
+    const visit=session.ordered?end:arrivals.get(d);
+    visits.set(d,visit);
+    if(session.ordered)end+=stride*0.5;
   }
+  v.play={index,arrivals,visits,stride,end,elapsed:reduce?end:0,last:performance.now(),paused:false};
+  $('session-time').dateTime=session.startedAt;
+  $('session-time').textContent=sessionDate.format(new Date(session.startedAt));
+  $('session-time').hidden=false;$('stop-replay').hidden=false;$('replay').textContent='Pause';
+}
+$('replay').onclick=()=>{
+  const v=currentView();
+  if(!v.play){
+    setScene(scene);startSession(v,0);
+  }else{
+    v.play.paused=!v.play.paused;v.play.last=performance.now();
+    $('replay').textContent=v.play.paused?'Resume':'Pause';
+  }
+};
+$('stop-replay').onclick=()=>resetPlayback(currentView());
+function tickPlayback(v,now){
   v.trav=v.trav.filter(tr=>now-tr.t0<tr.per*(tr.path.length-1)+900);
+  const play=v.play;if(!play)return;
+  if(!play.paused)play.elapsed+=clamp(now-play.last,0,120);
+  play.last=now;
+  if(play.elapsed>=play.end+3400)startSession(v,play.index+1);
+}
+// A sharp wavefront follows actual parent edges and leaves the visited tree lit.
+function drawReplayEdge(play,node,pts,opacity){
+  const arrival=play.arrivals.get(node);
+  if(arrival===undefined)return;
+  const f=clamp(1+(play.elapsed-arrival)/play.stride);
+  if(!f)return;
+  ctx.globalAlpha=0.92*opacity;ctx.strokeStyle=mix(node.c,T.fg,0.72);ctx.lineWidth=1.9;
+  strokeBez(pts,f);
+  if(f<1){
+    const [x,y]=bez(pts,f);glow(x,y,2.8,node.c,opacity,6);dot(x,y,1.8,T.fg,opacity);
+  }
 }
 function drawTravelers(v,now,flash,edgeFn){
   if(!v.trav)return;
   const bump=(d,x)=>flash.set(d,Math.max(flash.get(d)||0,x));
   for(const tr of v.trav){
-    const n=tr.path.length-1,e=(now-tr.t0)/tr.per,c=tr.path[n].c||col(tr.path[0].key);
+    const n=tr.path.length-1,e=Math.max(0,now-tr.t0)/tr.per,c=tr.path[n].c||col(tr.path[0].key);
     if(e<n){
       for(let k=0;k<7;k++){
         const ee=e-k*0.06;if(ee<0)break;
@@ -796,9 +792,9 @@ function buildTree(m,key){
 }
 
 /* ---------- Views and cameras ---------- */
-const trees={},views={};
+const trees=Object.create(null),views=Object.create(null);
 const mkCam=()=>({z:1,zT:1,ox:0,oxT:0,oy:0,oyT:0});
-const cams={personal:mkCam(),shared:mkCam(),both:mkCam()};
+const cams=Object.fromEntries(KEYS.map(k=>[k,mkCam()]));
 const ZMIN=0.5,ZMAX=10;
 function tickCam(c){const k=reduce?1:0.2;c.z=lerp(c.z,c.zT,k);c.ox=lerp(c.ox,c.oxT,k);c.oy=lerp(c.oy,c.oyT,k);}
 const camX=(c,x)=>(x-W/2)*c.z+W/2+c.ox, camY=(c,y)=>(y-H/2)*c.z+H/2+c.oy;
@@ -814,23 +810,13 @@ function zoomStep(k){zoomAt(W/2,H/2,k);}
 
 for(const k of KEYS){
   trees[k]=buildTree(DATA.memoirs[k],k);
-  const n=trees[k].all.length;
-  views[k]=Object.assign(orb(trees[k],k,Math.min(900,320+n*2)),{top:trees[k],group:null,levels:Infinity,growT0:-1e9,growDur:6500,sel:null,path:[],pulseT0:0,hover:null,hoverRegion:null,spin:1,grown:false,nodes:[],links:[],refs:[],regs:[]});
-  // A saved focus is a page id, with "|rest" when it was that page's "Other pages" region.
-  const [fid,fg]=(store.get('memoir-orb-focus-'+k)||'').split('|'),f=trees[k].byId.get(fid);
-  if(f&&f.children)views[k].top=f;
-  if(fg==='rest')views[k].group='rest';
-  const L=parseInt(store.get('memoir-orb-levels-'+k),10);
-  if(L>0)views[k].levels=L;
+  views[k]=Object.assign(orb(trees[k],k,Math.min(900,320+trees[k].all.length*2)),{top:trees[k],group:null,levels:Infinity,growT0:-1e9,growDur:6500,sel:null,path:[],pulseT0:0,hover:null,hoverRegion:null,spin:1,grown:false,nodes:[],links:[],refs:[],regs:[]});
 }
-const both={orbs:{},C:{},Rr:{},sel:null,hover:null,path:[],top:null};
-for(const k of KEYS){const n=trees[k].all.length;both.orbs[k]=orb(trees[k],'both·'+k,Math.min(560,200+n));both.orbs[k].key=k;}
 // Threads between memoirs: real links from a page in one memoir to a page in the other.
 const crossLinks=(DATA.cross||[]).map(x=>{
   const a=trees[x.from[0]]&&trees[x.from[0]].byId.get(x.from[1]),b=trees[x.to[0]]&&trees[x.to[0]].byId.get(x.to[1]);
   if(!a||!b)return null;const h=hash(a.id+b.id);return {a,b,ph:(h%628)/100,side:h%2?1:-1};
 }).filter(Boolean);
-const stats=k=>{const ps=DATA.memoirs[k].pages;return {pages:ps.length,sources:ps.reduce((s,p)=>s+(p.src||0),0)};};
 
 // Lay a view out from its top page down to its level limit; the shown pages fill the orb.
 function arrange(top,group,L){
@@ -838,9 +824,7 @@ function arrange(top,group,L){
   const nodes=viewNodes(top,kids,L);
   for(const d of nodes){d.reg=null;d.c=base;}
   if(R&&R.list.length)arrangeRegions(top,R,nodes,base);else layout3D(top,nodes,kids);
-  // Use is scaled against the most read page in view (not counting its top), like sizes in a focused
-  // branch, so differences stay visible deep in the tree. Without any numbers `uk` stays null and
-  // every branch keeps its usual light; with them, unread branches step back a little.
+  // A small additive glow reflects readership relative to the current branch.
   let um=0;for(const d of nodes)if(d!==top)um=Math.max(um,d.use);
   for(const d of nodes)d.uk=um>0?Math.pow(d.use/um,0.6):null;
   return {nodes,regs:R?R.list:[],base};
@@ -861,7 +845,6 @@ function applyLayout(v){
   if(v.hoverRegion&&!regs.includes(v.hoverRegion))v.hoverRegion=null;
   if(v.key===scene)updateLegend();
 }
-function layoutFull(k){arrange(trees[k],null,Infinity);trees[k].all.forEach(d=>{d.folded=0;});}
 
 /* ---------- Layout on screen ---------- */
 function region(){
@@ -869,7 +852,7 @@ function region(){
   if(!narrow)return {narrow,top:0,bottom:H};
   const below=id=>$(id).hidden?0:$(id).getBoundingClientRect().bottom;
   const top=Math.max(document.querySelector('.top').getBoundingClientRect().bottom,below('crumbs'),below('regions'),below('ask'))+12;
-  let bottom=$('nav').getBoundingClientRect().top-12;
+  let bottom=H-12;
   const r=$('controls').getBoundingClientRect();if(r.height)bottom=Math.min(bottom,r.top-12);
   if(!$('ask-body').hidden)bottom=Math.min(bottom,$('ask-body').getBoundingClientRect().top-12);
   return {narrow,top,bottom:Math.max(bottom,top+180)};
@@ -882,20 +865,6 @@ function layoutAll(animate){
     else{v.Rb=Math.min(W,H)*0.3;v.bx=W*(open&&v.sel?0.36:asking?0.44:0.5);v.by=H*0.47;}
     if(!animate||!v.bxC){v.bxC=v.bx;v.byC=v.by;}
   }
-  const count=k=>trees[k].all.length,nmax=Math.max(...KEYS.map(count));
-  // Each orb's volume follows its page count: the radius goes with the cube root.
-  const sc=k=>Math.max(0.5,Math.cbrt(count(k)/nmax));
-  let C={},base;
-  // With a page card open on a wide screen, both orbs move into the space left of the card.
-  const aw=open&&both.sel&&!rg.narrow?Math.max(W*0.5,$('card').getBoundingClientRect().left-16):W;
-  if(KEYS.length===1){C[KEYS[0]]=[aw*0.5,H*0.47];base=Math.min(aw,H)*0.3;}
-  else if(rg.narrow){const t=rg.top+10,hh=rg.bottom-t;base=Math.max(40,Math.min(W*0.34,hh*0.21));C.personal=[W/2,t+hh*0.26];C.shared=[W/2,t+hh*0.74];}
-  else{base=Math.min(aw*0.19,H*0.3);C.personal=[aw*0.3,H*0.47];C.shared=[aw*0.71,H*0.47];}
-  both.C=C;
-  for(const k of KEYS){
-    both.Rr[k]=base*sc(k);const o=both.orbs[k];o.Rb=both.Rr[k]*0.98;o.bx=C[k][0];o.by=C[k][1];o.tilt=o.tiltBase=0.3;
-    if(!animate||!o.bxC){o.bxC=o.bx;o.byC=o.by;}
-  }
 }
 
 /* ---------- Card ---------- */
@@ -907,16 +876,16 @@ function cardHTML(d){
   const inc=[];for(const n of tree.all)if(n!==d&&n!==d.parent&&n.parent!==d&&(n.data.l||[]).some(([t])=>t===d.id))inc.push(n);
   const req=(p.r||[]).map(t=>tree.byId.get(t)).filter(Boolean);
   const cross=crossLinks.filter(x=>x.a===d||x.b===d).map(x=>x.a===d?x.b:x.a);
-  const lnk=(n,count)=>`<li><button class="lnk" data-k="${n.key}" data-id="${esc(n.id)}"><i style="background:var(--${n.key})"></i>${esc(n.name)}${count&&n.below?`<small>${n.below}</small>`:''}</button></li>`;
+  const lnk=(n,count)=>`<li><button class="lnk" data-k="${esc(n.key)}" data-id="${esc(n.id)}"><i style="background:${col(n.key)}"></i>${esc(n.name)}${count&&n.below?`<small>${n.below}</small>`:''}</button></li>`;
   const list=(title,arr,count)=>arr.length?`<h3>${title}</h3><ul class="links">${arr.slice(0,12).map(n=>lnk(n,count)).join('')}${arr.length>12?`<li class="more">and ${arr.length-12} more</li>`:''}</ul>`:'';
-  const v=scene==='both'?null:views[scene],focused=v&&v.top===d;
-  let h=`<div class="c-eyebrow"><i style="background:var(--${d.key})"></i>${esc(LABEL[d.key])} memoir · ${d.depth?'depth '+d.depth:'index'}${focused&&d.depth?' · in focus':''}</div><h2>${esc(d.name)}</h2>${crumb?`<div class="crumb">${crumb}</div>`:''}`;
+  const v=views[scene],focused=v&&v.top===d;
+  let h=`<div class="c-eyebrow"><i style="background:${col(d.key)}"></i>${esc(m.name)} · ${d.depth?'depth '+d.depth:'index'}${focused&&d.depth?' · in focus':''}</div><h2>${esc(d.name)}</h2>${crumb?`<div class="crumb">${crumb}</div>`:''}`;
   const acts=[];
   if(d.children&&!focused)acts.push(`<button class="act primary" data-act="focus">Focus on this branch</button>`);
   if(focused&&d.parent)acts.push(`<button class="act" data-act="up">Up one level</button>`);
   if(v&&v.top!==tree)acts.push(`<button class="act" data-act="whole">Whole memoir</button>`);
   if(acts.length)h+=`<div class="acts">${acts.join('')}</div>`;
-  if(p.x)h+=`<div class="excerpt">${p.x.split(/\n\n+/).map(t=>`<p>${esc(t)}</p>`).join('')}</div>`;
+  if(p.body)h+=`<div class="page-text">${esc(p.body)}</div>`;
   const reads=tree.reads&&isFinite(p.rc)?`<div><dt>AI reads</dt><dd title="${esc(`${p.rc} AI context${p.rc===1?'':'s'} received this page since ${new Date(tree.reads.since||DATA.generatedAt).toLocaleDateString(undefined,{day:'numeric',month:'short'})}, counted once each; weighted ${(p.rs||0).toFixed(1)} as each context's weight halves every ${tree.reads.halfLifeDays} days`)}">${p.rc}</dd></div>`:'';
   if (m.portable) h+=`<dl class="facts"><div><dt>Pages below</dt><dd>${d.below}</dd></div><div><dt>Updated</dt><dd>${ago(p.u)}</dd></div></dl>`;
   else h+=`<dl class="facts"><div><dt>Sources</dt><dd>${p.src||0}</dd></div><div><dt>Pages below</dt><dd>${d.below}</dd></div><div><dt>Updated</dt><dd title="${esc(new Date(p.u).toLocaleString())}">${esc(ago(p.u))}</dd></div>${reads}</dl>`;
@@ -930,7 +899,6 @@ function cardHTML(d){
 /* ---------- Scene: one memoir ---------- */
 let tickerText='';
 function setTicker(s){if(s!==tickerText){tickerText=s;$('ticker').textContent=s;}}
-const hint=()=>W<=760?'pinch to zoom · double-tap to focus':'scroll to zoom · double-click to focus';
 let drag=null,suppressClick=false;
 // A region's territory: a soft nebula of its colour behind its lights, brighter when hovered.
 function drawTerritory(v,hr){
@@ -963,17 +931,22 @@ function drawTreeView(v,now){
   const linkF=t=>growing?clamp((g-t.vi*STEP)/GROW):1;
   for(const d of nodes)d.ap=appear(d);
   updateOrb(v,now,nodes,appear);
-  tickTravelers(v,now,nodes,!growing);
+  tickPlayback(v,now);
+  const play=v.play;
+  const replayLight=play?(reduce?1:Math.min(clamp(play.elapsed/400),clamp((play.end+3400-play.elapsed)/800))):0;
+  const resting=1-0.66*replayLight;
   const onPath=new Set(v.path),kids=new Set(v.sel?(v.sel.children||[]).filter(c=>v.set.has(c)):[]),hovPath=new Set(v.hover?pathTo(top,v.hover):[]);
   const front=growing?-999:hbFront(now,v.R);
   const focus=d=>!v.sel||onPath.has(d)||kids.has(d);
-  const cycle=(v.path.length-1)*300+900,pulseE=v.sel?(reduce?1e9:(now-v.pulseT0)%cycle):-1,pulseK=v.sel?Math.floor(pulseE/300):-1;
+  const cycle=(v.path.length-1)*300+900,pulseE=v.sel?(reduce?1e9:Math.max(0,now-v.pulseT0)%cycle):-1,pulseK=v.sel?Math.floor(pulseE/300):-1;
   const flash=new Map(),dA=d=>0.28+0.72*d.fr;
   // Orb live: the read paths of pages a run received stay lit; the rest of the orb steps back.
   const lv=live.on&&live.key===v.key&&live.route.size?live:null,lvK=d=>!lv||lv.route.has(d)?1:0.38;
+
+
+
   if(!growing&&!reduce&&now%HB<600)flash.set(top,0.6*Math.sin(Math.PI*(now%HB)/600));
   const shellA=growing&&v.growDur>3000?clamp(g/1800):1;
-
   drawShell(v,now,color,false,shellA);
   drawTerritory(v,hr);
   const ls=links.slice().sort((a,b)=>(a.source.fr+a.target.fr)-(b.source.fr+b.target.fr));
@@ -981,18 +954,22 @@ function drawTreeView(v,now){
     const t=l.target,f=linkF(t);
     if(f<=0)continue;
     const strong=onPath.has(t)||hovPath.has(t)||!!lv&&lv.route.has(t),pts=edge3(v,l.source,t),da=(dA(l.source)+dA(t))/2;
-    drawLink(pts,shimmer(t.c,t,now,shim),(strong?1:focus(t)?0.9:0.12)*(strong?Math.max(0.7,da):da)*hd(t)*lvK(t),f,now,strong,v.cxC,v.cyC,front,t.uk);
+    drawLink(pts,shimmer(t.c,t,now,shim),(strong?1:focus(t)?0.9:0.12)*(strong?Math.max(0.7,da):da)*hd(t)*lvK(t)*resting,f,now,strong,v.cxC,v.cyC,front);
+    if(play)drawReplayEdge(play,t,pts,replayLight);
     // Growing tips: full sparks for the first drawing, softer when a region blooms, so many tips at once stay light rather than a white blob.
     if(f<1){const q=bez(pts,f),tk=v.growDur>3000?0.95:0.95*v.gk;glow(q[0],q[1],2.2,t.c,tk,8);dot(q[0],q[1],1.7,T.spark,tk);}
   }
-  drawRefs(v,v.refs,null,now,new Set([v.sel,v.hover].filter(Boolean)),(v.sel?0.5:1)*(hr?0.5:1));
+  drawRefs(v,v.refs,now,new Set([v.sel,v.hover].filter(Boolean)),(v.sel?0.5:1)*(hr?0.5:1));
   drawTravelers(v,now,flash,(a,b)=>edge3(v,a,b));
   drawMotes(v,now,null,nodes,d=>d.ap*(focus(d)?1:0.2)*hd(d));
   const ns=nodes.slice().sort((a,b)=>a.fr-b.fr);
   for(const d of ns){
     const a=d.ap;if(a<=0)continue;
     const pi=v.path.indexOf(d);
-    drawNode(d,now,shimmer(d.c,d,now,shim),a*(focus(d)?1:0.22)*dA(d)*hd(d)*(hr&&d.reg===hr?1.15:1)*useK(d,top)*lvK(d),{scale:d.s*SK,hover:d===v.hover,lit:pi>=0&&pi<=pulseK,flash:flash.get(d)||0,folded:d.folded});
+    const arrived=play&&play.elapsed>=(play.arrivals.get(d)??Infinity);
+    const visited=play&&play.elapsed>=(play.visits.get(d)??Infinity);
+    drawNode(d,now,shimmer(d.c,d,now,shim),a*(focus(d)?1:0.22)*dA(d)*hd(d)*(hr&&d.reg===hr?1.15:1)*useK(d,top)*lvK(d)*(arrived?1:resting),{scale:d.s*SK,hover:d===v.hover,lit:visited||pi>=0&&pi<=pulseK,flash:flash.get(d)||0,folded:d.folded});
+    if(visited)dot(d.px,d.py,nodeR(d)*d.sz*d.s*SK*0.51,T.fg,0.95*replayLight);
   }
   // A received page keeps a white halo once its light arrives; search matches glow faintly for a few seconds.
   const arrived=new Set();
@@ -1014,90 +991,10 @@ function drawTreeView(v,now){
       glow(q[0],q[1],3,T.fg,0.9,9);dot(q[0],q[1],2.2,T.spark,1);
     }
   }
+
   drawShell(v,now,color,true,shellA);
-  drawLabels(nodes,cam.z,color,new Set([...v.path,...kids]),arrived);
+  drawLabels(arrived);
 
-  if(growing&&g>0){const idx=Math.min(nodes.length-1,Math.floor(g/STEP));setTicker(`Drawing from ${top===trees[v.key]?'the index':'“'+top.name+'”'} · ${nodes[idx].name}`);}
-  else if(v.sel){const n=v.sel.depth;setTicker(n?`Read path · ${v.sel.ancestors().reverse().map(p=>p.name).join(' → ')}`:'Read path · every session starts at the index');}
-  else if(!tickerText||tickerText.startsWith('Read path')||tickerText.startsWith('Drawing')){
-    const whole=top===trees[v.key]&&!v.group,hid=v.levels===Infinity?0:members(top,v.group).size-nodes.length;
-    setTicker(v.regs.length
-      ?`${v.regs.length} regions · ${nodes.length} pages${hid?` · ${hid} folded`:''} · ${W<=760?'tap':'click'} a region to go into it`
-      :`${nodes.length} page${nodes.length>1?'s':''}${whole?'':' in this branch'}${hid?` · ${hid} folded`:''} · ${hint()}`);
-  }
-}
-
-/* ---------- Scene: both memoirs ---------- */
-function drawThread(x,now,alpha){
-  if(alpha<=0.01)return;
-  const A=[x.a.px,x.a.py],B=[x.b.px,x.b.py],dx=B[0]-A[0],dy=B[1]-A[1],L=Math.hypot(dx,dy)||1;
-  const nx=-dy/L,ny=dx/L,bend=x.side*L*0.2,M=[(A[0]+B[0])/2+nx*bend,(A[1]+B[1])/2+ny*bend];
-  const ca=col(x.a.key),cb=col(x.b.key),tt=reduce?0:now;
-  const lg=ctx.createLinearGradient(A[0],A[1],B[0],B[1]);lg.addColorStop(0,rgba(ca,0.9));lg.addColorStop(1,rgba(cb,0.9));
-  ctx.globalAlpha=alpha*0.28;ctx.strokeStyle=lg;ctx.lineWidth=1;
-  ctx.beginPath();ctx.moveTo(A[0],A[1]);ctx.quadraticCurveTo(M[0],M[1],B[0],B[1]);ctx.stroke();
-  const n=Math.max(6,Math.floor(L/8));
-  for(let i=1;i<n;i++){
-    const f=i/n,p=qpt(A,M,B,f),w=0.5+0.5*Math.sin(f*L/14-tt/320+x.ph);
-    glow(p[0],p[1],1.2,f<0.5?ca:cb,alpha*(0.08+0.5*w*w),4.2);
-  }
-  for(let j=0;j<2;j++){
-    let f=reduce?(j?0.7:0.3):((now/2600)+x.ph/TAU+j*0.5)%1;if(j)f=1-f;
-    const p=qpt(A,M,B,f),env=Math.sin(Math.PI*f);
-    glow(p[0],p[1],1.8,j?cb:ca,alpha*env,8);dot(p[0],p[1],1.1,T.spark,alpha*env);
-  }
-}
-function drawBoth(now){
-  const sh=both,narrow=W<=760,sel=sh.sel,all=[],cam=cams.both;
-  tickCam(cam);
-  const dt=Math.min(64,now-(sh.last||now));sh.last=now;
-  for(const k of KEYS){
-    const o=sh.orbs[k];
-    if(!reduce&&!rotationPaused)o.rotY+=dt*TAU/110000*(k==='shared'?-1:1);
-    o.bxC=lerp(o.bxC,o.bx,reduce?1:0.08);o.byC=lerp(o.byC,o.by,reduce?1:0.08);
-    o.R=o.Rb*cam.z;o.cxC=camX(cam,o.bxC);o.cyC=camY(cam,o.byC);
-    updateOrb(o,now,trees[k].all,()=>0.6);for(const d of trees[k].all){d.ap=1;all.push(d);}
-  }
-  tickTravelers(sh,now,all,true);
-  const lit=k=>!sel||sel.key===k||crossLinks.some(x=>(x.a===sel&&x.b.key===k)||(x.b===sel&&x.a.key===k));
-  // Boundaries: one soft aura per memoir, with a few lights circling it.
-  for(const k of KEYS){
-    const o=sh.orbs[k],x=o.cxC,y=o.cyC,R=sh.Rr[k]*cam.z,Rm=R+18,c=col(k),on=lit(k),br=reduce?0:Math.sin(mt/2400+x)*3;
-    const gr=ctx.createRadialGradient(x,y,R*0.2,x,y,Rm+40+br);
-    gr.addColorStop(0,rgba(c,0.10));gr.addColorStop(Math.max(0,(Rm-14)/(Rm+40)),rgba(c,0.05));
-    gr.addColorStop(Math.min(1,(Rm+br*0.5)/(Rm+40+br)),rgba(c,on?0.2:0.06));gr.addColorStop(1,rgba(c,0));
-    ctx.globalAlpha=on?1:0.4;ctx.fillStyle=gr;ctx.beginPath();ctx.arc(x,y,Rm+40+br,0,TAU);ctx.fill();
-    if(!reduce)for(let j=0;j<6;j++){const ang=mt/(5200+j*900)*(j%2?-1:1)+j*1.3,rr=Rm+br*0.5+Math.sin(mt/1300+j)*3;glow(x+Math.cos(ang)*rr,y+Math.sin(ang)*rr,1.4,c,on?0.6:0.2,7);}
-  }
-  for(const k of KEYS)drawShell(sh.orbs[k],now,col(k),false,lit(k)?1:0.35);
-  const onPath=new Set(sh.path),flash=new Map(),hot=new Set([sel,sh.hover].filter(Boolean));
-  for(const k of KEYS){
-    const root=trees[k],o=sh.orbs[k],c=col(k),dimT=lit(k)?1:0.35;
-    GK=Math.min(1,root.gk*1.15);
-    const front=hbFront(now+(k==='shared'?0:2400),sh.Rr[k]*cam.z);
-    for(const l of root.links().sort((a,b)=>(a.source.fr+a.target.fr)-(b.source.fr+b.target.fr))){
-      const strong=onPath.has(l.target);
-      drawLink(edge3(o,l.source,l.target),shimmer(l.target.c,l.target,now,0.3),(strong?1:0.8)*dimT*(0.35+0.65*(l.source.fr+l.target.fr)/2),1,now,strong,o.cxC,o.cyC,front,l.target.uk);
-    }
-    drawRefs(o,root.refs,null,now,hot,dimT*0.8);
-  }
-  for(const x of crossLinks)drawThread(x,now,sel?(x.a===sel||x.b===sel?1:0.3):0.8);
-  drawTravelers(sh,now,flash,(a,b)=>edge3(sh.orbs[a.key],a,b));
-  for(const k of KEYS){
-    const c=col(k),dimT=lit(k)?1:0.35;
-    GK=Math.min(1,trees[k].gk*1.15);
-    drawMotes(sh.orbs[k],now,null,trees[k].all,()=>dimT*0.8);
-    trees[k].all.slice().sort((a,b)=>a.fr-b.fr).forEach(d=>{
-      drawNode(d,now,shimmer(d.c,d,now,0.3),dimT*(onPath.has(d)?1:0.85)*(0.3+0.7*d.fr)*useK(d,trees[k]),{scale:(narrow?0.7:0.85)*d.s*(1+0.22*Math.log2(Math.max(1,cam.z))),hover:d===sh.hover,flash:flash.get(d)||0});
-    });
-    drawShell(sh.orbs[k],now,c,true,dimT);
-    drawLabels(trees[k].all,cam.z*0.7,c,new Set(sel&&sel.key===k?sh.path:[]));
-  }
-  if(sel){const s=sel;glow(s.px,s.py,nodeR(s,0.85)*s.sz,T.fg,0.4+(reduce?0:0.15*Math.sin(now/420)),9);}
-  if(sel)setTicker(`Read path · ${sh.path.map(p=>p.name).join(' → ')}`);
-  else if(!tickerText||tickerText.startsWith('Read path')||tickerText.startsWith('Drawing')||tickerText.includes(' · scroll')||tickerText.includes(' · pinch')){
-    setTicker(`${crossLinks.length?`${crossLinks.length} link${crossLinks.length>1?'s':''} between the two memoirs`:'No page links between the two memoirs yet'} · double-click a page to focus its branch`);
-  }
 }
 
 /* ---------- Frame loop ---------- */
@@ -1105,9 +1002,7 @@ const STARS=Array.from({length:90},(_,i)=>{const h=hash('star'+i);return {u:(h%1
 function background(now){
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle=T.bg;ctx.fillRect(0,0,W,H);
   const t=reduce?0:now;
-  const foci=scene==='both'
-    ?KEYS.map(k=>({x:both.orbs[k].cxC,y:both.orbs[k].cyC,R:both.orbs[k].R,c:col(k)}))
-    :[{x:views[scene].cxC||W/2,y:views[scene].cyC||H/2,R:views[scene].R,c:views[scene].base||col(scene)}];
+  const foci=[{x:views[scene].cxC||W/2,y:views[scene].cyC||H/2,R:views[scene].R,c:views[scene].base||col(scene)}];
   const mx=foci.reduce((s,f)=>s+f.x,0)/foci.length,my=foci.reduce((s,f)=>s+f.y,0)/foci.length,big=Math.max(W,H);
   const sp=ctx.createRadialGradient(mx,my,0,mx,my,big*0.55);
   sp.addColorStop(0,rgba(T['bg-2'],1));sp.addColorStop(1,rgba(T['bg-2'],0));
@@ -1173,30 +1068,33 @@ function drawSnap(now){
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalAlpha=1;
 }
 
+let lastFrame=-Infinity;
 function frame(now){
+  if(now-lastFrame<30){requestAnimationFrame(frame);return;}
+  lastFrame=now;
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalCompositeOperation='source-over';
   // A transition always lands on its final camera, even if the last frames were skipped.
   if(trans&&(now-trans.t0>=trans.dur||trans.v!==currentView())){if(trans.v===currentView())transCamera(trans.t0+trans.dur);trans=null;}
   if(trans)transCamera(now);
-  tickFlat(now);tickUse(now);
+  tickFlat(now);
   background(now);
-  if(scene==='both')drawBoth(now);else drawTreeView(views[scene],now);
+  drawTreeView(views[scene],now);
   if(trans)drawSnap(now);
   ctx.globalAlpha=1;requestAnimationFrame(frame);
 }
 
 /* ---------- Focus, levels and labels ---------- */
 function updateCrumbs(){
-  const el=$('crumbs'),v=scene==='both'?null:views[scene];
+  const el=$('crumbs'),v=views[scene];
   if(!v||(v.top===trees[scene]&&!v.group)){el.hidden=true;el.innerHTML='';$('ui').classList.remove('focused');return;}
   const path=v.top.ancestors().reverse(),last=path.length-1;
-  const step=(n,i)=>i===last&&!v.group?`<b title="${esc(n.name)}">${esc(n.name)}</b>`:`<button data-id="${esc(n.id)}" title="${esc(n.name)}">${i===0?esc(LABEL[scene]):esc(n.name)}</button>`;
+  const step=(n,i)=>i===last&&!v.group?`<b title="${esc(n.name)}">${esc(n.name)}</b>`:`<button data-id="${esc(n.id)}" title="${esc(n.name)}">${esc(n.name)}</button>`;
   el.innerHTML=path.map(step).join('<span>/</span>')+(v.group?'<span>/</span><b>Other pages</b>':'')
     +`<button class="x" data-id="${esc(trees[scene].id)}" aria-label="Show the whole memoir" title="Show the whole memoir">×</button>`;
   el.hidden=false;$('ui').classList.add('focused');
 }
 function updateLegend(){
-  const el=$('regions'),v=scene==='both'?null:views[scene];
+  const el=$('regions'),v=views[scene];
   if(!v||!v.regs.length){el.hidden=true;el.innerHTML='';return;}
   el.innerHTML=`<h4>Regions</h4>`+v.regs.map(g=>`<button data-r="${g.i}" style="--rc:${g.color}" title="${esc(g.root?g.root.name:'Smaller branches under '+v.top.name)}"><i></i><span>${esc(g.name)}</span><small>${g.n}</small></button>`).join('');
   el.hidden=false;
@@ -1205,14 +1103,6 @@ function setHoverRegion(v,g){
   g=g||null;if(v.hoverRegion===g)return;v.hoverRegion=g;
   document.querySelectorAll('#regions button').forEach(b=>b.classList.toggle('on',!!g&&+b.dataset.r===g.i));
 }
-function updateLevelsUI(){
-  const inBoth=scene==='both';$('levels').hidden=inBoth;
-  if(inBoth)return;
-  const v=views[scene],all=v.levels===Infinity||v.levels>=v.maxRd;
-  $('lvl-text').textContent=all?'All levels':`${v.levels} level${v.levels>1?'s':''}`;
-  $('lvl-less').disabled=v.levels<=1||v.maxRd<=1;$('lvl-more').disabled=all;
-}
-function saveView(v){store.set('memoir-orb-focus-'+v.key,(v.top===trees[v.key]?'':v.top.id)+(v.group?'|rest':''));store.set('memoir-orb-levels-'+v.key,v.levels===Infinity?'':String(v.levels));}
 // Go to a view: the orb is redrawn with this page at its core and only its branch around it
 // (with group "rest", only the smaller branches of its "Other pages" region). Going deeper or
 // back up zooms between the two views; elsewhere, the new view grows from its core.
@@ -1226,7 +1116,7 @@ function go(v,top,group,keepCard){
   if(snap&&deeper){const m=members(top,group);[A,rr]=spreadOf(old.filter(d=>m.has(d)&&(d.ap??1)>0.3&&!off(d.px,d.py,0)).map(d=>[d.px,d.py]));}
   v.top=top;v.group=group;v.sel=null;v.path=[];v.trav=[];v.spin=1;
   setHover(null);setHoverRegion(v,null);
-  applyLayout(v);resetCam(v.key);
+  applyLayout(v);resetPlayback(v);resetCam(v.key);
   if(keepCard&&top!==trees[v.key])select(top);else closeCard(true);
   layoutAll(false);
   trans=null;
@@ -1237,7 +1127,7 @@ function go(v,top,group,keepCard){
   }
   if(trans)transCamera(now);
   v.growDur=deeper?1200:1400;v.growT0=reduce||(trans&&shallower)?-1e9:now;
-  tickerText='';updateCrumbs();updateLevelsUI();saveView(v);updateMeta();
+  showPath(v.sel);updateCrumbs();updateMeta();
 }
 function focusOn(v,n,keepCard){
   if(!n)return;
@@ -1252,28 +1142,12 @@ function upOf(v){
 }
 function goUp(v,keepCard){const u=upOf(v);if(u)go(v,u[0],u[1],keepCard);}
 function enterRegion(v,g){if(busy())return;if(g.rest)go(v,v.top,'rest');else go(v,g.root,null);}
-function setLevels(v,L){
-  if(L!==Infinity&&L>=v.maxRd)L=Infinity;
-  v.levels=Math.max(1,L);applyLayout(v);v.growDur=1000;v.growT0=reduce?-1e9:performance.now();tickerText='';
-  updateLevelsUI();saveView(v);updateMeta();
+function setFlat(on,instant){
+  flT=on?1:0;
+  if(instant||reduce)fl=flRaw=flT;
+  $('btn-flat').setAttribute('aria-pressed',String(on));
+  $('btn-sphere').setAttribute('aria-pressed',String(!on));
 }
-function stepLevels(dir){
-  if(scene==='both')return;
-  const v=views[scene],cur=v.levels===Infinity?v.maxRd:v.levels;
-  setLevels(v,dir<0?Math.max(1,cur-1):cur+1);
-}
-function setLabels(on){labelsOn=on;$('btn-labels').setAttribute('aria-pressed',String(on));store.set('memoir-orb-labels',on?'1':'0');}
-// 2D: the orb presses flat into a disc over a second, and opens back up the same way.
-// Use: only memoirs with reading numbers (an owner's) can show it; elsewhere the button is off and greyed.
-const hasUse=()=>scene==='both'?KEYS.some(k=>trees[k].reads):!!(trees[scene]&&trees[scene].reads);
-function setUse(on,instant){
-  uoT=on?1:0;if(instant||reduce)uo=uoT;store.set('memoir-orb-use',on?'1':'0');updateUseUI();
-  if(on&&!hasUse())setTicker('No reading numbers for this memoir: only its owner sees them');
-}
-function updateUseUI(){const b=$('btn-use'),ok=hasUse();b.disabled=!ok;b.setAttribute('aria-pressed',String(!!uoT&&ok));b.style.opacity=ok?'':'0.35';}
-let uoLast=0;
-function tickUse(now){const dt=Math.min(64,now-(uoLast||now));uoLast=now;if(uo!==uoT)uo=clamp(uo+(uoT?1:-1)*dt/600);}
-function setFlat(on,instant){flT=on?1:0;if(instant||reduce)fl=flRaw=flT;$('btn-flat').setAttribute('aria-pressed',String(on));store.set('memoir-orb-flat',on?'1':'0');}
 function tickFlat(now){
   const dt=Math.min(64,now-(flLast||now));flLast=now;
   mt+=dt*(1-fl);
@@ -1283,29 +1157,29 @@ function tickFlat(now){
 }
 
 /* ---------- Interaction ---------- */
-function currentView(){return scene==='both'?both:views[scene];}
+function currentView(){return views[scene];}
 function pick(x,y,rad){
   let best=null,bd=rad*rad;
   const consider=d=>{if((d.ap??1)<0.5)return;const dx=d.px-x,dy=d.py-y,dd=(dx*dx+dy*dy)*(1.5-0.5*(d.fr||0));if(dd<bd){bd=dd;best=d;}};
-  if(scene==='both')for(const k of KEYS)trees[k].all.forEach(consider);else views[scene].nodes.forEach(consider);
+  views[scene].nodes.forEach(consider);
   return best;
 }
 // The region under the pointer, in a view with regions: the region of the page under it, or of a page nearby.
 function regionAt(x,y,d){
-  const v=views[scene];if(scene==='both'||!v.regs.length||busy())return null;
+  const v=views[scene];if(!v.regs.length||busy())return null;
   const n=d||pick(x,y,34);return n&&n!==v.top?n.reg:null;
 }
-function setHover(d,g,x,y){
-  const v=currentView();v.hover=d||null;const tip=$('tip');
-  if(g){
-    tip.innerHTML=`${esc(g.name)}<small>${d&&d!==g.root?esc(d.name)+' · ':''}${g.n} pages · ${W<=760?'tap':'click'} to go in</small>`;
-    if(d){tip.style.left=d.px+'px';tip.style.top=(d.py-nodeR(d)*d.sz*(d.s||1))+'px';}else{tip.style.left=x+'px';tip.style.top=(y-6)+'px';}
-    tip.hidden=false;return;
-  }
-  if(!d||d===v.sel){tip.hidden=true;return;}
-  tip.innerHTML=`${esc(d.name)}${d.folded?`<small>${d.folded} more below · double-click to open</small>`:''}`;
-  tip.style.left=d.px+'px';tip.style.top=(d.py-nodeR(d)*d.sz*(d.s||1))+'px';tip.hidden=false;
+function showPath(d){
+  setTicker(d?d.ancestors().reverse().map(n=>n.name).join(' → '):'');
 }
+function setHover(d){
+  const v=currentView(),tip=$('tip');
+  v.hover=d||null;
+  tip.hidden=!d||!!v.sel;
+  if(!tip.hidden)tip.innerHTML='<strong>'+esc(d.name)+'</strong>'+(d.data.narrative?'<p>'+esc(d.data.narrative)+'</p>':'');
+  showPath(d||v.sel);
+}
+$('tip').addEventListener('pointerleave',()=>setHover(null));
 function openCard(d){$('card-body').innerHTML=cardHTML(d);$('card').hidden=false;$('ui').classList.add('card-open');$('card').scrollTop=0;}
 function closeCard(silent){
   const was=!$('card').hidden;
@@ -1314,8 +1188,8 @@ function closeCard(silent){
 }
 function select(d){
   const v=currentView();
-  if(!d){v.sel=null;v.path=[];closeCard();return;}
-  v.sel=d;v.path=scene==='both'?d.ancestors().reverse():pathTo(v.top,d);v.pulseT0=performance.now();
+  if(!d){v.sel=null;v.path=[];setHover(null);closeCard();return;}
+  v.sel=d;v.path=pathTo(v.top,d);v.pulseT0=performance.now();
   setHover(null);openCard(d);layoutAll(true);
 }
 // Jump to any page (search, card links): widen the focus or levels just enough to show it.
@@ -1325,12 +1199,12 @@ function goTo(n){
   select(n);
 }
 function reveal(n){
-  if(scene!=='both'&&scene!==n.key)setScene(n.key);
-  if(scene!=='both'){
+  if(scene!==n.key)setScene(n.key);
+  {
     const v=views[scene];let changed=false;
     if(!members(v.top,v.group).has(n)){if(!isUnder(n,v.top))v.top=commonTop(v.top,n);v.group=null;changed=true;}
     if(v.levels!==Infinity&&n.depth-v.top.depth>v.levels){v.levels=n.depth-v.top.depth;changed=true;}
-    if(changed){applyLayout(v);resetCam(scene);updateCrumbs();updateLevelsUI();saveView(v);updateMeta();v.growT0=-1e9;}
+    if(changed){applyLayout(v);resetPlayback(v);resetCam(scene);updateCrumbs();updateMeta();v.growT0=-1e9;}
   }
 }
 
@@ -1342,7 +1216,7 @@ cv.addEventListener('pointerdown',e=>{
     const [a,b]=[...pointers.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),mx:(a.x+b.x)/2,my:(a.y+b.y)/2};drag=null;return;
   }
   // A flat disc has nothing to turn, so dragging it pans.
-  const v=currentView(),c=cams[scene],pan=scene==='both'||flT===1||e.shiftKey||e.button===1||e.button===2;
+  const v=currentView(),c=cams[scene],pan=flT===1||e.shiftKey||e.button===1||e.button===2;
   drag={v,pan,x:e.clientX,y:e.clientY,r0:v.rotY,t0:v.tilt,ox0:c.oxT,oy0:c.oyT,moved:false,id:e.pointerId};
 });
 cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -1366,11 +1240,11 @@ cv.addEventListener('pointermove',e=>{
   }
   if(e.pointerType==='touch')return;
   const d=pick(e.clientX,e.clientY,16),g=regionAt(e.clientX,e.clientY,d);
-  if(scene!=='both')setHoverRegion(views[scene],g);
-  if(d!==currentView().hover||g)setHover(d,g,e.clientX,e.clientY);
+  setHoverRegion(views[scene],g);
+  if(d!==currentView().hover)setHover(d);
   cv.style.cursor=d||g?'pointer':'default';
 });
-cv.addEventListener('pointerleave',()=>{setHover(null);if(scene!=='both')setHoverRegion(views[scene],null);});
+cv.addEventListener('pointerleave',e=>{if(e.relatedTarget?.closest?.('#tip'))return;setHover(null);setHoverRegion(views[scene],null);});
 // Wheel: a pinch on a trackpad or a mouse wheel zooms; a two-finger trackpad scroll pans.
 cv.addEventListener('wheel',e=>{
   e.preventDefault();
@@ -1381,12 +1255,11 @@ cv.addEventListener('wheel',e=>{
   }else{const c=cams[scene];c.oxT-=e.deltaX;c.oyT-=e.deltaY;clampPan(c);}
   setHover(null);
 },{passive:false});
-// Click: in a view with regions, a region goes into it (shift or option-click opens the page instead); otherwise a page opens.
+// A single click reads a page. The legend and double-click explicitly focus branches.
 cv.addEventListener('click',e=>{
   if(suppressClick){suppressClick=false;return;}
   if(busy())return;
   const d=pick(e.clientX,e.clientY,e.pointerType==='touch'?26:16);
-  if(scene!=='both'&&!e.shiftKey&&!e.altKey){const g=regionAt(e.clientX,e.clientY,d);if(g){enterRegion(views[scene],g);return;}}
   select(d);
 });
 // Double-click a page to focus its branch (a leaf focuses its parent); on the focused page, go up; on empty space, reset the view.
@@ -1394,9 +1267,8 @@ cv.addEventListener('dblclick',e=>{
   if(busy())return;
   const d=pick(e.clientX,e.clientY,e.pointerType==='touch'?26:18);
   if(!d){resetCam(scene);return;}
-  if(scene==='both'){setScene(d.key);focusOn(views[d.key],d,true);return;}
   const v=views[scene];
-  if(d.reg)return;
+
   if(d===v.top){goUp(v,true);return;}
   focusOn(v,d,true);
 });
@@ -1404,15 +1276,15 @@ cv.addEventListener('dblclick',e=>{
 const legendRegion=e=>{const b=e.target.closest&&e.target.closest('#regions button'),v=views[scene];return b&&v?v.regs[+b.dataset.r]:null;};
 $('regions').addEventListener('pointerover',e=>{const g=legendRegion(e);if(g)setHoverRegion(views[scene],g);});
 $('regions').addEventListener('focusin',e=>{const g=legendRegion(e);if(g)setHoverRegion(views[scene],g);});
-$('regions').addEventListener('pointerleave',()=>{if(scene!=='both')setHoverRegion(views[scene],null);});
-$('regions').addEventListener('focusout',()=>{if(scene!=='both')setHoverRegion(views[scene],null);});
+$('regions').addEventListener('pointerleave',()=>{setHoverRegion(views[scene],null);});
+$('regions').addEventListener('focusout',()=>{setHoverRegion(views[scene],null);});
 $('regions').addEventListener('click',e=>{const g=legendRegion(e);if(g)enterRegion(views[scene],g);});
 $('card-close').addEventListener('click',()=>select(null));
 $('card-body').addEventListener('click',e=>{
   const act=e.target.closest('.act');
   if(act){
     const d=currentView().sel;if(!d)return;
-    if(act.dataset.act==='focus'){if(scene==='both')setScene(d.key);focusOn(views[d.key],d,true);}
+    if(act.dataset.act==='focus'){focusOn(views[d.key],d,true);}
     else if(act.dataset.act==='up'){goUp(views[scene],true);}
     else if(act.dataset.act==='whole'){go(views[scene],trees[scene],null,false);}
     return;
@@ -1421,7 +1293,7 @@ $('card-body').addEventListener('click',e=>{
   goTo(trees[b.dataset.k]&&trees[b.dataset.k].byId.get(b.dataset.id));
 });
 $('crumbs').addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b||scene==='both')return;
+  const b=e.target.closest('button');if(!b)return;
   if(busy())return;
   go(views[scene],trees[scene].byId.get(b.dataset.id),null,false);
 });
@@ -1431,24 +1303,22 @@ addEventListener('keydown',e=>{
     if(typing){document.activeElement.blur();return;}
     const v=currentView();
     if(v.sel){select(null);return;}
-    if(scene!=='both'&&upOf(v)){goUp(v,false);return;}
+    if(upOf(v)){goUp(v,false);return;}
     resetCam(scene);return;
   }
   if(typing||e.metaKey||e.ctrlKey||e.altKey)return;
   const v=currentView();
-  if(e.key==='/'){e.preventDefault();$('find').focus();}
+  if(e.key==='/'){e.preventDefault();$('find').hidden=false;$('find').focus();}
   else if(e.key==='+'||e.key==='='){zoomStep(1.4);}
   else if(e.key==='-'||e.key==='_'){zoomStep(1/1.4);}
   else if(e.key==='0'){resetCam(scene);}
-  else if(e.key==='['){stepLevels(-1);}
-  else if(e.key===']'){stepLevels(1);}
-  else if(e.key==='l'||e.key==='L'){setLabels(!labelsOn);}
+  else if(e.key==='p'||e.key==='P'){savePNG();}
+  else if(e.code==='Space'&&e.target===document.body){e.preventDefault();rotationPaused=!rotationPaused;}
   else if(e.key==='d'||e.key==='D'){setFlat(!flT);}
-  else if(e.key==='r'||e.key==='R'){setUse(!uoT);}
-  else if((e.key==='f'||e.key==='F')&&v.sel){if(scene==='both')setScene(v.sel.key);focusOn(views[v.sel.key],v.sel,true);}
-  else if((e.key==='u'||e.key==='U'||e.key==='Backspace')&&scene!=='both'&&upOf(v)){e.preventDefault();goUp(v,false);}
-  else if(scene!=='both'&&/^[1-9]$/.test(e.key)&&v.regs[+e.key-1]){enterRegion(v,v.regs[+e.key-1]);}
-  else if(scene!=='both'&&e.key.startsWith('Arrow')){
+  else if((e.key==='f'||e.key==='F')&&v.sel){focusOn(views[v.sel.key],v.sel,true);}
+  else if((e.key==='u'||e.key==='U'||e.key==='Backspace')&&upOf(v)){e.preventDefault();goUp(v,false);}
+  else if(/^[1-9]$/.test(e.key)&&v.regs[+e.key-1]){enterRegion(v,v.regs[+e.key-1]);}
+  else if(e.key.startsWith('Arrow')){
     e.preventDefault();
     if(e.key==='ArrowLeft')v.rotY-=0.12;else if(e.key==='ArrowRight')v.rotY+=0.12;
     else if(e.key==='ArrowUp')v.tilt=clamp(v.tilt-0.06,-0.25,0.95);else v.tilt=clamp(v.tilt+0.06,-0.25,0.95);
@@ -1456,56 +1326,45 @@ addEventListener('keydown',e=>{
 });
 function findPage(q){
   q=q.trim().toLowerCase();if(!q)return null;
-  const pool=scene==='both'?KEYS.flatMap(k=>trees[k].all):trees[scene].all;
+  const pool=trees[scene].all;
   return pool.find(d=>d.name.toLowerCase()===q)||pool.find(d=>d.name.toLowerCase().startsWith(q))||pool.find(d=>d.name.toLowerCase().includes(q))||null;
 }
 $('find').addEventListener('keydown',e=>{if(e.key==='Enter'){const d=findPage(e.target.value);if(d){goTo(d);e.target.blur();}else setTicker(`No page title contains “${e.target.value.trim()}”`);}});
 $('find').addEventListener('change',e=>{const d=findPage(e.target.value);if(d&&d.name===e.target.value)goTo(d);});
 function fillTitles(){
-  const pool=scene==='both'?KEYS.flatMap(k=>trees[k].all):trees[scene].all;
+  const pool=trees[scene].all;
   $('titles').innerHTML=[...new Set(pool.map(d=>d.name))].sort((a,b)=>a.localeCompare(b)).map(t=>`<option value="${esc(t)}">`).join('');
 }
-$('btn-zin').addEventListener('click',()=>zoomStep(1.4));
-$('btn-zout').addEventListener('click',()=>zoomStep(1/1.4));
-$('btn-fit').addEventListener('click',()=>resetCam(scene));
-$('lvl-less').addEventListener('click',()=>stepLevels(-1));
-$('lvl-more').addEventListener('click',()=>stepLevels(1));
-$('btn-labels').addEventListener('click',()=>setLabels(!labelsOn));
-$('btn-flat').addEventListener('click',()=>setFlat(!flT));
-$('btn-use').addEventListener('click',()=>setUse(!uoT));
+$('find').addEventListener('blur',()=>{$('find').hidden=true;});
+$('btn-flat').addEventListener('click',()=>setFlat(true));
+$('btn-sphere').addEventListener('click',()=>setFlat(false));
 
 function updateMeta(){
-  const fetched=`fetched ${ago(DATA.generatedAt)}`;
-  let s;
-  if(scene==='both'){const n=KEYS.reduce((t,k)=>t+stats(k).pages,0);s=`${n} pages in ${KEYS.length} memoir${KEYS.length>1?'s':''} · ${fetched}`;}
-  else{const st=stats(scene),v=views[scene],shown=v.nodes.length;s=`${DATA.memoirs[scene].name} · ${shown<st.pages?`${shown} of ${st.pages}`:st.pages} pages · ${fetched}`;}
-  $('meta').textContent=s;
+  const v=currentView(),total=trees[scene].all.length;
+  const count=v.nodes.length===total?total:v.nodes.length+' of '+total;
+  $('meta').textContent=(KEYS.length===1?DATA.memoirs[scene].name+' · ':'')+count+' pages · fetched '+ago(DATA.generatedAt);
 }
-function setScene(s){
-  if(s!=='both'&&!views[s])s=KEYS[0];
-  scene=s;
-  document.querySelectorAll('.nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===s)));
-  closeCard(true);setHover(null);tickerText='';
-  // Both shares page objects with the single views, so each scene lays its pages out on entry.
-  if(s==='both'){KEYS.forEach(layoutFull);}
-  else{const v=views[s];applyLayout(v);if(!v.grown){v.grown=true;v.growDur=6500;v.growT0=reduce?-1e9:performance.now()+250;}}
-  const v=currentView();v.sel=null;v.path=[];
-  store.set('memoir-orb-scene',s);
-  try{history.replaceState(null,'','#'+s);}catch(_){}
-  updateMeta();fillTitles();updateCrumbs();updateLevelsUI();updateLegend();updateUseUI();
-  requestAnimationFrame(()=>layoutAll(false));
+function setScene(key){
+  scene=KEYS.includes(key)?key:KEYS[0];
+  const v=views[scene];
+  trans=null;
+  closeCard(true);
+  v.top=trees[scene];v.group=null;v.levels=Infinity;v.growT0=-1e9;
+  v.sel=null;v.path=[];v.hoverRegion=null;
+  Object.assign(cams[scene],mkCam());
+  applyLayout(v);resetPlayback(v);setHover(null);
+  $('find').value='';$('memoir-select').value=scene;
+  try{history.replaceState(null,'','#'+encodeURIComponent(scene));}catch(_){}
+  updateMeta();fillTitles();updateCrumbs();updateLegend();layoutAll(false);
 }
-document.querySelectorAll('.nav button').forEach(b=>{
-  const k=b.dataset.scene;
-  if(k!=='both'&&!views[k]){b.disabled=true;b.title='This memoir could not be read';}
-  b.addEventListener('click',()=>setScene(k));
-});
-$('btn-replay').addEventListener('click',()=>{
-  select(null);tickerText='';
-  if(scene==='both'){both.trav=[];return;}
-  const v=views[scene];v.trav=[];v.growDur=v.top===trees[scene]?6500:1800;v.growT0=reduce?-1e9:performance.now();
-});
-
+const selector=$('memoir-select');
+for(const key of KEYS){
+  const name=DATA.memoirs[key].name;
+  const duplicate=KEYS.some(other=>other!==key&&DATA.memoirs[other].name===name);
+  selector.add(new Option(duplicate?name+' ('+key.split('/')[0]+')':name,key));
+}
+selector.hidden=KEYS.length<2;
+selector.onchange=()=>setScene(selector.value);
 function resize(){
   W=innerWidth;H=innerHeight;DPR=Math.min(2,devicePixelRatio||1);
   cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
@@ -1519,7 +1378,7 @@ function resize(){
 // faintly for a moment. Instruction (system) pages are only counted: they are not in the orb.
 const LIVE=window.MEMOIR_LIVE;
 const live={on:false,running:false,key:null,seen:new Map(),route:new Set(),cand:new Map(),got:new Set(),queue:[],timer:0,ctrl:null};
-const liveKey={},liveByName={};
+const liveKey=Object.create(null),liveByName=Object.create(null);
 for(const k of KEYS){liveKey[k]=liveKey[DATA.memoirs[k].name]=k;liveByName[k]=new Map(trees[k].all.filter(d=>d.data.nm).map(d=>[d.data.nm,d]));}
 // The AI may know a memoir by another name than the drawing's: the first page found in one tree names it.
 function liveNode(r){
@@ -1539,13 +1398,13 @@ function liveArrive(n){
   reveal(n);
   const v=views[n.key],now=performance.now();
   if(!v.set.has(n))return;
-  if(!v.trav){v.trav=[];v.nextAmb=now+300;v.nextSpark=now+1400;}
+
   const path=pathTo(v.top,n),per=reduce?0:240;
   v.trav.push({path,t0:now,per:per||1,bright:true});
   live.key=n.key;
   for(const a of n.ancestors())live.route.add(a);
   if(!live.seen.has(n))live.seen.set(n,now+per*(path.length-1));
-  setTicker(`Memoir reads · ${n.ancestors().reverse().map(p=>p.name).join(' → ')}`);
+  if(!v.hover&&!v.sel)showPath(n);
 }
 function liveDrain(){const n=live.queue.shift();if(!n){live.timer=0;return;}liveArrive(n);live.timer=setTimeout(liveDrain,reduce?0:520);}
 function liveQueue(ns){for(const n of ns){live.got.add(n);live.queue.push(n);}if(!live.timer)liveDrain();}
@@ -1601,7 +1460,7 @@ function liveEvent(ev){
   else if(ev.type==='error')liveStep('Error',esc(ev.message),true);
 }
 async function liveAsk(q){
-  liveClear();live.on=live.running=true;liveDraft='';liveSpans=new Map();liveCalls=new Map();
+  resetPlayback(currentView());liveClear();live.on=live.running=true;liveDraft='';liveSpans=new Map();liveCalls=new Map();
   $('ask-steps').innerHTML='';liveAnswer('');$('ask-fine').textContent='';$('ask-body').hidden=false;
   $('ask-go').textContent='Stop';layoutAll(true);
   const ctrl=live.ctrl=new AbortController();
@@ -1632,14 +1491,13 @@ if(LIVE){
 
 /* ---------- Boot ---------- */
 readTokens();
-setLabels(labelsOn);
-setFlat(store.get('memoir-orb-flat')==='1',true);
-setUse(store.get('memoir-orb-use')==='1',true);
-const start=(location.hash||'').replace('#','')||store.get('memoir-orb-scene');
-setScene(['personal','shared','both'].includes(start)?start:KEYS[0]);
+setFlat(true,true);
+new ResizeObserver(()=>document.documentElement.style.setProperty('--path-height',$('ticker').offsetHeight+'px')).observe($('ticker'));
+const sceneFromURL=()=>{try{return decodeURIComponent(location.hash.slice(1));}catch{return '';}};
+setScene(sceneFromURL());
 resize();
 addEventListener('resize',resize);
-addEventListener('hashchange',()=>{const h=location.hash.replace('#','');if(h!==scene&&['personal','shared','both'].includes(h))setScene(h);});
+addEventListener('hashchange',()=>setScene(sceneFromURL()));
 setInterval(updateMeta,30000);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>requestAnimationFrame(()=>layoutAll(false)));
 requestAnimationFrame(frame);

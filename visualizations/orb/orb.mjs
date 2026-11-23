@@ -37,18 +37,57 @@ function portableMemoir(shape) {
   return { name: 'Memoir snapshot', index: pages.find(p => p.p === null)?.id, portable: true, pages };
 }
 
-async function currentPages(account) {
+async function inspectAccount(account, request) {
   const response = await fetch(account.endpoint, {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
-    headers: { Authorization: 'Bearer ' + account.token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ operation: 'current_pages' }),
+    method:'POST', redirect:'error', signal:AbortSignal.timeout(60000),
+    headers:{Authorization:'Bearer '+account.token,'Content-Type':'application/json'},
+    body:JSON.stringify(request),
   });
-  if (!response.ok) throw new Error('Memoir refused the snapshot (HTTP ' + response.status + ').');
-  const result = (await response.json()).result;
+  if (!response.ok) throw Error('Memoir refused the request (HTTP '+response.status+').');
+  return (await response.json()).result;
+}
+
+async function sessionHistory(account) {
+  try {
+    const result = await inspectAccount(account, {operation:'reading_history'});
+    if (result?.format === 'memoir-reading-history-1' && Array.isArray(result.sessions)) return result.sessions;
+  } catch { /* Older servers can supply the graph without chronological history. */ }
+  return null;
+}
+
+async function currentPages(account, memoir) {
+  const result = await inspectAccount(account, {operation:'current_pages', memoir});
   if (result?.format !== 'memoir-current-pages-1' || !Array.isArray(result.pages)) {
     throw new Error('The server returned an unsupported current-page snapshot.');
   }
   return result;
+}
+
+// Only ordinary, readable memoirs belong in the viewer. Account session
+// samples and usage are scoped to the home memoir by the server.
+async function additionalMemoirs(account) {
+  const ids = new Set(), cursors = new Set();
+  const signal = AbortSignal.timeout(15000);
+  let after;
+  do {
+    let packet;
+    try {
+      packet = await accountCommand(account, 'memoirs', {ids:true, limit:100, ...(after ? {after} : {})}, fetch, signal);
+    } catch {
+      console.error('Memoir catalog unavailable. Showing the configured home memoir.');
+      return [];
+    }
+    if (packet?.isError) return [];
+    const catalog = JSON.parse(packet.content[0].text);
+    if (catalog.format !== 'memoir-catalog-1') return [];
+    for (const item of catalog.items) {
+      if (item.tree && !item.home && item.kind === 'ordinary') ids.add(item.id);
+    }
+    after = catalog.next;
+    if (after && cursors.has(after)) throw Error('Repeated memoir catalog cursor.');
+    cursors.add(after);
+  } while (after);
+  return [...ids];
 }
 
 async function readership(account) {
@@ -58,7 +97,7 @@ async function readership(account) {
   try {
     do {
       const packet = await accountCommand(account, 'structure', {
-        ids: true, depth: 8, limit: 200, ...(cursor ? {cursor} : {}),
+        scope: 'mine', ids: true, depth: 8, limit: 200, ...(cursor ? {cursor} : {}),
       }, fetch, signal);
       const result = JSON.parse(packet.content.find(c => c.type === 'text').text);
       if (!result.readActivity?.available) return null;
@@ -72,18 +111,22 @@ async function readership(account) {
     } while (cursor);
     return { activity, pages };
   } catch {
-    console.error('Reading activity unavailable; drawing the pages without the Use overlay.');
+    console.error('Reading activity unavailable; drawing the pages without readership.');
     return null;
   }
 }
 
-function detailedDrawing(entries) {
-  const raw = {}, memoirs = {};
-  for (const [slot, {result, reads}] of Object.entries(entries)) {
+function detailedDrawing(entries, pairedExample=false) {
+  const raw = Object.create(null), memoirs = Object.create(null);
+  for (const [slot, {result, reads, sessions}] of Object.entries(entries)) {
     raw[slot] = result;
-    memoirs[slot] = orbGraph(result, null, reads);
+    memoirs[slot] = {...orbGraph(result, null, reads), sessions};
   }
-  return {memoirs, cross:crossLinks(raw, memoirs)};
+  // Only the paired example declares bindings between its accounts.
+  // Local connection labels and equal page IDs cannot establish a binding.
+  const cross = pairedExample ? crossLinks(raw, memoirs) : [];
+  for (const m of Object.values(memoirs)) delete m.named;
+  return {memoirs, cross};
 }
 
 async function renderDrawing(drawing) {
@@ -109,18 +152,39 @@ async function main() {
     throw new Error('Choose --demo, --connection FILE [--account NAME], or --personal FILE / --shared FILE. Supply --out NEW.html.');
   }
   let drawing;
-  if (values.demo) drawing = detailedDrawing(demo());
+  if (values.demo) drawing = {...detailedDrawing(demo(),true), example:true};
   else {
-    const slots = values.connection ? {personal:values.connection} : {personal:values.personal, shared:values.shared};
-    const memoirs = {}, entries = {};
-    for (const [slot, file] of Object.entries(slots)) {
-      if (!file) continue;
-      const config = loadConnection(resolve(file));
-      const account = config.routes ? config.routes.get(values.account) : config;
-      if (!account || (!config.routes && values.account)) throw new Error('Select one configured account.');
-      const result = await currentPages(account);
-      if (values['private-details']) entries[slot] = {result, reads:await readership(account)};
-      else memoirs[slot] = portableMemoir(shapeOf(result));
+    const accounts = new Map();
+    if (values.connection) {
+      const config = loadConnection(resolve(values.connection));
+      if (values.account) {
+        const account = config.routes?.get(values.account);
+        if (!account) throw Error('Select one configured account.');
+        accounts.set(values.account, account);
+      } else if (config.routes) {
+        for (const [name, account] of config.routes) accounts.set(name, account);
+      } else accounts.set('personal', config);
+    } else {
+      for (const slot of ['personal', 'shared']) {
+        if (values[slot]) accounts.set(slot, loadConnection(resolve(values[slot])));
+      }
+    }
+    const memoirs = Object.create(null), entries = Object.create(null);
+    for (const [slot, account] of accounts) {
+      const additional = await additionalMemoirs(account);
+      for (const id of [undefined, ...additional]) {
+        const result = await currentPages(account,id);
+        if (!values['private-details']) {
+          const position = Object.keys(memoirs).length+1;
+          const m = portableMemoir(shapeOf(result));
+          if (accounts.size > 1 || additional.length) m.name = 'Memoir '+position;
+          memoirs['view-'+position] = m;
+          continue;
+        }
+        const key = id ? slot+'/'+id : slot;
+        const sessions = id ? null : await sessionHistory(account);
+        entries[key] = {result, reads:id ? null : await readership(account), sessions};
+      }
     }
     drawing = values['private-details'] ? detailedDrawing(entries) : {memoirs, cross:[]};
   }

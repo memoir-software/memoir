@@ -255,6 +255,26 @@ test('account telemetry filters group membership and start dates before counting
     assert.equal(all.scope,'memoir');assert.equal(all.nodes.filter((n:any)=>n.delivered).length,3);
     assert.doesNotMatch(JSON.stringify(all),/retained-shared-context|test-context|p_retired/);
     assert.equal(f.e.store.writes,writes);assert.equal(f.e.store.list('session').length,sessionCount);
+    const newer=f.e.contexts.open(f.a.token,'newer-orb-context').session;
+    const recent='2026-10-22T06:30:00.000Z';
+    f.e.store.db.prepare("UPDATE events SET at=? WHERE subject=? AND type='session_started'").run(recent,newer);
+    seedRead(f.e.store,memoir,branch.id,newer,recent);
+    seedRead(f.e.store,memoir,index,newer,recent);
+    for(const page of [index,branch.id,index])f.e.store.event(memoir,'fiction','private',newer,'page_delivered',{page},recent);
+    assert.deepEqual(f.e.readingHistoryForAccount(f.a.token).sessions,[
+      {startedAt:recent,ordered:true,pages:[index,branch.id]},
+      {startedAt:now,ordered:false,pages:[mine.id]},
+    ]);
+    const first=f.e.readingHistoryForAccount(f.a.token,{limit:1});
+    assert.ok(first.next);assert.deepEqual(first.sessions.map(s=>s.startedAt),[recent]);
+    const earlier=f.e.readingHistoryForAccount(f.a.token,{limit:1,before:first.next!});
+    assert.equal(earlier.next,null);assert.deepEqual(earlier.sessions.map(s=>s.startedAt),[now]);
+    assert.throws(()=>f.e.readingHistoryForAccount(second.token,{before:first.next!}),/invalid_cursor/);
+    assert.deepEqual(f.e.readingHistoryForAccount(f.owner.token).sessions,[]);
+    const ownerSession=f.e.contexts.open(f.owner.token,'owner-orb-context').session;
+    seedRead(f.e.store,memoir,other.id,ownerSession,now);
+    assert.deepEqual(f.e.readingHistoryForAccount(f.owner.token).sessions,[{startedAt:now,ordered:false,pages:[other.id]}]);
+    assert.ok(f.e.readingHistoryForAccount(f.a.token).sessions.every(history=>!history.pages.includes(other.id)));
     const credential=f.e.store.get(digest(f.a.token))!;credential.state='revoked';f.e.store.put(credential);
     assert.equal(f.call('reading_sample').value.error,'unavailable');
   }finally{f.close();}
