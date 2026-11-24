@@ -18,7 +18,7 @@ import {fenceUnitSource} from './unit-fencing.ts';
 import {requireUnitHostPlacement,reserveUnitHostPlacement,inspectUnitHostReservation,readUnitHostOperation,retainUnitHostOperation,activateUnitHostPlacement,unitHostDisposition} from './unit-placement.ts';
 import {validateUnit,parseUnitPlacement,type UnitDescriptor} from './unit-descriptor.ts';
 import {buildHandoverFiles,copyPrivate,inspectHandoverSnapshot,inventoryHandoverFiles,syncFile,fileDigest,type HandoverFile} from './unit-handover-files.ts';
-export interface UnitHandoverReservation {memoir:string;operation:string;predecessor:UnitPlacementTrust;successor:UnitSuccessor;}
+export interface UnitHandoverReservation {mode?:'private-pull';memoir:string;operation:string;predecessor:UnitPlacementTrust;successor:UnitSuccessor;}
 export interface UnitHandoverOffer extends UnitHandoverReservation {format:'memoir-handover-offer-1';}
 export interface UnitHandoverStatement extends UnitHandoverReservation {
   format:'memoir-handover-1';unit:UnitDescriptor;files:HandoverFile[];commitment:string;
@@ -26,7 +26,7 @@ export interface UnitHandoverStatement extends UnitHandoverReservation {
 export interface SignedHandover<T=UnitHandoverOffer|UnitHandoverStatement> {document:T;signature:string;}
 export interface UnitHandoverChallenge {phase:'reserved'|'staged';nonce:string;signed:SignedHandover;}
 export interface UnitHandoverProof {format:'memoir-handover-proof-1';phase:'reserved'|'staged';nonce:string;endpoint:string;document:string;signature:string;}
-export interface UnitHandoverPackage {directory:string;signed:SignedHandover<UnitHandoverStatement>;permission:{challenge:UnitHandoverChallenge;proof:UnitHandoverProof};movement:SignedUnitMovement;}
+export interface UnitHandoverPackage {directory:string;signed:SignedHandover<UnitHandoverStatement>;permission:{challenge:UnitHandoverChallenge;proof:UnitHandoverProof};movement:SignedUnitMovement|null;}
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const fields=(v:any,keys:string[])=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join()===keys.sort().join();
 const positive=(n:unknown)=>Number.isSafeInteger(n)&&Number(n)>0;
@@ -37,17 +37,22 @@ function trust(t:UnitPlacementTrust) {
   validateSigningKey(t.publicKey);return {memoir:t.memoir,generation:t.generation,publicKey:publicSigningKey(t.publicKey)};
 }
 function reservation(input:UnitHandoverReservation):UnitHandoverReservation {
-  if(!fields(input,['memoir','operation','predecessor','successor'])||!memoirId(input.memoir)||!operation(input.operation)||
+  const modeFields=input?.mode==='private-pull'?['mode']:[];
+  if(!fields(input,[...modeFields,'memoir','operation','predecessor','successor'])||!memoirId(input.memoir)||!operation(input.operation)||
     !fields(input.successor,['generation','publicKey','endpoint','placement']))fail('handover_inputs');
   const predecessor=trust(input.predecessor),s=input.successor;validateSigningKey(s.publicKey);
   if(predecessor.memoir!==input.memoir||!positive(s.generation)||s.generation!==predecessor.generation+1||same(publicSigningKey(s.publicKey),predecessor.publicKey)||
     typeof s.endpoint!=='string'||s.endpoint.length>2048||typeof s.placement!=='string'||!(/^[a-f0-9]{64}$/.test(s.placement)))fail('handover_inputs');
-  // The successor's first address is a public command address like any other.
+  // Both forms name a command address. A private reservation uses the native loopback reader.
   if(!lifecycleAddressEndpoint(s.endpoint))fail('handover_inputs');
-  return {memoir:input.memoir,operation:input.operation,predecessor,successor:{generation:s.generation,publicKey:publicSigningKey(s.publicKey),endpoint:s.endpoint,placement:s.placement}};
+  if(input.mode==='private-pull'){
+    const url=new URL(s.endpoint);
+    if(url.href!==s.endpoint||url.protocol!=='http:'||url.hostname!=='127.0.0.1'||!url.port||Number(url.port)<1||url.pathname!=='/v1/commands')fail('handover_private_endpoint');
+  }
+  return {...(input.mode?{mode:input.mode}:{}),memoir:input.memoir,operation:input.operation,predecessor,successor:{generation:s.generation,publicKey:publicSigningKey(s.publicKey),endpoint:s.endpoint,placement:s.placement}};
 }
 function base(document:UnitHandoverOffer|UnitHandoverStatement) {
-  return reservation({memoir:document.memoir,operation:document.operation,predecessor:document.predecessor,successor:document.successor});
+  return reservation({...('mode' in document?{mode:document.mode}:{}),memoir:document.memoir,operation:document.operation,predecessor:document.predecessor,successor:document.successor});
 }
 function signature(value:unknown,key:JWK){return sign('sha256',Buffer.from(JSON.stringify(value)),createPrivateKey({key,format:'jwk'})).toString('base64url');}
 function validSignature(value:unknown,sig:unknown,key:JWK) {
@@ -113,9 +118,9 @@ function validateSigned(signed:SignedHandover,pin:UnitPlacementTrust) {
   const d=signed.document,r=base(d);
   if(!same(r.predecessor,trust(pin)))fail('handover_predecessor');
   if(d.format==='memoir-handover-offer-1') {
-    if(!fields(d,['format','memoir','operation','predecessor','successor']))fail('handover_statement');
+    if(!fields(d,[...(r.mode?['mode']:[]),'format','memoir','operation','predecessor','successor']))fail('handover_statement');
   } else if(d.format==='memoir-handover-1') {
-    if(!fields(d,['format','memoir','operation','predecessor','successor','unit','files','commitment']))fail('handover_statement');
+    if(!fields(d,[...(r.mode?['mode']:[]),'format','memoir','operation','predecessor','successor','unit','files','commitment']))fail('handover_statement');
     validateUnit(d.unit);
     if(d.unit.memoir!==r.memoir||d.unit.generation!==r.predecessor.generation||!Array.isArray(d.files)||!d.files.length||d.files.length>1024)fail('handover_statement');
     const names=new Set<string>();
@@ -137,21 +142,39 @@ export function verifyUnitHandoverProof(challenge:UnitHandoverChallenge,proof:Un
     !validSignature(body,proof.signature,successor.publicKey))fail('handover_destination_proof');
   return proof;
 }
-function verifyPackage(pkg:UnitHandoverPackage,pin:UnitPlacementTrust) {
+function verifyPackageMetadata(pkg:UnitHandoverPackage,pin:UnitPlacementTrust) {
+  if(pkg.signed?.document?.format!=='memoir-handover-1')fail('handover_statement');
   const r=validateSigned(pkg.signed,pin),p=pkg.permission;
-  validateUnitMovement(pkg.movement);
-  if(!same(pkg.movement.document,{format:'memoir-movement-1',...r,handover:digest(JSON.stringify(pkg.signed.document)),commitment:pkg.signed.document.commitment}))fail('lifecycle_notice');
+  if(r.mode==='private-pull'){
+    if(pkg.movement!==null)fail('lifecycle_notice');
+  }else{
+    if(!pkg.movement)fail('lifecycle_notice');
+    validateUnitMovement(pkg.movement);
+    if(!same(pkg.movement.document,{format:'memoir-movement-1',...r,handover:digest(JSON.stringify(pkg.signed.document)),commitment:pkg.signed.document.commitment}))fail('lifecycle_notice');
+  }
   if(!p||p.challenge.phase!=='reserved'||p.challenge.signed.document.format!=='memoir-handover-offer-1'||!same(validateSigned(p.challenge.signed,pin),r))fail('handover_destination_proof');
   verifyUnitHandoverProof(p.challenge,p.proof,r.successor);
+  return r;
+}
+export function inspectPrivatePackage(directory:string,pkg:UnitHandoverPackage){
+  const {r}=loadReservation(directory);
+  if(r.mode!=='private-pull'||!same(verifyPackageMetadata(pkg,r.predecessor),r))fail('handover_private_only');
+  return {files:pkg.signed.document.files,commitment:pkg.signed.document.commitment};
+}
+function verifyPackage(pkg:UnitHandoverPackage,pin:UnitPlacementTrust) {
+  const r=verifyPackageMetadata(pkg,pin);
   inspectHandoverSnapshot(pkg.directory,pkg.signed.document.files,pkg.signed.document.unit,r.operation);
   return r;
 }
 /** A dedicated credential-free endpoint calls this helper. Only an administrator
  * reservation can authorize a reply. No normal memoir/account request is served. */
 export function answerUnitHandoverChallenge(directory:string,challenge:UnitHandoverChallenge):UnitHandoverProof {
+  return answerChallenge(directory,challenge,undefined);
+}
+function answerChallenge(directory:string,challenge:UnitHandoverChallenge,mode:UnitHandoverReservation['mode']):UnitHandoverProof {
   if(!fields(challenge,['phase','nonce','signed'])||!['reserved','staged'].includes(challenge.phase)||typeof challenge.nonce!=='string'||!/^[a-f0-9]{64}$/.test(challenge.nonce))fail('handover_challenge');
   const {r,privateKey}=loadReservation(directory);
-  if(!same(validateSigned(challenge.signed,r.predecessor),r))fail('operation_key_reused');
+  if(r.mode!==mode||!same(validateSigned(challenge.signed,r.predecessor),r))fail('operation_key_reused');
   if(challenge.phase==='staged') {
     const stage=readPrivateConfiguration(join(directory,'handover-in','staged.json')) as UnitHandoverPackage;
     if(!same(stage.signed,challenge.signed))fail('handover_stage_mismatch');
@@ -160,6 +183,7 @@ export function answerUnitHandoverChallenge(directory:string,challenge:UnitHando
   const body=proofBody(challenge,r.successor.endpoint);return {...body,signature:signature(body,privateKey)};
 }
 async function challengeEndpoint(signed:SignedHandover,phase:'reserved'|'staged') {
+  if(signed.document.mode)fail('handover_private_only');
   const challenge:UnitHandoverChallenge={phase,nonce:randomBytes(32).toString('hex'),signed},endpoint=signed.document.successor.endpoint;
   let proof:UnitHandoverProof;
   try{
@@ -174,14 +198,23 @@ async function challengeEndpoint(signed:SignedHandover,phase:'reserved'|'staged'
 /** Stops no process itself. Caller attests all reader/processor/runtime writers
  * stopped. Cooperative processor ownership, settled records, post-fence checks
  * and SQLite-native snapshots enforce the observable parts of that boundary. */
-export async function prepareUnitHandover(directory:string,input:{memoir:string;generation:number;operation:string;successor:UnitSuccessor;processesStopped:true}):Promise<UnitHandoverPackage> {
+export interface HandoverPreparation {memoir:string;generation:number;operation:string;successor:UnitSuccessor;processesStopped:true;}
+function sourceSelection(directory:string,input:HandoverPreparation,mode?:'private-pull'){
   if(input.processesStopped!==true)fail('handover_processes_not_stopped');
   privateDirectory(directory);const unit=descriptor(directory);privateFile(join(directory,'unit.sqlite'));
   requireUnitHostPlacement(directory,unit,input.operation);
   const authority=readPrivateConfiguration(join(directory,'placement-authority.json'));
   if(authority.format!=='memoir-placement-authority-1'||authority.memoir!==input.memoir||authority.generation!==input.generation||unit.memoir!==input.memoir||unit.generation!==input.generation)fail('handover_predecessor');
   validateSigningKey(authority.privateKey,true);
-  const r=reservation({memoir:input.memoir,operation:input.operation,predecessor:trust({memoir:input.memoir,generation:input.generation,publicKey:publicSigningKey(authority.privateKey)}),successor:input.successor});
+  const r=reservation({...(mode?{mode}:{}),memoir:input.memoir,operation:input.operation,predecessor:trust({memoir:input.memoir,generation:input.generation,publicKey:publicSigningKey(authority.privateKey)}),successor:input.successor});
+  return {unit,authority,r};
+}
+export function prepareUnitHandover(directory:string,input:HandoverPreparation){
+  return prepare(directory,input);
+}
+async function prepare(directory:string,input:HandoverPreparation,reply?:PrivateReply):Promise<UnitHandoverPackage>{
+  const {unit,authority,r}=sourceSelection(directory,input,reply?'private-pull':undefined);
+  const privatePermission=reply&&checkPrivateReply(r,reply,'reserved');
   const release=ownLocalInstance(directory,'recovery');
   try{
     requireUnitHostPlacement(directory,unit,input.operation);
@@ -204,7 +237,8 @@ export async function prepareUnitHandover(directory:string,input:{memoir:string;
     try{inventoryHandoverFiles(directory,db,unit);}finally{db.close();}
     ensureDirectory(operationDirectory);immutable(request,r);
     const offer:UnitHandoverOffer={format:'memoir-handover-offer-1',...r};
-    const permission=await challengeEndpoint({document:offer,signature:signature(offer,authority.privateKey)},'reserved');
+    const permission=privatePermission??await challengeEndpoint({document:offer,signature:signature(offer,authority.privateKey)},'reserved');
+    if(reply&&Date.now()>=reply.ticket.expires)fail('handover_private_challenge');
     fenceUnitSource(directory,{memoir:r.memoir,generation:r.predecessor.generation,operation:r.operation});
     db=new DatabaseSync(join(directory,'unit.sqlite'),{readOnly:true});
     const target=join(operationDirectory,`snapshot-${randomUUID()}`);
@@ -214,7 +248,7 @@ export async function prepareUnitHandover(directory:string,input:{memoir:string;
     const statement:UnitHandoverStatement={format:'memoir-handover-1',...r,unit,files,commitment:digest(JSON.stringify({unit,files}))};
     const movement={format:'memoir-movement-1' as const,...r,handover:digest(JSON.stringify(statement)),commitment:statement.commitment};
     const pkg:UnitHandoverPackage={directory:target,signed:{document:statement,signature:signature(statement,authority.privateKey)},permission,
-      movement:{document:movement,signature:signLifecycle(movement,authority.privateKey)}};
+      movement:r.mode?null:{document:movement,signature:signLifecycle(movement,authority.privateKey)}};
     validateSigned(pkg.signed,r.predecessor);retainUnitHostOperation(directory,unit,'prepared',pkg);immutable(complete,pkg);return pkg;
   }finally{release();}
 }
@@ -261,31 +295,43 @@ interface UnitInstallation {directory:string;files:HandoverFile[];signed:SignedH
 /** Verified private installation. Frozen incoming artifacts remain unchanged;
  * only a working copy's placement field advances. Host activation and head are
  * one final transaction, so interruption never admits a half-installed unit. */
-export async function activateUnitHandover(directory:string,input:{memoir:string;operation:string;commitment:string;processesStopped:true}) {
+type ActivationInput={memoir:string;operation:string;commitment:string;processesStopped:true};
+export function activateUnitHandover(directory:string,input:ActivationInput){
+  return activate(directory,input);
+}
+async function activate(directory:string,input:ActivationInput,permit?:PrivatePermit) {
   if(input.processesStopped!==true)fail('handover_processes_not_stopped');
   const {r,privateKey,host}=loadReservation(directory),selector={memoir:r.memoir,generation:r.successor.generation};
+  if(r.mode==='private-pull'){
+    if(!permit||!validSignature(permit.document,permit.signature,r.predecessor.publicKey)||
+      !same(permit.document,permitDocument(r,input.commitment)))fail('handover_private_activation');
+  }else if(permit)fail('handover_private_activation');
   if(input.memoir!==r.memoir||input.operation!==r.operation||!(/^[a-f0-9]{64}$/.test(input.commitment)))fail('operation_key_reused');
   // Completed operations consult host authority and current disposition, never
   // old source bytes or current mutable content. A held/later head stays so.
-  if(host.activation){
+  function completed(current:typeof host){
+    if(!current.activation)return;
     const incoming=readUnitHostOperation(directory,selector,'incoming') as SignedHandover<UnitHandoverStatement>;
     if(!incoming||incoming.document.commitment!==input.commitment||!same(validateSigned(incoming,r.predecessor),r))fail('operation_key_reused');
-    const receipt=validateActivation(host.activation.receipt as SignedUnitActivation,incoming);
+    const receipt=validateActivation(current.activation.receipt as SignedUnitActivation,incoming);
     const unit={...incoming.document.unit,generation:r.successor.generation,lifecycle:'active' as const};
     // Missing head is a damaged catalog, not a replayable precommit state.
-    if(!host.head)fail('unit_host_missing');
+    if(!current.head)fail('unit_host_missing');
     if(unitHostDisposition(directory,unit)==='active')requireUnitHostPlacement(directory,unit);
     return {state:unitHostDisposition(directory,unit),unit,receipt};
   }
+  const prior=completed(host);if(prior)return prior;
   if(host.head&&host.head.generation>=selector.generation)fail('unit_host_invalid');
   if(host.hold||host.retired)fail('unit_fenced');
   const pkg=readPrivateConfiguration(join(directory,'handover-in','staged.json')) as UnitHandoverPackage;
   if(pkg.signed.document.commitment!==input.commitment||!same(verifyPackage({...pkg,directory:join(directory,'handover-in','received')},r.predecessor),r))fail('operation_key_reused');
-  // Reprove the reserved endpoint at the activation boundary. No credential or
-  // database is sent; the challenge binds the exact frozen incoming state.
-  await verifyStagedUnitHandover(pkg);
+  // Public activation also proves reachability now. Private activation has
+  // checked the source permit and rechecked the locally staged bytes above.
+  if(!r.mode)await verifyStagedUnitHandover(pkg);
   const release=ownLocalInstance(directory,'recovery');
   try{
+    // A concurrent activation may have committed while the proof was in flight.
+    const raced=completed(inspectUnitHostReservation(directory,selector));if(raced)return raced;
     // Serialize private-file installation through the existing local ownership
     // primitive, while the catalog transaction remains short and independent.
     let install=readUnitHostOperation(directory,selector,'installation') as UnitInstallation|undefined;
@@ -309,7 +355,8 @@ export async function activateUnitHandover(directory:string,input:{memoir:string
       const statement=activationStatement(pkg.signed),receipt={document:statement,signature:signature(statement,privateKey)};
       const paths=[...pkg.signed.document.files.map(f=>f.path),'unit.json','host-placement.json','placement-authority.json'].sort();
       install={directory:target,files:paths.map(path=>({path,sha256:fileDigest(join(target,path))})),signed:pkg.signed,receipt,unit};
-      retainUnitHostOperation(directory,selector,'movement',pkg.movement);retainUnitHostOperation(directory,selector,'incoming',pkg.signed);retainUnitHostOperation(directory,selector,'installation',install);
+      if(pkg.movement)retainUnitHostOperation(directory,selector,'movement',pkg.movement);
+      retainUnitHostOperation(directory,selector,'incoming',pkg.signed);retainUnitHostOperation(directory,selector,'installation',install);
     }
     if(!same(install.signed,pkg.signed))fail('operation_key_reused');validateActivation(install.receipt,pkg.signed);
     // Before the host's final commit no ordinary writer can mutate these files.
@@ -335,4 +382,80 @@ export function retireUnitHandoverSource(directory:string,receipt:SignedUnitActi
   if(host.hold.operation!==pkg.signed.document.operation)fail('handover_fence_mismatch');
   retainUnitHostOperation(directory,unit,'retired',receipt);
   return {state:'retired' as const,memoir:unit.memoir,generation:unit.generation,successor:pkg.signed.document.successor};
+}
+
+// Private-pull control messages travel through the operator's authenticated
+// channel. Neither placement signs a public movement or calls the Mac address.
+interface PrivateTicket {challenge:UnitHandoverChallenge;expires:number;signature:string;}
+interface PrivateReply {ticket:PrivateTicket;proof:UnitHandoverProof;}
+function ticketDocument(challenge:UnitHandoverChallenge,expires:number){
+  return {format:'memoir-private-challenge-1',challenge,expires};
+}
+function permitDocument(r:UnitHandoverReservation,commitment:string){
+  return {format:'memoir-private-activation-permit-1',reservation:r,commitment};
+}
+interface PrivatePermit {document:ReturnType<typeof permitDocument>;signature:string;}
+function verifyTicket(r:UnitHandoverReservation,ticket:PrivateTicket,phase:UnitHandoverChallenge['phase']){
+  if(!fields(ticket,['challenge','expires','signature']))fail('handover_private_challenge');
+  const {challenge,expires}=ticket;
+  if(!fields(challenge,['signed','nonce','phase'])||challenge.phase!==phase||!/^[a-f0-9]{64}$/.test(challenge.nonce)||
+    !Number.isSafeInteger(expires)||expires<=Date.now()||
+    !validSignature(ticketDocument(challenge,expires),ticket.signature,r.predecessor.publicKey)||
+    !same(validateSigned(challenge.signed,r.predecessor),r)||
+    challenge.signed.document.format!==(phase==='reserved'?'memoir-handover-offer-1':'memoir-handover-1'))fail('handover_private_challenge');
+}
+function checkPrivateReply(r:UnitHandoverReservation,reply:PrivateReply,phase:UnitHandoverChallenge['phase']){
+  if(!fields(reply,['ticket','proof']))fail('handover_destination_proof');
+  verifyTicket(r,reply.ticket,phase);
+  const challenge=reply.ticket.challenge;
+  return {challenge,proof:verifyUnitHandoverProof(challenge,reply.proof,r.successor)};
+}
+export function issuePrivateChallenge(directory:string,input:HandoverPreparation,phase:UnitHandoverChallenge['phase']):PrivateTicket{
+  const {unit,r,authority}=sourceSelection(directory,input,'private-pull');
+  // Bind the independently selected destination and mode before either path can fence.
+  if(phase==='reserved')retainUnitHostOperation(directory,unit,'handover-request',r);
+  const document:UnitHandoverOffer={format:'memoir-handover-offer-1',...r};
+  let signed:SignedHandover={document,signature:signature(document,authority.privateKey)};
+  if(phase==='staged'){
+    const pkg=readUnitHostOperation(directory,unit,'prepared') as UnitHandoverPackage|undefined;
+    if(!pkg||!same(validateSigned(pkg.signed,r.predecessor),r))fail('handover_host_commitment_missing');
+    signed=pkg.signed;
+  }
+  const challenge={phase,signed,nonce:randomBytes(32).toString('hex')},expires=Date.now()+5*60_000;
+  return {challenge,expires,signature:signature(ticketDocument(challenge,expires),authority.privateKey)};
+}
+export function answerPrivateChallenge(directory:string,ticket:PrivateTicket):PrivateReply{
+  const {r}=loadReservation(directory);
+  if(r.mode!=='private-pull')fail('handover_private_only');
+  verifyTicket(r,ticket,ticket.challenge?.phase);
+  return {ticket,proof:answerChallenge(directory,ticket.challenge,'private-pull')};
+}
+export function preparePrivateHandover(directory:string,input:HandoverPreparation,reply:PrivateReply){
+  if(!reply)fail('handover_destination_proof');
+  return prepare(directory,input,reply);
+}
+export function confirmPrivateStage(directory:string,input:HandoverPreparation,reply:PrivateReply):PrivatePermit{
+  const {unit,r,authority}=sourceSelection(directory,input,'private-pull');
+  const {challenge}=checkPrivateReply(r,reply,'staged');
+  const pkg=readUnitHostOperation(directory,unit,'prepared') as UnitHandoverPackage|undefined;
+  if(!pkg||!same(pkg.signed,challenge.signed))fail('handover_stage_mismatch');
+  const document=permitDocument(r,pkg.signed.document.commitment);
+  return {document,signature:signature(document,authority.privateKey)};
+}
+export function activatePrivateHandover(directory:string,input:ActivationInput,permit:PrivatePermit){
+  if(!permit)fail('handover_private_activation');
+  return activate(directory,input,permit);
+}
+
+/** Verify private activation for local identity checks. No public movement
+ * notice exists for this generation, including for older recipient software. */
+export function privateActivatedReservation(directory:string,unit:UnitDescriptor){
+  if(unit.generation===1)return;
+  const incoming=readUnitHostOperation(directory,unit,'incoming') as SignedHandover<UnitHandoverStatement>|undefined;
+  if(incoming?.document?.mode!=='private-pull')return;
+  const {r,host}=loadReservation(directory);
+  if(r.mode!=='private-pull'||unit.memoir!==r.memoir||unit.generation!==r.successor.generation||
+    !same(validateSigned(incoming,r.predecessor),r)||!host.activation)fail('handover_reservation_mismatch');
+  validateActivation(host.activation.receipt as SignedUnitActivation,incoming);
+  return r;
 }

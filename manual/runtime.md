@@ -604,7 +604,13 @@ Slow-operation observations and warnings are not a watchdog, a semantic-health c
   remains staged, with ordinary serving and writes refused. For example, a
   prepared Workshop copy cannot accept contributions while its move awaits
   activation. Independent predecessor trust, exact operation binding and fresh
-  endpoint proof are required; a matching name or URL proves no continuity.
+  endpoint proof are required for moves that publish a route. A private,
+  destination-initiated move instead requires independently pinned placement
+  keys and expiring signed proofs of reserved and staged custody. The source
+  signs an activation permit only after verifying the exact staged commitment.
+  It issues no public movement notice for the destination's loopback address.
+  The [private pull procedure](../docs/unit-move.md#pull-into-a-private-local-reader)
+  carries the signed inventory over authenticated SSH.
   The [foundation guide](../docs/v04-foundation.md#private-handover-preparation)
   defines the bounded artifact inventory and refusal cases. Process cessation
   remains an administrator precondition, with settled-work checks supporting it.
