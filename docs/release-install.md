@@ -1,5 +1,18 @@
 # Prepare a published release for an independent installation
 
+## Choose stable or development
+
+From a maintained Memoir checkout, run one command using Git, the authenticated GitHub CLI, Python 3, Bash, tar and Node 24.4 or later in series 24. Choose a new directory under an existing private parent. The stable channel prepares the latest published stable GitHub release. The development channel prepares a checkout of current canonical main after verifying a successful scripted workflow on the same Git tree.
+
+```sh
+python3 tools/prepare-channel.py stable "$HOME/memoir-stable"
+python3 tools/prepare-channel.py development "$HOME/memoir-development"
+```
+
+Use the printed `code` path for installation. The result records the full commit and the development workflow link. To require an independently reviewed revision, append `--expect FULL_40_CHARACTER_COMMIT`. Both channels install pinned dependencies. The development checkout stays at the selected revision. For a later upgrade or a channel switch, prepare a new directory, follow the normal unit update procedure and verify your services and clients before retiring the previous code. Existing services, sign-ins and units retain their current selections until you switch them. A development unit with newer teaching or storage may require a compatible future stable release.
+
+## Prepare a particular stable tag
+
 For native v0.4 units on macOS or Linux, use the
 [installation and update guide](install.md) with the release preparation below.
 The [legacy Linux updater](server-update.md) is for the older shared-instance

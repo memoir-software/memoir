@@ -20,11 +20,7 @@ enabling it. Enter credentials on the machine through the steps below.
 
 ## 1. Prepare the code and private paths
 
-Use Git, Bash and Node 24.4 or later within Node 24. Use
-[release preparation](release-install.md) with the exact reviewed stable tag
-and full commit. For a rehearsal before a tag exists, use a clean checkout of
-the reviewed commit with its pinned dependencies and record the commit
-separately. Keep either code directory fixed while a service or client uses it.
+Choose a [stable release or verified development checkout](release-install.md#choose-stable-or-development) and record its full commit. Keep either code directory fixed while a service or client uses it.
 
 Create one new mode-0700 directory outside source, shared folders and synced
 storage. Use its real absolute path with no symlink components. On Linux use a
