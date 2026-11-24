@@ -28,7 +28,7 @@ test('batches naming a page keep its identity after retirement; each pending bat
   const launched=[e.tasks.launchBatch(pendingBatch(e,m.memoir,'report')!,key()),e.tasks.launchBatch(pendingBatch(e,m.memoir,'report')!,key())];
   assert.deepEqual(launched.map(l=>e.store.get(l.task!)!.data.batch),sent.map(x=>x.batch));
   const run=e.tasks.start(launched[0].task!,key(),key());prepare(e,run.token,run.entry);
-  assert.deepEqual(longIds(e.store,JSON.parse(e.batches.read(run.token).text).items[0].pages[0]),{page:'delivery',title:'Delivery',state:'retired',revisionAtSend:f.snapshot});
+  assert.deepEqual(longIds(e.store,JSON.parse(e.batches.read(run.token).text).items[0].pages[0]),{page:'delivery',title:'Delivery',state:'retired',revisionAtSend:f.snapshot,contentRevisionAtSend:e.store.get(f.snapshot)!.data.page.revision});
   // Neither the retired relevant page nor legacy guidance adds preparation.
   assert.deepEqual(run.required,[]);
  }finally{e.close();}
@@ -139,7 +139,7 @@ test('a sent batch survives retirement and name reuse; explicit historical prepa
  const atRetirement=await readHistory('delivery',lastLive);
  assert.equal(normalize(atRetirement.markdown),markdown('Delivery',latestBody)+'\n');assert.equal(atRetirement.currentReadingCredit,false);
  const packet=e.batches.read(next.token);assert.equal(packet.complete,true);const batch=JSON.parse(packet.text);assert.equal(batch.items.length,1);assert.equal(batch.items[0].text,request);
- assert.deepEqual(longIds(e.store,batch.items[0].pages[0]),{page:'delivery',title:'Delivery',state:'retired',revisionAtSend:f.snapshot});
+ assert.deepEqual(longIds(e.store,batch.items[0].pages[0]),{page:'delivery',title:'Delivery',state:'retired',revisionAtSend:f.snapshot,contentRevisionAtSend:e.store.get(f.snapshot)!.data.page.revision});
  assert.deepEqual(e.store.get(sent.batch)!.data.items[0].pages[0],accepted);
  const supplied=longIds(e.store,batch.sources).find((x:any)=>x.title==='Fictional supplier Friday exception');assert.ok(supplied);assert.equal(supplied.source,sent.sources[0]);
  // History opens evidence investigation, never current reading or writing credit.
