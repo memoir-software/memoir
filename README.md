@@ -10,7 +10,7 @@ Give your coding agent this request:
 
 > Install this tagged Memoir release locally for me. Follow these steps with me. Keep my credentials on my machine. Ask me to approve the provider and budget before enabling processing. Confirm that a fresh chat can read back a fact and its source.
 
-Use Git, Bash and Node 24.4 or newer in the **24.x** series. Follow the [release preparation guide](docs/release-install.md) to put a tagged runtime, its revision stamp and pinned dependencies in a separate permanent directory.
+Use Git, Bash and Node 24.4 or newer in the **24.x** series. Follow the [release preparation guide](docs/release-install.md) to choose the latest stable release or a verified development checkout and install its pinned dependencies in a separate directory.
 
 1. Set `umask 077`. Under a new private, non-synced directory outside the code, create a client directory, a provider directory and a host-state directory. Use real absolute paths without symlinks. On macOS keep them outside Desktop, Documents and Downloads. The commands below run from the new release directory.
 2. Create a private JSON file containing your chosen names and a free local port, for example `{"name":"My memoir","account":"Owner","endpoint":"http://127.0.0.1:4319/v1/commands"}`. Run `node src/local-admin.ts unit-create /absolute/private/unit my-memoir /absolute/private/create.json`. Retain its receipt, unit ID and connection file path. If interrupted, retry with the identical request, path and operation key.
