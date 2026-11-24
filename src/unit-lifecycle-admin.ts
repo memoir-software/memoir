@@ -2,7 +2,7 @@
 import {readPrivateConfiguration} from './private-configuration.ts';
 import {fail} from './store.ts';
 import {lifecycleFields} from './unit-lifecycle-contract.ts';
-import {reserveUnitHandoverDestination,prepareUnitHandover,stageUnitHandover,verifyStagedUnitHandover,activateUnitHandover,retireUnitHandoverSource} from './unit-handover.ts';
+import {issuePrivateChallenge,answerPrivateChallenge,preparePrivateHandover,confirmPrivateStage,activatePrivateHandover,inspectPrivatePackage,reserveUnitHandoverDestination,prepareUnitHandover,stageUnitHandover,verifyStagedUnitHandover,activateUnitHandover,retireUnitHandoverSource} from './unit-handover.ts';
 import {unitMovementNotice,changeUnitAddress,unitAddressNotice,registerUnitLifecycleRoute,registerUnitLifecycleRecipient,reconcileUnitLifecycleRoutes,inspectUnitLifecycleRoute} from './unit-lifecycle.ts';
 import {unitDeletionNotice} from './unit-deletion.ts';
 import {deliverUnitLifecycleConcerns} from './unit-lifecycle-editor.ts';
@@ -10,8 +10,15 @@ import {openOperatorUnit} from './unit-operator.ts';
 import {ownLocalInstance} from './local-ownership.ts';
 import {dirname} from 'node:path';
 
-export const unitLifecycleCommands=['unit-reserve','unit-prepare','unit-stage','unit-verify','unit-activate','unit-retire','unit-movement-notice','unit-address','unit-address-notice','unit-deletion-notice','unit-route-pin','unit-recipient','unit-reconcile','unit-route','unit-deliver'];
-export const unitLifecycleUsage=`       node src/local-admin.ts unit-reserve PRIVATE_DEST PRIVATE_REQUEST
+export const unitLifecycleCommands=['unit-private-reserve','unit-private-challenge','unit-private-answer','unit-private-prepare','unit-private-inventory','unit-private-confirm','unit-private-activate','unit-reserve','unit-prepare','unit-stage','unit-verify','unit-activate','unit-retire','unit-movement-notice','unit-address','unit-address-notice','unit-deletion-notice','unit-route-pin','unit-recipient','unit-reconcile','unit-route','unit-deliver'];
+export const unitLifecycleUsage=`       node src/local-admin.ts unit-private-reserve PRIVATE_DEST PRIVATE_REQUEST
+       node src/local-admin.ts unit-private-challenge PRIVATE_SOURCE PRIVATE_REQUEST reserved|staged
+       node src/local-admin.ts unit-private-answer PRIVATE_DEST PRIVATE_CHALLENGE
+       node src/local-admin.ts unit-private-prepare PRIVATE_SOURCE PRIVATE_REQUEST PRIVATE_REPLY
+       node src/local-admin.ts unit-private-inventory PRIVATE_DEST PRIVATE_PACKAGE
+       node src/local-admin.ts unit-private-confirm PRIVATE_SOURCE PRIVATE_REQUEST PRIVATE_STAGED_REPLY
+       node src/local-admin.ts unit-private-activate PRIVATE_DEST PRIVATE_REQUEST PRIVATE_PERMIT
+       node src/local-admin.ts unit-reserve PRIVATE_DEST PRIVATE_REQUEST
        node src/local-admin.ts unit-prepare PRIVATE_SOURCE PRIVATE_REQUEST
        node src/local-admin.ts unit-stage PRIVATE_DEST PRIVATE_PACKAGE PRIVATE_SNAPSHOT_DIR
        node src/local-admin.ts unit-verify PRIVATE_PACKAGE
@@ -35,10 +42,21 @@ function selector(path:string){
 function packageRequest(path:string){return request(path,['directory','signed','permission','movement']);}
 export async function unitLifecycleAdmin(args:string[]){
   const [command,path,...rest]=args;if(!path)fail('usage');
-  if(command==='unit-reserve'&&rest.length===1){
+  if((command==='unit-reserve'||command==='unit-private-reserve')&&rest.length===1){
     const input=request(rest[0],['memoir','operation','predecessor','successor','privateKey']);
     if(!lifecycleFields(input.successor,['generation','publicKey','endpoint'])&&!lifecycleFields(input.successor,['generation','publicKey','endpoint','placement']))fail('lifecycle_admin_inputs');
-    return reserveUnitHandoverDestination(path,input);
+    return reserveUnitHandoverDestination(path,command==='unit-private-reserve'?{...input,mode:'private-pull'}:input);
+  }
+  const preparation=(file:string)=>request(file,['memoir','generation','operation','successor','processesStopped']);
+  if(command==='unit-private-challenge'&&rest.length===2&&(rest[1]==='reserved'||rest[1]==='staged'))
+    return issuePrivateChallenge(path,preparation(rest[0]),rest[1]);
+  if(command==='unit-private-answer'&&rest.length===1)return answerPrivateChallenge(path,readPrivateConfiguration(rest[0]));
+  if(command==='unit-private-prepare'&&rest.length===2)return preparePrivateHandover(path,preparation(rest[0]),readPrivateConfiguration(rest[1]));
+  if(command==='unit-private-inventory'&&rest.length===1)return inspectPrivatePackage(path,packageRequest(rest[0]));
+  if(command==='unit-private-confirm'&&rest.length===2)return confirmPrivateStage(path,preparation(rest[0]),readPrivateConfiguration(rest[1]));
+  if(command==='unit-private-activate'&&rest.length===2){
+    const result=await activatePrivateHandover(path,request(rest[0],['memoir','operation','commitment','processesStopped']),readPrivateConfiguration(rest[1]));
+    return {state:result.state,memoir:result.unit.memoir,generation:result.unit.generation,receipt:result.receipt};
   }
   if(command==='unit-prepare'&&rest.length===1)return prepareUnitHandover(path,request(rest[0],['memoir','generation','operation','successor','processesStopped']));
   if(command==='unit-stage'&&rest.length===2)return stageUnitHandover(path,{...packageRequest(rest[0]),directory:rest[1]});

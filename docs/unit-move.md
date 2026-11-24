@@ -166,6 +166,78 @@ private keys. It carries the successor's first address, so recipients need no
 separate address statement after a move. Preserve it for offline recipients and
 future moves.
 
+## Pull into a private local reader
+
+Choose this route when only clients on the destination machine should reach
+the moved memoir. The destination (for example, a Mac) makes every cross-host
+connection. Its normal reader stays stopped through activation. The source
+verifies custody of the reserved destination key and the staged snapshot.
+A private move creates no public movement notice, so a remote client keeps its
+old route and loses access when the old reader stops. Future remote access
+requires explicit configuration. Other memoirs have independent placements.
+
+Use matching compatible software on both sides, synchronized clocks, verified
+backups, and an authorized source SSH login with access to this unit. Supply
+the source SSH host key from an independent channel in an owner-only known-hosts
+file. For a nonstandard port use the OpenSSH `[host]:port` spelling. Provision
+that login for the selected Mac's SSH identity. The operator uses the named
+identity and pin with noninteractive OpenSSH. SSH login authority is separate
+from the two Memoir placement keys.
+
+1. On the Mac, use the reservation JSON described above, with an independently
+   verified predecessor pin, a new private destination key, and the exact native
+   reader address `http://127.0.0.1:PORT/v1/commands`. Run
+   `node src/local-admin.ts unit-private-reserve PRIVATE_DEST PRIVATE_RESERVE_REQUEST`.
+   Keep the result. The Mac signs challenges locally with the reserved key.
+2. On the source, prepare the same five-field `prepare.json` described above.
+   Independently verify the intended Mac's **public** placement key, assigned
+   placement, stable memoir, next generation, operation and address before
+   selecting them. Stop the source reader, processor and other writers and
+   confirm actual cessation before attesting `processesStopped`. Keep the Mac
+   reader and processor stopped too. Create an owner-only scratch directory
+   outside the unit on the source, under a trusted parent.
+3. On the Mac, write an owner-only transport file. All paths are absolute.
+   `sourceNode` and `sourceAdmin` select the source's compatible release.
+   The operator uses the source login's shell, `mktemp` and `cat`. Use private
+   identity and known-hosts file paths containing letters, digits, spaces,
+   periods, underscores, slashes or hyphens.
+
+```json
+{"host":"source.example","user":"memoir-operator","port":22,"identityFile":"/private/keys/source-login","knownHosts":"/private/keys/source-hosts","source":"/private/units/workshop","sourceRequest":"/private/move/prepare.json","sourceScratch":"/private/move/scratch","sourceNode":"/opt/node/bin/node","sourceAdmin":"/opt/memoir/src/local-admin.ts"}
+```
+
+```sh
+node src/unit-private-pull.ts PRIVATE_DEST PRIVATE_TRANSPORT_JSON --processes-stopped
+```
+
+The tool obtains a source-signed five-minute challenge and returns the Mac's
+proof over SSH. Preparation fences before snapshot creation. The Mac validates
+the signed manifest against its reservation before fetching any files, checks
+the staged bytes, and signs a second challenge binding the commitment. The source
+signs the activation permit. The Mac activates once and returns its signed
+receipt to retire the fenced source. Success reports the stable identity,
+operation, commitment and both dispositions.
+
+After interruption preserve the source, both host catalogs, destination and
+private scratch files. Check the reported phase. Retry the same command with the
+same reservation and request. A ticket can expire during a transfer; retry
+obtains a fresh one. A partial download stays private and a fresh attempt can
+fetch the frozen package again. A completed stage is rechecked. Replaying
+activation preserves subsequent writes and retirement is idempotent. Private
+working copies, including incomplete downloads, remain subject to the operator's
+retention policy.
+
+Start the Mac reader on the reserved port with its private reading configuration
+selecting `delegated.endpoint` equal to the reserved address (and its actual
+issuer configuration). Keep the original local client token. In that Mac
+client's connection entry configure `identity` with the stable memoir ID,
+`endpoint` with the reserved address, and `placement` with the independently
+verified successor's `memoir`, `generation`, `placement`, `publicKey` and
+`address: {"endpoint": "...", "sequence": 0}`. That client obtains a fresh
+placement proof before sending its credential. Verify the original account
+can read its index and any independently configured memoir still answers.
+Keep the local pin and loopback connection entry on this machine.
+
 ## Change an address within a generation
 
 An address is where a placement answers, not part of its identity. Change it

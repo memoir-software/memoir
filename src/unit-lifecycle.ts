@@ -7,6 +7,7 @@ import {readPrivateConfiguration,validateSigningKey} from './private-configurati
 import {publicSigningKey} from './private-configuration.ts';
 import {validateUnit,type UnitDescriptor} from './unit-descriptor.ts';
 import {requireUnitHostPlacement,inspectUnitHostReservation,readUnitHostOperation,readUnitHostAddress,advanceUnitHostAddress} from './unit-placement.ts';
+import {privateActivatedReservation} from './unit-handover.ts';
 import {digest,fail} from './store.ts';
 import {validateMovementNotice,validateLifecycleIdentity,validateLifecycleNotice,validateLifecycleState,validateAddressNotice,verifyAddressNotice,validateDeletionNotice,lifecycleIdentity,lifecycleAddressEndpoint,requireActiveLifecycleRoute,isUnitDeletedRoute,isUnitDeletionNotice,isUnitAddressNotice,sameLifecycle,lifecycleFields,placementProofBody,signLifecycle,type UnitLifecycleIdentity,type UnitLifecycleRoute,type UnitMovementNotice,type UnitAddressNotice,type UnitAddress,type UnitRouteAddress,type UnitPlacementChallenge,type UnitLifecycleNotice,type UnitLifecycleState,type UnitDeletionNotice,type UnitDeletedRoute} from './unit-lifecycle-contract.ts';
 import type {JWK} from 'jose';
@@ -14,6 +15,7 @@ export * from './unit-lifecycle-contract.ts';
 function descriptor(directory:string){privateDirectory(directory);return validateUnit(readPrivateConfiguration(join(directory,'unit.json')));}
 export function unitMovementNotice(directory:string):UnitMovementNotice {
   const unit=descriptor(directory),s=inspectUnitHostReservation(directory,unit);
+  if(privateActivatedReservation(directory,unit))fail('handover_private_only');
   const movement=readUnitHostOperation(directory,unit,'movement');
   const notice={movement,activation:s.activation?.receipt} as UnitMovementNotice;const route=validateMovementNotice(notice);
   if(!s.activation||route.memoir!==unit.memoir||route.generation!==unit.generation||route.placement!==s.placement.placement||!sameLifecycle(s.activation.placement,s.placement))fail('lifecycle_notice');return notice;
@@ -27,6 +29,8 @@ function placementKey(directory:string,unit:UnitDescriptor):JWK {
  * a successor's initial address from the movement its predecessor signed. */
 export function unitCurrentAddress(directory:string):UnitRouteAddress|undefined {
   const unit=descriptor(directory),stored=readUnitHostAddress(directory,unit);
+  const local=privateActivatedReservation(directory,unit);
+  if(local)return {endpoint:local.successor.endpoint,sequence:0};
   if(stored)return {endpoint:stored.document.endpoint,sequence:stored.document.sequence};
   return unit.generation>1?validateMovementNotice(unitMovementNotice(directory)).address:undefined;
 }
@@ -53,10 +57,12 @@ export function answerUnitPlacementChallenge(directory:string,endpoint:string,c:
   const identity=validateLifecycleIdentity(c.identity),unit=descriptor(directory),s=requireUnitHostPlacement(directory,unit),key=placementKey(directory,unit);
   const actual={memoir:unit.memoir,generation:unit.generation,publicKey:publicSigningKey(key),placement:s.placement.placement};
   if(!sameLifecycle(identity,actual))fail('lifecycle_challenge');
+  const local=privateActivatedReservation(directory,unit);
+  if(local&&(!sameLifecycle(local.successor.publicKey,actual.publicKey)||local.successor.endpoint!==endpoint))fail('lifecycle_challenge');
   // A successor's identity was bound by its predecessor; initial identities are
   // independently configured administrator pins.
-  if(unit.generation>1&&!sameLifecycle(lifecycleIdentity(validateMovementNotice(unitMovementNotice(directory))),identity))fail('lifecycle_challenge');
-  const published=unitCurrentAddress(directory);if(published&&published.endpoint!==endpoint)fail('lifecycle_address_mismatch');
+  if(unit.generation>1&&!local&&!sameLifecycle(lifecycleIdentity(validateMovementNotice(unitMovementNotice(directory))),identity))fail('lifecycle_challenge');
+  const published=local?undefined:unitCurrentAddress(directory);if(published&&published.endpoint!==endpoint)fail('lifecycle_address_mismatch');
   const body=placementProofBody(c);return {...body,signature:signLifecycle(body,key)};
 }
 const tables='addresses,concerns,pins,recipients,routes,transitions';

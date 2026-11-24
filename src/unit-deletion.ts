@@ -8,6 +8,7 @@ import {validateUnit} from './unit-descriptor.ts';
 import {canonicalUnitDirectory,requireUnitHostPlacement,readUnitHostDeletion,deleteUnitHostPlacement} from './unit-placement.ts';
 import {ownLocalInstance} from './local-ownership.ts';
 import {inventoryHandoverFiles} from './unit-handover-files.ts';
+import {privateActivatedReservation} from './unit-handover.ts';
 import {unitMovementNotice} from './unit-lifecycle.ts';
 import {fail} from './store.ts';
 import {validateLifecycleIdentity,validateMovementNotice,validateDeletionNotice,lifecycleIdentity,signLifecycle,sameLifecycle,lifecycleFields,type UnitDeletionNotice} from './unit-lifecycle-contract.ts';
@@ -36,7 +37,9 @@ export function deleteUnitIdentity(directory:string,input:UnitDeletionInput):Uni
     const authority=readPrivateConfiguration(join(directory,'placement-authority.json'));validateSigningKey(authority.privateKey,true);
     if(authority.format!=='memoir-placement-authority-1'||authority.memoir!==unit.memoir||authority.generation!==unit.generation)fail('deletion_authority');
     const predecessor=validateLifecycleIdentity({memoir:unit.memoir,generation:unit.generation,publicKey:publicSigningKey(authority.privateKey),placement:state.placement.placement});
-    if(unit.generation>1&&!sameLifecycle(lifecycleIdentity(validateMovementNotice(unitMovementNotice(directory))),predecessor))fail('deletion_authority');
+    const local=privateActivatedReservation(directory,unit);
+    if(local&&!sameLifecycle(local.successor.publicKey,predecessor.publicKey))fail('deletion_authority');
+    if(unit.generation>1&&!local&&!sameLifecycle(lifecycleIdentity(validateMovementNotice(unitMovementNotice(directory))),predecessor))fail('deletion_authority');
     privateFile(join(directory,'unit.sqlite'));const db=new DatabaseSync(join(directory,'unit.sqlite'));
     try{
       // Join the source writer boundary before the catalog's terminal commit.
