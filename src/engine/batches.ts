@@ -24,6 +24,8 @@ export interface OmittedClaim {claim:string;reason:string;}
 export interface Confirmation {result:ItemResult;pages:string[];alsoHeldBy?:string[];reason?:string;omitted:OmittedClaim[];at:string;}
 export interface Batch {
   restrictedIntake?:true;
+  /** Keep pre-upgrade batch parts byte-compatible with their retained version. */
+  pageContentRevisions?:true;
   kind:BatchKind;context:string;items:{item:number;text:string;pages:RelevantPage[];kind?:'report'}[];sources:string[];trail:TrailEntry[];sent:string;
   /** The scribe task assigned once: a released task never makes the batch eligible again. */
   task?:string;
@@ -47,7 +49,7 @@ export class Batches {
   constructor(core:Engine){this.core=core;this.store=core.store;}
   create(s:RecordRow<Context>,memoir:string,kind:BatchKind,messages:(Pick<Message,'item'|'text'|'pages'>&{kind?:'report'|Message['kind']})[],sources:string[],held?:string,submittedBatch?:string):string {
     const batch=submittedBatch??shortId(this.store,'b'),items=messages.map(({item,text,pages,kind})=>({item,text,pages,...(kind==='report'?{kind}:{})})),trail=this.trail(s,memoir);
-    this.store.put(row<Batch>('batch',batch,memoir,{kind,...(submittedBatch?{restrictedIntake:true as const}:{}),context:s.id,items,sources,trail,sent:this.core.now(),confirmations:{},...(held?{held}:{})},s.actor,s.id,'pending'));
+    this.store.put(row<Batch>('batch',batch,memoir,{kind,...(items.some(item=>item.pages.length)?{pageContentRevisions:true as const}:{}),...(submittedBatch?{restrictedIntake:true as const}:{}),context:s.id,items,sources,trail,sent:this.core.now(),confirmations:{},...(held?{held}:{})},s.actor,s.id,'pending'));
     this.core.event(memoir,s.actor,'private',s.id,'batch_sent',{batch:batch,kind,items:items.map(i=>i.item),sources,...(held?{held}:{})});
     return batch;
   }
@@ -118,8 +120,15 @@ export class Batches {
   read(token:string,offset=0,limit=8000,version?:string) {
     const s=this.core.session(token);this.core.ready(s);const p=this.assigned(s);
     const page=(id:string)=>{const r=this.store.get<Page>(id);return r?.kind==='page'?{title:r.data.title,...(r.state!=='active'?{state:r.state}:{})}:{};};
+    const suggestedPage=(binding:RelevantPage)=>{
+      const result={page:binding.page,...page(binding.page),revisionAtSend:binding.revision};
+      if(!p.data.pageContentRevisions)return result;
+      const snapshot=this.store.get<{page:Page}>(binding.revision);
+      if(snapshot?.kind!=='revision'||snapshot.parent!==binding.page||!this.core.allowed(s,snapshot.memoir))return result;
+      return {...result,contentRevisionAtSend:snapshot.data.page.revision};
+    };
     const text=this.core.partText(s,{batch:p.id,kind:p.data.kind,sent:p.data.sent,...(p.data.restrictedIntake?{intake:'restricted'}:{}),
-      items:p.data.items.map(i=>({item:i.item,...(i.kind?{kind:i.kind}:{}),text:i.text,...(i.pages.length?{pages:i.pages.map(x=>({page:x.page,...page(x.page),revisionAtSend:x.revision}))}:{})})),
+      items:p.data.items.map(i=>({item:i.item,...(i.kind?{kind:i.kind}:{}),text:i.text,...(i.pages.length?{pages:i.pages.map(suggestedPage)}:{})})),
       sources:p.data.sources.map(source=>{
         const record=this.store.get(source);
         if(!record||record.memoir!==p.memoir||(record.kind!=='source'&&!(record.kind==='report-source'&&record.parent===p.id)))fail('unavailable');

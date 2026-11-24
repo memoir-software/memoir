@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAssistantMessageEventStream,type AssistantMessage,type Model,type Api} from '@earendil-works/pi-ai';
 import {workerTools} from '../src/runner.ts';
-import {setup,prepare,runWorker,sendMemory,worker} from './helpers.ts';
+import {setup,prepare,runWorker,sendMemory,worker,extendPage,markdown} from './helpers.ts';
 import {resolveHandle} from '../src/handles.ts';
 const key=()=>crypto.randomUUID();
 const model:Model<Api>={id:'mock-provenance',name:'Simulation',api:'openai-responses',provider:'simulation',baseUrl:'https://invalid.invalid',
@@ -34,6 +34,9 @@ for(const kind of ['report'] as const)test(`${kind} batch testimony stays exact 
   assert.equal(view.items[0].pages[0].page,'index');
   assert.match(view.items[0].pages[0].revisionAtSend,/^r-/);
   assert.equal(resolveHandle(e.store,view.items[0].pages[0].revisionAtSend),e.latestRevision(m.index));
+  const current=await invoke(tools,'read',{page:'index'});
+  assert.match(current.revision,/^v-/);
+  assert.equal(view.items[0].pages[0].contentRevisionAtSend,current.revision);
   assert.match(whole.version,/^v-/);
   {
     assert.match(view.sources[0].source,/^s-/);
@@ -47,7 +50,34 @@ for(const kind of ['report'] as const)test(`${kind} batch testimony stays exact 
     text+=part.text;offset=part.nextOffset;
   }
   assert.equal(text,whole.text);assert.deepEqual(JSON.parse(text),view);
+  // A pre-upgrade scribe can finish the exact packet it started reading.
+  const retained=e.store.get(sent)!;
+  delete retained.data.pageContentRevisions;e.store.put(retained);
+  delete view.items[0].pages[0].contentRevisionAtSend;
+  const originalText=JSON.stringify(view);
+  const oldStart=await invoke(tools,'batch_read',{limit:71});
+  const oldRest=await invoke(tools,'batch_read',{offset:71,limit:16000,version:oldStart.version});
+  assert.equal(oldStart.text+oldRest.text,originalText);
   for(const literal of [checksum,artifact,session])assert.equal(e.store.list('handle',{parent:literal}).length,0);
+ }finally{e.close();}
+});
+
+test('a suggested page keeps the content revision bound before a competing publication and send',async()=>{
+ const {e,m,s}=setup();try{
+  prepare(e,s.token,m.index);
+  const bound=e.page(m.index),snapshot=e.latestRevision(m.index);
+  e.unsent.add(s.token,m.memoir,{kind:'report',text:'Check the fictional closing time.',pages:['index']},key());
+  const hours='The workshop records its opening hours so the person setting up a session knows when the room will be available. A closing time in this record governs the shared room and its equipment for the particular day named in the notice. Volunteers compare the notice with their session plan before they promise anyone that the station can be used. The time used for locking the outer building is set separately and does not extend an equipment booking. A dated correction belongs beside the room schedule so the next reader can tell which arrangement the organizers actually confirmed.';
+  extendPage(e,m.memoir,m.index,markdown(bound.title,hours+'\n\nThe fictional room closes at six.'));
+  const sent=e.unsent.send(s.token,m.memoir,key()).batches[0].batch;
+  const w=worker(e,m.memoir,sent,'report'),tools=workerTools(e,w.token,'report');
+  const packet=JSON.parse((await invoke(tools,'batch_read',{})).text);
+  const [hint]=packet.items[0].pages;
+  assert.equal(resolveHandle(e.store,hint.revisionAtSend),snapshot);
+  assert.equal(resolveHandle(e.store,hint.contentRevisionAtSend),bound.revision);
+  const current=await invoke(tools,'read',{page:'index'});
+  assert.match(current.markdown,/closes at six/);
+  assert.notEqual(hint.contentRevisionAtSend,current.revision);
  }finally{e.close();}
 });
 

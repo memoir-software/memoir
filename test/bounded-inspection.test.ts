@@ -216,6 +216,7 @@ test('bounded exact aggregate review publishes only after full delivery, preserv
   assert.equal(prepared.reviewers,undefined);assert.equal(prepared.candidate.length,9);assert.deepEqual(prepared.warnings,[]);
   const required=prepared.candidate.filter((p:any)=>p.inspectionRequired).reverse();
   assert.equal(required.length,8);assert.equal(prepared.requiredFullPages,8);
+  assert.match(prepared.inspection.message,/Open every page marked inspectionRequired/);
   for(const page of required){
     await assert.rejects(invoke(tools,'publication_commit',{token:prepared.token}),{code:'publication_unread'});
     const text=await openCandidatePage(tools,prepared.token,page.page);
@@ -363,7 +364,7 @@ test('complete candidate delivery does not waive edits, other contexts or stale 
  }finally{e.close();}
 });
 
-test('a bounded writer review from before inspection counts retains its continuation bytes',()=>{
+test('bounded writer overviews from both previous formats retain their continuation bytes',()=>{
  const {e,m}=setup();try{
   const w=worker(e,m.memoir);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
   e.draft(w.token,m.index,markdown('Index',note('A fictional retained note.')),key());
@@ -371,14 +372,18 @@ test('a bounded writer review from before inspection counts retains its continua
   const overview=e.publicationReviewPart(w.token,prepared.token);
   assert.ok(overview.complete);
   const earlier=JSON.parse(overview.text);
-  assert.equal(typeof earlier.requiredFullPages,'number');
-  delete earlier.requiredFullPages;
-  const text=JSON.stringify(earlier);
+  assert.equal(earlier.requiredFullPages,0);
+  assert.match(earlier.inspection.message,/No additional full-page reads are required/);
+  earlier.inspection.message='Check each change against its baseline. Open a full page with this token and its page name (openAs after a rename). Open every page marked inspectionRequired in any order before committing.';
   const retained=e.store.get(prepared.token)!;
-  delete retained.data.writerOverviewVersion;
-  e.store.put(retained);
-  const resumed=e.publicationReviewPart(w.token,prepared.token,19,8000,digest(text));
-  assert.equal(resumed.text,text.slice(19));
+  for(const format of [2,1]){
+    if(format===2)retained.data.writerOverviewVersion=2;
+    else{delete retained.data.writerOverviewVersion;delete earlier.requiredFullPages;}
+    e.store.put(retained);
+    const text=JSON.stringify(earlier);
+    const resumed=e.publicationReviewPart(w.token,prepared.token,19,8000,digest(text));
+    assert.equal(resumed.text,text.slice(19));
+  }
  }finally{e.close();}
 });
 
@@ -500,6 +505,7 @@ test('structural adaptive review creates one reviewer and retains independent ap
   assert.equal(resumed.summary,'Reorganize');assert.deepEqual(resumed.sources,[]);
   assert.equal(resumed.candidate[0].baseline,ownRead.revision);assert.deepEqual(resumed.candidate[0].changes,[]);
   assert.equal(resumed.candidate[0].inspectionRequired,undefined);assert.equal(resumed.requiredFullPages,0);
+  assert.match(resumed.inspection.message,/No additional full-page reads are required/);
   assert.equal(e.store.list('task').filter(t=>t.data.role==='reviewer').length,1);
   step='publish the exact approved candidate';
   e.publish(n.token,r.token,key());assert.equal(e.store.get(r.token)!.state,'published');

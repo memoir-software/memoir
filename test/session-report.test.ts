@@ -47,7 +47,7 @@ test('one mixed report reads evidence, reconciles a continued draft, publishes a
     const sendKey=key(),receipt=e.unsent.send(s.token,m.memoir,sendKey);assert.deepEqual(e.unsent.send(s.token,m.memoir,sendKey),receipt);assert.equal(receipt.batches.length,1);
     const batch=receipt.batches[0].batch,w=worker(e,m.memoir,batch),view=packet(e,w.token);
     assert.equal(view.kind,'report');assert.deepEqual(view.items.map((i:any)=>i.kind),['report','report']);
-    assert.deepEqual(view.items[0].pages,[{page:'pump-checks',title:'Pump checks',revisionAtSend:e.latestRevision(pump)}]);
+    assert.deepEqual(view.items[0].pages,[{page:'pump-checks',title:'Pump checks',revisionAtSend:e.latestRevision(pump),contentRevisionAtSend:e.page(pump).revision}]);
     assert.equal(view.sources.length,3);assert.equal(view.sources[0].title,'Fictional Mara bench log, 2026-11-13');assert.match(view.sources[1].title,/^AI testimony: report item 1/);
     assert.ok(view.trail.some((p:any)=>p.page==='pump-checks'));
     assert.equal(e.credited(e.session(w.token),e.page(pump)),false,'The sender’s trail grants no page-reading credit.');
