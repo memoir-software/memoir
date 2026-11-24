@@ -978,7 +978,7 @@
    "contribute": [
     {
      "name": "contribute",
-     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Sent text and references must suit that memoir’s readers, who can inspect them in full. Useful page hints are strongly encouraged; placement stays with the scribe.",
+     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.",
      "inputSchema": {
       "type": "object",
       "required": [
@@ -1009,7 +1009,7 @@
    "source": [
     {
      "name": "source",
-     "description": "Add an exact excerpt of at most 5,000 characters: all relevant original content and qualifications supporting the contribution, without unrelated material. Join passages from one original with […]. The title identifies the original. Supply only content shareable with the selected memoir’s readers, who can inspect it in full.",
+     "description": "Add an exact excerpt of at most 5,000 characters to this memoir’s next report. Identify the supporting original in each item that uses it. Keep relevant qualifications, omit unrelated material and join exact passages from one original with […]. The title identifies the original. Send only authorized material. Readers can inspect evidence selected for publication.",
      "inputSchema": {
       "type": "object",
       "required": [
@@ -3238,7 +3238,7 @@
    "contribute": [
     {
      "name": "contribute",
-     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Sent text and references must suit that memoir’s readers, who can inspect them in full. Useful page hints are strongly encouraged; placement stays with the scribe.",
+     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.",
      "parameters": {
       "type": "object",
       "required": [
@@ -3265,7 +3265,7 @@
     },
     {
      "name": "contribute",
-     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Sent text and references must suit that memoir’s readers, who can inspect them in full. Useful page hints are strongly encouraged; placement stays with the scribe.",
+     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.",
      "parameters": {
       "type": "object",
       "required": [
@@ -3320,7 +3320,7 @@
    "source": [
     {
      "name": "source",
-     "description": "Add an exact excerpt of at most 5,000 characters: all relevant original content and qualifications supporting the contribution, without unrelated material. Join passages from one original with […]. The title identifies the original. Supply only content shareable with the selected memoir’s readers, who can inspect it in full.",
+     "description": "Add an exact excerpt of at most 5,000 characters to this memoir’s next report. Identify the supporting original in each item that uses it. Keep relevant qualifications, omit unrelated material and join exact passages from one original with […]. The title identifies the original. Send only authorized material. Readers can inspect evidence selected for publication.",
      "parameters": {
       "type": "object",
       "required": [
