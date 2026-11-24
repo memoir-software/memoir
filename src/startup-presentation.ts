@@ -25,10 +25,13 @@ export function collectStartup(summary:StartupSummary,presentation:StartupPresen
   }
   summary.partial=summary.selections.some(s=>s.failed)||presentation.partial&&presentation.selections.length===0;
 }
+export function deferredIndexNotice(name:string){
+  return `Index deferred: read the index of ${name} before contributing there. Other memoirs use their own indexes.`;
+}
 export function startupOrientation(summary:StartupSummary|undefined){
   const lines:string[]=[];
   if(summary?.testing)lines.push('Development test mode is on. Follow → [[system:testing]], including the final reflection.');
-  for(const selection of summary?.selections??[])lines.push(selection.text+(selection.deferred?' Index deferred: read it explicitly when needed; saving waits for it.':''),...selection.notices);
+  for(const selection of summary?.selections??[])lines.push(selection.text+(selection.deferred?' '+deferredIndexNotice(selection.name):''),...selection.notices);
   return {type:'text' as const,text:lines.join('\n\n')};
 }
 export function startupSummary(summary:StartupSummary|undefined,complete:boolean){

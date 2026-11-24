@@ -69,6 +69,39 @@ test('configured deferred selection and appended backend notices survive composi
   assert.equal((out.match(/Index deferred:/g)??[]).length,1);assert.doesNotMatch(out,/# work \/ index/);
   for(let i=1;i<=n;i++)assert.equal(out.split(`Consequential fixture notice ${i}.`).length,2);
 });
+test('a deferred sibling index leaves a prepared destination’s report and sources independent',async t=>{
+  const work=fixture(t,'Workshop',false),other=fixture(t,'Other',false);
+  const client=new MemoirClient([{name:'work',backend:work.backend},{name:'other',backend:other.backend,startup:false}]);
+  t.after(()=>client.close());
+  const startup=text(await client.call({command:'startup'}));
+  assert.match(startup,/Index deferred: read the index of other before contributing there/);
+  assert.match(startup,/# work \/ index/);
+  assert.doesNotMatch(startup,/# other \/ index/);
+  const context=/Context ID: (c-[a-z0-9]+)/.exec(startup)![1];
+  const call=(command:string,memoir:string,args={})=>client.call({command,context,arguments:{memoir,...args}});
+  const note='I booked the bench. The workshop notice says the tool stays inside.';
+  assert.equal((await call('contribute','other',{text:note})).isError,true);
+  const sendWork=async(command:string,args={})=>{
+    const result=await call(command,'work',args);
+    assert.equal(result.isError,undefined,text(result));
+    return JSON.parse(text(result));
+  };
+  assert.deepEqual(await sendWork('contribute',{text:note}),{item:1});
+  const excerpt='Tools stay inside. Bring a badge.';
+  assert.deepEqual(await sendWork('source',{title:'Workshop notice',excerpt}),{source:1});
+  assert.deepEqual(await sendWork('contribute',{text:'The same workshop notice asks visitors to bring a badge.'}),{item:2});
+  const sent=await sendWork('send');
+  assert.equal(sent.batches.length,1);
+  assert.deepEqual(sent.batches[0].items,[1,2]);
+  const [batch]=work.engine.store.list('batch');
+  const sources=batch.data.sources.map((id:string)=>work.engine.store.get(id)!);
+  assert.equal(sources.length,3);
+  assert.ok(sources.every((record:any)=>record.kind==='report-source'&&record.parent===batch.id));
+  assert.deepEqual(sources.map((record:any)=>record.data.content),[excerpt,note,'The same workshop notice asks visitors to bring a badge.']);
+  assert.equal(other.engine.store.list('batch').length,0);
+  assert.match(text(await call('read','other',{page:'index'})),/# other \/ index/);
+  assert.equal((await call('contribute','other',{text:'I opened this index.'})).isError,undefined);
+});
 test('unaccepted assembled startup replays complete pages and one status after restart',async t=>{
   const f=fixture(t,'Fictional',true,true),path=join(f.dir,'client','contexts.sqlite');
   const make=()=>new MemoirClient([{name:'work',backend:f.backend}],{store:new ClientStateStore(path,'fixture')});

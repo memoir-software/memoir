@@ -6,7 +6,7 @@ Read the shared root first. This branch explains what an AI sends into Memoir: m
 
 An ordinary account contributes a **session report**: knowledge to remember, supporting sources, corrections, difficulties and positive feedback. It adds material throughout its session and normally sends once at the end. An earlier send creates a separate report. Inherited read-only access does not permit contributing to the source memoir.
 
-One report becomes one ordinary-scribe task. The scribe considers the complete package, integrates supported knowledge, repairs reader friction and records useful editorial observations. The sender need not classify its work or choose its pages. The `contribute` command adds each item to this package; sources are supplied separately. Useful page suggestions are strongly encouraged on each item, but remain optional. The scribe chooses placement.
+One report becomes one ordinary-scribe task. The scribe considers the complete package, integrates supported knowledge, repairs reader friction and records useful editorial observations. The sender need not classify its work or choose its pages. The `contribute` command adds each item to this package; sources are supplied separately for that report. Their order creates no item-to-source link. Each item should identify the original supporting each claim it draws from that original. Useful page suggestions are strongly encouraged on each item, but remain optional. The scribe chooses placement.
 
 For example, a workshop session can supply a new pump measurement, correct its interpretation and explain why the equipment-check route was hard to find. One scribe handles all three together. A supplied source supports the measurement; the reader's own account supports its navigation experience.
 
