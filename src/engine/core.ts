@@ -2245,7 +2245,8 @@ export class Engine {
     const comparisonBase=sameContext?r.data.writerComparisonBase:undefined;
     const compare=this.reviewDelivery.compareCandidates(s,r,comparisonBase);
     const reviewers=r.data.reviewers as string[]|undefined;
-    const guidance=(r.data.writerOverviewVersion===2||r.data.writerOverviewVersion===3)&&plans?{
+    const format=r.data.writerOverviewVersion??1,structure=this.reviewDelivery.structure(s,r,!!plans);
+    const guidance=format>=2&&plans?{
       requiredFullPages:Object.values(plans).filter(plan=>plan.inspect).length,
       ...(reviewers?.length?{reviewerWaits:reviewers.map(task=>({operation:'task_wait',arguments:{task}}))}:{})
     }:undefined;
@@ -2261,17 +2262,18 @@ export class Engine {
         if(plan?.changes)return {...details,baseline:plan.baseline,...(plan.fromReview?{fromReview:plan.fromReview}:{}),...(plan.fromDraft?{fromDraft:true}:{}),changes:plan.changes};
         return {...details,markdown:this.writerMarkdown(s,p,r)};
       }),...(r.data.writerPages?{inspection:{operation:'publication_review_part',token:r.id,
-        message:r.data.writerOverviewVersion===3&&guidance?.requiredFullPages===0
+        message:format>=3&&guidance?.requiredFullPages===0
           ?'Check each change against its baseline in the overview. No additional full-page reads are required. For an optional full page, use this token and its page name (openAs after a rename).'
           :'Check each change against its baseline. Open a full page with this token and its page name (openAs after a rename). Open every page marked inspectionRequired in any order before committing.'}}:{}),...(!r.data.writerPages?changed.note:{}),
-      retired:((r.data.retired??[]) as Page[]).map(p=>({id:p.id,title:p.title})),...this.reviewDelivery.structure(s,r,!!plans),...deliveredWarnings((r.data.warnings as (ReturnType<typeof citationRemovals>[number]&{unchangedSince?:string})[]).map(w=>repeated.has(w.source)?{...w,passages:[],unchangedSince:r.data.warningsUnchanged.review as string}:w)),
+      retired:((r.data.retired??[]) as Page[]).map(p=>({id:p.id,title:p.title})),...(format<4?structure:{}),...deliveredWarnings((r.data.warnings as (ReturnType<typeof citationRemovals>[number]&{unchangedSince?:string})[]).map(w=>repeated.has(w.source)?{...w,passages:[],unchangedSince:r.data.warningsUnchanged.review as string}:w)),
       ...(repeated.size?{warningsUnchangedSince:{review:r.data.warningsUnchanged.review,
         message:'Warnings marked unchangedSince have the same counts and passages as in that earlier review, delivered whole in this context, so their passages are not repeated (passages is empty). Their IDs are new: confirm current IDs at publication_commit as usual.'}}:{}),
       ...(r.data.evidencePassages?{evidencePassages:r.data.evidencePassages}:{}),
       ...(r.data.rebased?{rebased:{pages:r.data.rebased,message:'Your draft_edit passages on these pages were re-applied to their current published version, which changed after you edited them. Check the merged text in candidate before committing.'}}:{}),
       datedReviewWarnings:r.data.datedReviewWarnings as ReturnType<typeof reviewChanges>['removed'],incomingLinks:r.data.incomingLinks as ReturnType<Engine['incomingLinks']>,
       ...(unchanged.size?{unchangedSince:{review:r.data.unchanged.review,...r.data.unchanged.since,
-        message:'Candidate pages marked unchangedSince are identical to that earlier review, delivered whole in this context, so their text is not repeated. dependencyChanges lists published dependencies changed since then, or included (unchanged, newly in this candidate\'s scope), with because saying why the review depends on each. Check the whole candidate again against those changes before committing.'}}:{})};
+        message:'Candidate pages marked unchangedSince are identical to that earlier review, delivered whole in this context, so their text is not repeated. dependencyChanges lists published dependencies changed since then, or included (unchanged, newly in this candidate\'s scope), with because saying why the review depends on each. Check the whole candidate again against those changes before committing.'}}:{}),
+      ...(format>=4?structure:{})};
   }
   /** A review delivered whole is this context's reading of each candidate
    * draft at its exact revision, as draft_read would be (#460). Pages named
