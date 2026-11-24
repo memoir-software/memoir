@@ -138,7 +138,7 @@ for(const changedNotes of [false,true])test(`a correction round compares the las
   const first=e.review(r.token,'Reorder','Keys first.',[],key());
   const v=e.tasks.start(first.reviewers![0],key(),key());prepare(e,v.token,v.entry);
   const initial=e.reviewStage(v.token) as any;
-  assert.equal(initial.writerNotes,'Keys first.');assert.equal(initial.writerNotesUnchanged,undefined);
+  assert.equal(initial.explanation,undefined);assert.equal(initial.writerNotes,'Keys first.');assert.equal(initial.writerNotesUnchanged,undefined);
   assert.equal(initial.proposed[0].sincePreviousReview,undefined);
   reviewSequentially(e,v.token,'old',m.index);reviewSequentially(e,v.token,'proposed',m.index);
   e.reviewVerdict(v.token,first.token,false,{...checks,preservation:'Doors close at six only on weekdays.'},key());
@@ -150,7 +150,7 @@ for(const changedNotes of [false,true])test(`a correction round compares the las
   const second=e.review(r.token,'Reorder',changedNotes?revisedNotes:'Keys first.',[],key());
   assert.deepEqual(second.reviewers,first.reviewers);
   const revised=e.reviewStage(v.token) as any;
-  assert.equal(revised.writerNotesUnchanged,changedNotes?undefined:true);
+  assert.equal(revised.explanation,undefined);assert.equal(revised.writerNotesUnchanged,changedNotes?undefined:true);
   assert.equal(revised.writerNotes,changedNotes?revisedNotes:undefined);
   assert.deepEqual(revised.proposed.find((p:any)=>p.id===m.index).sincePreviousReview,
     changedNotes?'same':{unchanged:4,changes:[{old:'Doors close at six.',new:'Doors close at six on weekdays.'}]});
