@@ -2530,7 +2530,7 @@ export class Engine {
       if(!bounded){if(this.writerInspection.inspected(s,review))this.creditReviewedDrafts(s,review);return result;}
       review.data.boundedInspection=true;this.store.put(review);
       const text=this.partText(s,result),version=digest(text);
-      return {token,inspectionRequired:true,...(result.reviewers?.length?{reviewers:result.reviewers}:{}),
+      return {token,inspectionRequired:true,...(review.data.writerOverviewVersion>=4?{overviewReadRequired:true as const}:{}),...(result.reviewers?.length?{reviewers:result.reviewers}:{}),
         ...(result.requiredFullPages!==undefined?{requiredFullPages:result.requiredFullPages}:{}),...(result.reviewerWaits?{reviewerWaits:result.reviewerWaits}:{}),
         version,totalCharacters:text.length,next:{operation:'publication_review_part',arguments:{token,offset:0,version}}};
     });

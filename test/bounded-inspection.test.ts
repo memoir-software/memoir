@@ -369,6 +369,7 @@ test('bounded writer overviews from both previous formats retain their continuat
   const w=worker(e,m.memoir);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
   e.draft(w.token,m.index,markdown('Index',note('A fictional retained note.')),key());
   const prepared=e.publicationPrepare(w.token,'Retain','Check the exact candidate.',[],key(),[],false,'pages');
+  assert.equal(prepared.overviewReadRequired,true);assert.equal(prepared.requiredFullPages,0);
   const overview=e.publicationReviewPart(w.token,prepared.token);
   assert.ok(overview.complete);
   const earlier=JSON.parse(overview.text);
@@ -455,7 +456,7 @@ test('structural adaptive review creates one reviewer and retains independent ap
   step='deliver the exact candidate to the original writer';
   const writerTools=guarded(e,w.token,'editor');
   const prepared=await invoke(writerTools,'publication_review',{summary:'Reorganize',explanation:'Fictional review protocol check.',sources:[],bounded:true});
-  assert.equal(prepared.reviewers.length,1);assert.equal(prepared.requiredFullPages,1);
+  assert.equal(prepared.reviewers.length,1);assert.equal(prepared.overviewReadRequired,true);assert.equal(prepared.requiredFullPages,1);
   assert.deepEqual(prepared.reviewerWaits,[{operation:'task_wait',arguments:{task:prepared.reviewers[0]}}]);
   const overview=await invoke(writerTools,'publication_review_part',prepared.next.arguments);
   assert.equal(overview.complete,true);
