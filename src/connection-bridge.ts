@@ -150,7 +150,7 @@ export class ConnectionBridge {
     const lines:string[]=[],selections:StartupPresentation['selections']=[];
     if(result.selections){
       lines.push(result.status==='partial'?'Startup partially complete.':'Startup complete.');
-      if(result.deferred)lines.push('Indexes deferred: read each needed index explicitly; saving there waits for it.');
+      if(result.deferred)lines.push('Indexes deferred: read each destination’s own index before contributing there.');
       if(result.testMode)lines.push('Development test mode is on. Follow → [[system:testing]], including the final reflection.');
       for(const selection of result.selections){const line=selection.status==='prepared'
         ?`Memoir: ${selection.name}.${selection.owner?` ${ownerNotice(selection.name)}`:''}`

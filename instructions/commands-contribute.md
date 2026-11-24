@@ -8,7 +8,7 @@ requires: [commands]
 ## Add, send and follow up
 
 - `contribute({text, pages?})` adds an item to your unsent items and returns its `item` number.
-- `source({title, excerpt})` adds an exact excerpt of supporting evidence, at most 5,000 characters, and returns its `source` number. See → [[sys_source-help]].
+- `source({title, excerpt})` adds an exact excerpt of at most 5,000 characters to this memoir’s next report. Its `source` number identifies the unsent excerpt. See → [[sys_source-help]].
 - `unsent()` lists unsent items and sources; `unsent({remove:{item?, source?}})` removes one.
 - `send()` sends the unsent items: one session-report batch containing its memories and reader feedback.
 - `wait({batch})` waits for a batch's reply, pause or needed attention.

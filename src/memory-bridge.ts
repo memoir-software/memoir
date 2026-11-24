@@ -1,3 +1,4 @@
+import {deferredIndexNotice} from './startup-presentation.ts';
 import {withSystemDeliveries,systemDeliveries,doorDeliveries} from './system-delivery.ts';
 /** Ordinary memory tools. No task admission, model requests or outside tools. */
 import {contributionCommands} from './contribution-commands.ts';
@@ -132,7 +133,7 @@ export class MemoryBridge {
     const receipt=this.engine.store.effect(reader.session,key,['startup',...(deferred?['indexes deferred']:[])],()=>{
       // Pages already delivered earned reading credit, so a later change in
       // preparation still returns them rather than discarding them in a refusal.
-      const pages:any[]=[];let status=`Startup complete. Memoir: ${labels[reader.memoir]??this.installedName}. Role: ordinary assistant.${this.testMode?' Development test mode is on.':''}${deferred?' Index deferred: read it explicitly when needed; saving waits for it.':''}`;
+      const pages:any[]=[];let status=`Startup complete. Memoir: ${labels[reader.memoir]??this.installedName}. Role: ordinary assistant.${this.testMode?' Development test mode is on.':''}${deferred?' '+deferredIndexNotice(labels[reader.memoir]??this.installedName):''}`;
       load:for(const target of [reader.entry,...(this.testMode?['sys_testing']:[]),...(deferred?[]:[reader.index])])for(const item of this.engine.preparationStatus(reader.token,target))if(!item.delivered){
         if(item.id.startsWith('sys_')&&this.engine.sharedSystemBoundary(this.engine.session(reader.token)))fail('system_preparation',{missing:[{id:item.id}],nextRead:{operation:'read',arguments:{page:item.id}}});
         const result=this.engine.read(reader.token,item.id,labels);
