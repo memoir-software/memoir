@@ -6,7 +6,7 @@ import {Engine} from '../src/engine/core.ts';
 import {setup as setupLegacy,worker,extendPage,prepare,markdown,seedRequires,sendReport,source as sourceFixture,fixtureScribe,dispatcher} from './helpers.ts';
 import {proseLength,contentRevision,type Page} from '../src/pages.ts';
 import {workerTools} from '../src/runner.ts';
-import {fail,row,id} from '../src/store.ts';
+import {digest,fail,row,id} from '../src/store.ts';
 import {snapshotPages} from '../src/review-snapshots.ts';
 // Historical shared-storage fixtures use the current advisory policy; native
 // companion preparation remains explicit in the native publication suites.
@@ -254,6 +254,20 @@ test('idle dispatch writes nothing and structural review shares the memoir pool 
  }finally{e.close();}
 });
 
+test('a retained reviewer can resume the original stage packet with its public explanation and notes',()=>{
+ const {f,w}=reviewerSplitFixture(),{e}=f;try{
+  const r=review(e,w),v=start(e,r.reviewers![0]);
+  const packet=e.reviewStage(v.token);
+  assert.equal(packet.explanation,undefined);assert.ok('writerNotes' in packet);
+  const legacy=Object.fromEntries(Object.entries(packet).flatMap(([key,value])=>
+    key==='summary'?[[key,value],['explanation',packet.writerNotes]]:[[key,value]]));
+  const text=e.partText(e.session(v.token),legacy);
+  const stage=e.store.get(r.token)!;delete stage.data.reviewerPacketVersion;e.store.put(stage);
+  const resumed=e.reviewStagePart(v.token,19,800,digest(text));
+  assert.equal(resumed.text,text.slice(19,819));
+ }finally{e.close();}
+});
+
 test('review snapshot delivery enforces preparation in each independent context',()=>{
  const {f,w,old,before,groups,children}=reviewerSplitFixture(),{e,m}=f;try{
  const revision=e.store.list('revision',{parent:m.index}).find(row=>row.data.page.revision===old.revision)!;
@@ -375,7 +389,7 @@ test('one reviewer shares the writer account but has independent context and res
  // A changed candidate needs a fresh reviewer (#528).
  prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);e.draft(w.token,m.index,markdown('Index',e.store.list('draft',{actor:w.task,state:'active'}).find(d=>d.parent===m.index)!.data.body+'\n\nA further qualified explanation.',e.store.get(m.index)!.data.requires),key());
  const next=review(e,w);assert.notEqual(next.reviewers![0],v.task);assert.equal(e.tasks.status(v.task).state,'finished');const fresh=start(e,next.reviewers![0]);assert.throws(()=>e.tasks.inspect(fresh.token,v.task,true),/unavailable/);assert.throws(()=>e.publish(w.token,next.token,key()),/independent_review_required/);
- const nextPacket=e.reviewStage(fresh.token);assert.equal(nextPacket.reviewRound,2);assert.equal(nextPacket.lastReview,true);assert.notEqual(fresh.session,v.session);assert.ok(!JSON.stringify(nextPacket).includes(privateNote));assert.ok('writerNotes' in nextPacket);assert.equal(nextPacket.writerNotes,'Preserve observations under useful group introductions.');
+ const nextPacket=e.reviewStage(fresh.token);assert.equal(nextPacket.reviewRound,2);assert.equal(nextPacket.lastReview,true);assert.notEqual(fresh.session,v.session);assert.equal(nextPacket.previousFindings,null);assert.match(nextPacket.previousFindingsNote!,/available to this reviewer task/);assert.ok(!JSON.stringify(nextPacket).includes(privateNote));assert.ok('writerNotes' in nextPacket);assert.equal(nextPacket.writerNotes,'Preserve observations under useful group introductions.');
  assert.throws(()=>e.reviewVerdict(fresh.token,next.token,true,checks,key()),{code:'review_pages_unread'});assert.deepEqual(e.page(m.index),old);assert.equal(e.store.list('publication',{parent:w.task}).length,0);
  }finally{e.close();}
 });
@@ -401,7 +415,7 @@ test('intact correction rounds retain reviewer identity, feedback and exact cred
   assert.throws(()=>e.reviewVerdict(v.token,first.token,true,checks,key()),{code:'stale_review'});
   assert.throws(()=>e.reviewVerdict(v.token,second.token,true,checks,key()),{code:'stage_not_delivered'});
   const revised=e.reviewStage(v.token);assert.equal(revised.reviewRound,2);assert.equal(revised.lastReview,true);
-  assert.equal(revised.previousReview,first.token);assert.deepEqual(revised.previousFindings,checks);
+  assert.equal(revised.previousReview,first.token);assert.deepEqual(revised.previousFindings,checks);assert.equal(revised.previousFindingsNote,undefined);
   assert.deepEqual(revised.readingRequired,{old:[],proposed:[m.index]},'Only the changed proposed page needs rereading in this intact context.');
   assert.deepEqual(revised.preparationRequired,{old:[],proposed:[]});
   assert.deepEqual(revised.firstReads,[{version:'proposed',page:m.index}]);

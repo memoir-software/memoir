@@ -126,7 +126,10 @@ export class ReviewDelivery {
     const delta=r.data.dependencyDelta?{dependencyDelta:{...r.data.dependencyDelta,changed:r.data.dependencyDelta.changed.filter((c:{page:string})=>{const p=this.store.get<Page>(c.page);return p&&this.dependencies.allowed(s,p.memoir);}),
       message:'You approved previousReview, and this candidate is identical to it. changed lists every published dependency that changed since or was included unchanged in its scope, with because saying why the stage depends on it and changedParagraphs comparing old with new. Check the candidate against each change, then approve this review or withdraw with findings.'}}:{};
     const revised=r.data.dependencyDelta?()=>({}):this.compareCandidates(s,r,r.data.previousReview);
-    const packet={review:r.id,reviewScope:r.data.reviewScope??'structural',reviewRound:r.data.reviewRound??1,lastReview:r.data.reviewRound===2,rulePages:r.data.rulePages??[],previousReview:r.data.previousReview??null,previousFindings:previous?.findings??null,...delta,summary:r.data.summary,explanation:r.data.explanation,
+    const compactIntent=r.data.reviewerPacketVersion===2;
+    const packet={review:r.id,reviewScope:r.data.reviewScope??'structural',reviewRound:r.data.reviewRound??1,lastReview:r.data.reviewRound===2,rulePages:r.data.rulePages??[],previousReview:r.data.previousReview??null,previousFindings:previous?.findings??null,
+      ...(compactIntent&&r.data.previousReview&&!previous?.findings?{previousFindingsNote:'No findings from the previous review are available to this reviewer task. Assess the current stage independently.'}:{}),
+      ...delta,summary:r.data.summary,...(compactIntent?{}:{explanation:r.data.explanation}),
       ...(r.data.companions?{companions:this.dependencies.rules(r.data.companions)}:{}),
       ...(this.planDelivered(s,t,r)?{writerNotesUnchanged:true}:{writerNotes:r.data.explanation}),
       firstReads:reading.old.firstReads.length?reading.old.firstReads:reading.proposed.firstReads,

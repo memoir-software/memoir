@@ -2915,6 +2915,8 @@ export class Engine {
     if(cycle&&(!previousRound||previousRound.kind!=='review'))fail('review_history_missing');
     if(broad&&previousRound&&previousRound.data.reviewScope!=='structural')fail('review_history_incompatible','This retained review history predates mandatory editor verification. It cannot authorize publication or acquire a third review.');
     const count=cycle?.round??0;
+    // Bounded reviewer packets keep their original representation across upgrades.
+    r.data.reviewerPacketVersion=2;
     r.data.reviewRound=Math.min(2,count+1);
     if(previousRound)r.data.previousReview=previousRound.id;
     r.data.old=[...r.data.candidate.map((p:Page)=>this.store.get<Page>(p.id)?.data??null),...(r.data.retired??[])];
