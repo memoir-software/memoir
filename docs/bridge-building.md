@@ -130,6 +130,8 @@ Startup returns a context ID. Every later call carries that exact ID:
 {"command":"read","context":"c-example","arguments":{"memoir":"personal","page":"index"}}
 ```
 
+A fresh install with one connected memoir opens its index with ordinary startup. For a different starting page, send an ordered selection such as `{"command":"startup","arguments":{"pages":[{"memoir":"workshop","page":"guide"}]}}`. The result supplies the guide's mandatory preparation and then the guide. Set [client defaults](client.md#choosing-startup-pages) for repeated use.
+
 Each fresh helper or context calls startup itself, without the parent's ID.
 When an assignment already identifies the relevant memoir and its required reading, a client can defer index delivery for this context. For example, a specialist working only with the workshop memoir can use the following sequence:
 

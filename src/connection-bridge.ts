@@ -7,6 +7,7 @@ import {Check} from 'typebox/value';
 import {Engine} from './engine/core.ts';
 import {MemoryBridge,pageHeadroom,handleMemoirCommands,memoirHandle,ownerNotice} from './memory-bridge.ts';
 import {startupPresentation,type StartupPresentation} from './startup-presentation.ts';
+import {startupPagesSchema,validStartupPages,type StartupPage} from './startup-pages.ts';
 import {currentArguments} from './argument-names.ts';
 import {resolveArguments} from './handles.ts';
 import {recordUnexpectedFailure,unavailableMessage,memoirAvailability} from './availability.ts';
@@ -119,7 +120,7 @@ export class ConnectionBridge {
   }
   list(){
     return [
-      {name:'startup',description:`Deliver common system teaching and the index of ${this.name}. indexes:false leaves the index for an explicit later read. A failure remains explicit.`,inputSchema:Type.Object({indexes:Type.Optional(Type.Boolean())},{additionalProperties:false}),_meta:{'anthropic/maxResultSizeChars':pageHeadroom}},
+      {name:'startup',description:`Deliver common system teaching and the index of ${this.name}. Pass pages to select ordered {memoir,page} pairs for this call, or indexes:false to defer ordinary pages.`,inputSchema:Type.Object({indexes:Type.Optional(Type.Boolean()),pages:Type.Optional(startupPagesSchema)},{additionalProperties:false}),_meta:{'anthropic/maxResultSizeChars':pageHeadroom}},
       ...this.bridge.list().filter(t=>t.name!=='startup'),
     ];
   }
@@ -164,7 +165,11 @@ export class ConnectionBridge {
     if(pages.length)content.push({type:'text',text:[...(result.selections?['Memoir supplies required instructions first, then required memoir pages, with dependencies before dependents.']:[]),...pages.map(p=>result.selections?`Startup read: read(${JSON.stringify(p.startupRead)})\n\n${p.markdown}`:p.markdown)].join('\n\n')});
     return withSystemDeliveries({...(isError?{isError:true}:{}),content,...(result.selections?{[startupPresentation]:{announcement:0,selections,testing:!!result.testMode,partial:result.status==='partial'} satisfies StartupPresentation}:{})},pages);
   }
-  private startup(context:string,state:Context,pages:any[],deferred:boolean){
+  hostStartupPage(context:string,ref:StartupPage){
+    if(ref.memoir!==this.name)fail('invalid_arguments');
+    return this.bridge.hostInstalledPage(context,ref.page,this.labels(context));
+  }
+  private startup(context:string,state:Context,pages:any[],deferred:boolean,targets?:StartupPage[]){
     const testMode=this.testMode,name=this.name;
     try{
       const r=this.reader(context);
@@ -176,7 +181,12 @@ export class ConnectionBridge {
     let selection:any;
     try{
       const reader=this.reader(context);
-      if(!deferred)this.prepare(context,reader.index,pages);
+      if(targets){
+        for(const ref of targets){
+          const page=this.hostStartupPage(context,ref);
+          this.prepare(context,page,pages);
+        }
+      }else if(!deferred)this.prepare(context,reader.index,pages);
       const waiting=inboxStatus(this.engine.inbox(reader.token),deferred);
       selection={memoir:name,name,status:'prepared',...(memoirAvailability(this.engine.store,reader.memoir)?{availability:memoirAvailability(this.engine.store,reader.memoir)}:{}),owner:this.bridge.hostOwnerConnection(),...(waiting?{inbox:waiting}:{})};
     }catch(error){selection={connection:name,status:'failed',...this.failure(error,'startup')};}
@@ -201,10 +211,15 @@ export class ConnectionBridge {
       const args=resolveArguments(this.engine.store,current),state=this.state(context);
       // As in MemoryBridge: a resent startup delivers the receipt's pages again.
       let packet:any;
-      const deferred=args.indexes===false;
+      const targets:StartupPage[]|undefined=args.pages;
+      if(targets!==undefined){
+        if(args.indexes!==undefined||!validStartupPages(targets)||targets.some(ref=>ref.memoir!==this.name))fail('invalid_arguments');
+        this.bridge.hostRefuseIds(context,'startup',args);
+      }
+      const deferred=args.indexes===false||targets?.length===0;
       // The effect input keeps its earlier shape, so a retried key still matches.
-      const receipt=this.engine.store.effect(this.startupActor(context),key,['startup',[this.name],...(deferred?['indexes deferred']:[])],()=>{
-        packet=this.startup(context,state,pages,deferred);
+      const receipt=this.engine.store.effect(this.startupActor(context),key,['startup',[this.name],...(deferred?['indexes deferred']:[]),...(targets?[targets]:[])],()=>{
+        packet=this.startup(context,state,pages,deferred,targets);
         return {startup:state.startup,pages:pages.map(p=>({connection:p.connection,page:p.page}))};
       });
       if(packet)return packet;

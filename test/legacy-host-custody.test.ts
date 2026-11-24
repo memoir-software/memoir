@@ -1,6 +1,6 @@
 /** Synthetic historical-envelope grammar checks, not released v0.3 custody.
  * A real current contribution supplies identity/effect/delivery structure. Only
- * the copied packet API fields and native-only startup presentation metadata
+ * the copied packet API fields, startup selection capability and native startup presentation
  * are adapted to the historical grammar; opaque
  * result bytes, teaching hashes, request signatures and effects stay exact.
  * No legacy execution, conversion, installation or replay is established. */
@@ -55,6 +55,8 @@ async function fixture(options:{historicalEnvelope?:boolean;retainStartupMetadat
       for(const contract of [p.contract,p.discovery,p.sharedTeaching?.source].filter(Boolean)){
         assert.equal(contract.api,'0.4');assert.equal(contract.version,null);contract.api='0.3';
       }
+      assert.equal(p.discovery.startupPages,true);
+      delete p.discovery.startupPages;
       if(Object.hasOwn(p,'startup')){
         assert.equal(r.data.command,'startup');
         if(!options.retainStartupMetadata)delete p.startup;
@@ -62,8 +64,9 @@ async function fixture(options:{historicalEnvelope?:boolean;retainStartupMetadat
       store.put(r);
       const restored=structuredClone(store.get(r.id)!);
       for(const contract of [restored.data.packet.contract,restored.data.packet.discovery,restored.data.packet.sharedTeaching?.source].filter(Boolean))contract.api='0.4';
+      restored.data.packet.discovery.startupPages=before.data.packet.discovery.startupPages;
       if(Object.hasOwn(before.data.packet,'startup'))restored.data.packet.startup=before.data.packet.startup;
-      assert.deepEqual(restored,before,'Only the declared API grammar and native startup presentation fields changed.');
+      assert.deepEqual(restored,before,'Only the declared API grammar and native startup fields changed.');
     }
     const retained=store.get(packetKey)!;assert.equal(retained.data.packet.requestId,request.requestId);assert.equal(retained.data.signature,accepted.data.signature);assert.deepEqual(retained.data.packet.result,accepted.data.packet.result);
     if(options.packet){options.packet(retained.data.packet);store.put(retained);}
@@ -130,6 +133,7 @@ for(const [name,packet] of [
  ['excess teaching',(p:any)=>p.teaching=Array.from({length:1025},()=>({page:'sys_purpose',revision:'0'.repeat(64),presentation:'0'.repeat(64)}))],
  ['empty identity',(p:any)=>p.identities[0].name=''],
  ['wrong home',(p:any)=>p.identities[0].memoir='different-memoir'],
+ ['native startup capability',(p:any)=>p.discovery.startupPages=true],
  ['wrong discovery account',(p:any)=>p.discovery.participant='different-account'],
  ['wrong discovery home',(p:any)=>p.discovery.identity='different-memoir'],
  ['wrong discovery teaching',(p:any)=>p.discovery.teaching='0'.repeat(64)],

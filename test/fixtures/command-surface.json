@@ -212,12 +212,35 @@
     },
     {
      "name": "startup",
-     "description": "Deliver common system teaching and the index of memoir. indexes:false leaves the index for an explicit later read. A failure remains explicit.",
+     "description": "Deliver common system teaching and the index of memoir. Pass pages to select ordered {memoir,page} pairs for this call, or indexes:false to defer ordinary pages.",
      "inputSchema": {
       "type": "object",
       "properties": {
        "indexes": {
         "type": "boolean"
+       },
+       "pages": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "memoir",
+          "page"
+         ],
+         "properties": {
+          "memoir": {
+           "type": "string",
+           "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+          },
+          "page": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 1024
+          }
+         },
+         "additionalProperties": false
+        },
+        "maxItems": 64
        }
       },
       "additionalProperties": false

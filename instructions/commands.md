@@ -11,7 +11,7 @@ Your host shows Memoir as one tool, `memoir`. Each call names a command and its 
 
 ## Start and read
 
-- `startup({indexes?})` delivers your role's system teaching and each configured memoir's index, with any preparation you have not read. Call it first in every context, including a helper or fresh context, and read every page it returns. `indexes:false` leaves each index for an explicit later read; saving there waits for it.
+- `startup({})` delivers system teaching and the client's starting pages. A fresh one-memoir install opens its index. For one call, `startup({pages:[{memoir:"work",page:"shipping"}]})` replaces the defaults with your ordered pages and their unread mandatory preparation. `indexes:false` defers ordinary pages. Each fresh context or helper calls startup for itself and reads the complete result. Saving to a memoir waits for reading its index.
 - `read({page})` delivers one whole page by its displayed name, such as `index`, or lists missing preparation without bodies; choose each prerequisite read separately.
 - `find({query, limit?, offset?})` returns previews of the best-matching pages, 5 unless `limit` asks for up to 20, when navigation has not located a subject. If they do not settle it, continue with `nextOffset`. A preview is not a read.
 - `preparation({page})` lists the pages a page needs first, in order, and whether you have already read each.
