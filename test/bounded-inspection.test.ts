@@ -369,6 +369,7 @@ test('bounded writer overviews from both previous formats retain their continuat
   const w=worker(e,m.memoir);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
   e.draft(w.token,m.index,markdown('Index',note('A fictional retained note.')),key());
   const prepared=e.publicationPrepare(w.token,'Retain','Check the exact candidate.',[],key(),[],false,'pages');
+  assert.equal(prepared.overviewReadRequired,true);assert.equal(prepared.requiredFullPages,0);
   const overview=e.publicationReviewPart(w.token,prepared.token);
   assert.ok(overview.complete);
   const earlier=JSON.parse(overview.text);
@@ -455,17 +456,30 @@ test('structural adaptive review creates one reviewer and retains independent ap
   step='deliver the exact candidate to the original writer';
   const writerTools=guarded(e,w.token,'editor');
   const prepared=await invoke(writerTools,'publication_review',{summary:'Reorganize',explanation:'Fictional review protocol check.',sources:[],bounded:true});
-  assert.equal(prepared.reviewers.length,1);assert.equal(prepared.requiredFullPages,1);
+  assert.equal(prepared.reviewers.length,1);assert.equal(prepared.overviewReadRequired,true);assert.equal(prepared.requiredFullPages,1);
   assert.deepEqual(prepared.reviewerWaits,[{operation:'task_wait',arguments:{task:prepared.reviewers[0]}}]);
   const overview=await invoke(writerTools,'publication_review_part',prepared.next.arguments);
   assert.equal(overview.complete,true);
-  assert.equal(JSON.parse(overview.text).structure.unchanged,true);
+  const r=JSON.parse(overview.text),token=resolveHandle(e.store,r.token) as string;
+  assert.equal(r.structure.unchanged,true);
+  const fields=Object.keys(r);
+  for(const field of ['warnings','incomingLinks'])assert.ok(fields.indexOf(field)>=0&&fields.indexOf(field)<fields.indexOf('structure'));
+  // Active v3 tokens keep structure immediately after retired, including across a partial read.
+  const {structure,...other}=r;
+  const legacy=Object.fromEntries(Object.entries(other).flatMap(([key,value])=>
+    key==='retired'?[[key,value],['structure',structure]]:[[key,value]]));
+  const oldText=JSON.stringify(legacy),record=e.store.get(token)!;
+  record.data.writerOverviewVersion=3;e.store.put(record);
+  const retained=e.publicationReviewPart(w.token,token,19,100,digest(oldText));
+  assert.equal(retained.text,oldText.slice(19,119));
+  record.data.writerOverviewVersion=4;e.store.put(record);
+  assert.equal(e.publicationReviewPart(w.token,token).complete,true);
   let map=await invoke(writerTools,'publication_review_part',{token:prepared.token,structure:true,limit:50}),mapText=map.text;
   while(map.next){map=await invoke(writerTools,map.next.operation,map.next.arguments);mapText+=map.text;}
   assert.equal(JSON.parse(mapText).structure.pages[0].body,'changed');
-  const r=JSON.parse(overview.text);assert.deepEqual(r.reviewers,prepared.reviewers);
+  assert.deepEqual(r.reviewers,prepared.reviewers);
   assert.deepEqual(r.reviewerWaits,prepared.reviewerWaits);assert.equal(r.requiredFullPages,prepared.requiredFullPages);
-  r.token=resolveHandle(e.store,r.token);
+  r.token=token;
   assert.equal(r.candidate[0].inspectionRequired,true);assert.equal(e.store.list('task').filter(t=>t.data.role==='reviewer').length,1);
   await openCandidatePage(guarded(e,w.token,'editor'),r.token,'facts');
   step='require independent approval before publication';
