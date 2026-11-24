@@ -215,7 +215,7 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
           }catch(error){
             if(!(error instanceof RangeError)||error.message!=='startup_output_budget')throw error;
             entries.delete(entryKey(connection));
-            return complete(refusal('startup_output_budget','This selection exceeded the remaining startup output budget. Read its prerequisites and page individually in this context.'));
+            return complete(refusal('startup_output_budget','This selection exceeded the remaining startup output budget. Call startup with indexes:false in this same client context, then read the prerequisites and page individually.'));
           }
         });}catch(error){
           // Reader/namespace/startup caches are disposable, unlike the database.

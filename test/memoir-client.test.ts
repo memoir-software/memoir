@@ -12,6 +12,7 @@ import {Engine} from '../src/engine/core.ts';
 import {loadSystem} from '../src/system.ts';
 import {createMemoryService} from '../src/memory-service.ts';
 import {MemoirClient,HttpCommandBackend,type CommandBackend} from '../src/memoir-client.ts';
+import {pageHeadroom} from '../src/memory-bridge.ts';
 import {createCommandApi,repeatableRead} from '../src/command-api.ts';
 import {createClientMcp,createClientService} from '../src/client-mcp.ts';
 import {digest,row} from '../src/store.ts';
@@ -108,6 +109,33 @@ test('a bounded startup selection commits no credit for a page outside the outpu
     const retried=await api.command(a.a.token,{contract,alias:'alpha',input,startupBudget:200000,acknowledge:capped.requestId});
     assert.match(text(retried.result),/Exact fictional Alpha/);
   }finally{await a.stop();}
+});
+
+test('a nearly full startup keeps its delivered index, bounds later notices and can resume a second account',async()=>{
+  const a=await fixture('Alpha'),b=await fixture('Beta');
+  try{
+    const client=new MemoirClient([{name:'alpha',backend:a.backend},{name:'beta',backend:b.backend}]);
+    const alpha={memoir:'alpha',page:'index'},beta={memoir:'beta',page:'index'};
+    const ordinary=await client.call({command:'startup',arguments:{pages:[alpha]}});
+    const fill=(unit:typeof a,extra:number)=>{
+      const index=unit.e.store.get(unit.m.index)!;
+      index.data.body+='x'.repeat(extra)+' End of fictional index.';
+      index.data.revision=contentRevision(index.data);unit.e.store.put(index);
+    };
+    fill(a,pageHeadroom-JSON.stringify(ordinary.content).length-10000);
+    fill(b,15000);
+    const pages=[alpha,beta,...Array.from({length:60},(_,i)=>({memoir:'alpha',page:'missing-guide-'+i}))];
+    const result=await client.call({command:'startup',arguments:{pages}});
+    assert.match(text(result),/End of fictional index/);
+    assert.match(text(result),/startup_output_budget/);
+    assert.match(text(result),/Remaining startup selections were deferred/);
+    assert.match(text(result),/Startup partially complete/);
+    assert.ok(JSON.stringify(result.content).length<=pageHeadroom);
+    assert.equal(b.e.store.db.prepare('SELECT COUNT(*) n FROM credits WHERE page=?').get(b.m.index)!.n,0);
+    const c=context(result);
+    assert.match(text(await client.call({command:'startup',context:c,arguments:{indexes:false}})),/Startup complete/);
+    assert.match(text(await client.call({command:'read',context:c,arguments:beta})),/Exact fictional Beta[\s\S]+End of fictional index/);
+  }finally{await a.stop();await b.stop();}
 });
 
 test('deferred indexes, progressive preparation and contribution destinations remain enforced',async()=>{

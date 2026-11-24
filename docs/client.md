@@ -184,7 +184,7 @@ For a single task, supply `pages` in the startup call. The next ordinary startup
 {"command":"startup","arguments":{"pages":[{"memoir":"team","page":"shipping"}]}}
 ```
 
-The result includes each target's required preparation, starting with its unread ancestors. An empty list or `indexes:false` defers all ordinary pages. If a page is unavailable, read the partial result before using any successful selection. After an interruption, repeat the page selection with the same context to continue it. If a selection exceeds the output budget, read its prerequisites and target individually.
+The result includes each target's required preparation, starting with its unread ancestors. An empty list or `indexes:false` defers all ordinary pages. If a page is unavailable, read the partial result before using any successful selection. After an interruption, repeat the page selection with the same context to continue it. If a selection exceeds the output budget, call startup with `indexes:false` in the same context to initialize any remaining accounts, then read its prerequisites and target individually.
 
 ## Bound unavailable connections
 

@@ -393,7 +393,13 @@ export class MemoirClient {
         ?connections.map(connection=>({connection}))
         :[...selected.map(target=>({connection:this.connections.find(c=>c.name===target.memoir),target})),
           ...connections.filter(c=>!selected.some(ref=>ref.memoir===c.name)).map(connection=>({connection}))];
+      // Once notices also consume the reserved space, finish with one recovery
+      // instruction. Sending more selections could credit pages the host cuts off.
+      const remaining=()=>pageHeadroom-JSON.stringify(composeStartup(content,state!.progress?.startup,false)).length-8192;
       for(const {connection,target} of plan){
+        if(selected!==undefined&&remaining()<=0){
+          failed++;content.push(text('Remaining startup selections were deferred at the output limit.'));break;
+        }
         if(!connection){failed++;content.push(...refusal('memoir_unavailable',`No configured connection named ${target!.memoir}. Other selections remain usable.`).content);continue;}
         const contract=contracts.get(connection.name)!;
         if(contract.status==='rejected'){failed++;content.push(...this.failure(connection.name,contract.reason).content);continue;}
@@ -408,8 +414,7 @@ export class MemoirClient {
             arguments:target?{pages:[target]}:selected!==undefined||connection.startup===false?{indexes:false}:args});
           // Leave room for notices from every remaining selection. The server
           // checks the actual serialized result before committing its reading credit.
-          const remaining=()=>Math.max(0,pageHeadroom-JSON.stringify(composeStartup(content,state!.progress?.startup,false)).length-8192);
-          const budget=()=>target?remaining():undefined;
+          const budget=()=>target?Math.max(0,remaining()):undefined;
           let out=await this.exchange(state,connection,request(),Math.min(deadline,deadlineAfter(clientTimeouts.startupConnectionMs)),contract.value,undefined,budget());
           const recovery=recoveredOutput(out);if(recovery)return recovery;
           // Startup alone may automatically read missing system requirements.
