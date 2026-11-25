@@ -78,6 +78,11 @@ def prepare(root, channel, expected):
         atlas = code / "visualizations/atlas"
         for command in (["npm", "ci", "--no-audit", "--no-fund"], ["npm", "run", "build"]):
             subprocess.run(command, cwd=atlas, check=True, stdout=sys.stderr)
+        if (code / "clients/build.mjs").is_file():
+            packages = private(slot / "client-packages", True, True)
+            subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=code / "clients", check=True, stdout=sys.stderr)
+            for name in ("mcp", "atlas", "orb", "obsidian"):
+                subprocess.run(["node", "clients/build.mjs", name, packages / name], cwd=code, check=True, stdout=sys.stderr)
         record(stamp, selected)
     selected = read(stamp)
     code = slot if channel == "development" else slot / "next"
@@ -186,7 +191,40 @@ def executable(path, args, extra=' "$@"'):
     save(path, ("#!/bin/sh\numask 077\nexec " + shlex.join(list(map(str, args))) + extra + "\n").encode(), 0o700)
 
 
-def prepare_menu(generation, connection, viewer_config, settings_path, code, node):
+def independent_settings(root, code, node, connection, menu_path):
+    # Keep credentials in their original private file, including for older
+    # installations. Relative lifecycle paths continue to resolve beside it.
+    original = read(connection)
+    js = """import {resolveClientSettings} from './src/client-config.ts';
+import {readPrivateConfiguration} from './src/private-configuration.ts';
+const path=process.argv[1], config=resolveClientSettings(readPrivateConfiguration(path),false,path);
+process.stdout.write(JSON.stringify(config.connections));"""
+    accounts = result(node, "--input-type=module", "-e", js, connection, cwd=code)
+    account_file = (connection.parent / original["accountsFile"]).absolute() if "accountsFile" in original else connection
+    private(account_file)
+    directory = private(root / "client-settings", True, True)
+    base = {"accountsFile": str(account_file), "accounts": [a["name"] for a in accounts]}
+    menu = read(menu_path) if menu_path else {}
+    obsidian = dict(base)
+    if menu.get("obsidianFolder"):
+        obsidian["vault"] = menu["obsidianFolder"]
+    if "obsidianMemoirs" in menu:
+        obsidian["memoirs"] = menu["obsidianMemoirs"]
+    mcp = {**base, "startup": [a["name"] for a in accounts if a.get("startup", True)]}
+    if "startupPages" in original:
+        mcp["startupPages"] = original["startupPages"]
+    paths = {}
+    for name, values in (("atlas", base), ("orb", base), ("obsidian", obsidian), ("mcp", mcp)):
+        path = directory / (name + ".json")
+        if name == "mcp" and "accountsFile" in original:
+            path = connection
+        elif not path.exists() and not path.is_symlink():
+            record(path, values)
+        paths[name] = private(path)
+    return paths, read(account_file)["connections"]
+
+
+def prepare_menu(generation, connection, viewer_config, settings_path, code, node, signed_accounts=None):
     if not settings_path:
         return viewer_config, None
     settings_path = private(settings_path)
@@ -194,20 +232,21 @@ def prepare_menu(generation, connection, viewer_config, settings_path, code, nod
     atlas = settings["atlas"]
     manifest = Path(atlas["connection"]).expanduser().resolve(strict=True)
     files = read(manifest)["connections"]
-    accounts = {a["name"]: a for a in read(connection)["connections"]}
-    require(isinstance(files, dict) and files.keys() == accounts.keys(), "Menu and client account selections differ.")
+    accounts = {a["name"]: a for a in (signed_accounts if signed_accounts is not None else read(connection)["connections"])}
+    require(isinstance(files, dict) and (files.keys() <= accounts.keys() if signed_accounts is not None
+            else files.keys() == accounts.keys()), "Menu and client account selections differ.")
     resolved = {}
     for name, filename in files.items():
         path = (manifest.parent / filename).resolve(strict=True)
         old = read(path)
         require(old["token"] == accounts[name]["token"], "Menu and client sign-ins differ.")
-        if viewer_config != connection:
+        if signed_accounts is None and viewer_config != connection:
             require(old["endpoint"] == accounts[name]["endpoint"], "Older viewer cannot follow the selected route.")
         resolved[name] = str(path)
     view = generation / "menu-accounts.json"
     binding = {"connections": resolved}
-    if viewer_config == connection:
-        binding["stdioConfiguration"] = str(connection)
+    if signed_accounts is not None or viewer_config == connection:
+        binding["stdioConfiguration"] = str(viewer_config)
     record(view, binding)
     subprocess.run([node, "--input-type=module", "-e",
                     "import {loadConnection} from './visualizations/atlas/server.mjs'; loadConnection(process.argv[1])",
@@ -302,8 +341,16 @@ def prepare_generation(root, selected, args):
             "Keep the routine backup and live unit separate.")
     generations = private(root / "generations", True, True)
     generation = private(generations / uuid.uuid4().hex, True, True)
-    viewer_config = viewers(code, node, connection, generation)
-    viewer_config, menu = prepare_menu(generation, connection, viewer_config, args.menu_settings, code, node)
+    independent = (code / "clients/build.mjs").is_file()
+    settings, accounts = {}, None
+    if independent:
+        packages = (code if selected["channel"] == "development" else code.parent) / "client-packages"
+        settings, accounts = independent_settings(root, code, node, connection, args.menu_settings)
+        (generation / "clients").symlink_to(packages, target_is_directory=True)
+    viewer_config = settings["atlas"] if independent else viewers(code, node, connection, generation)
+    viewer_config, menu = prepare_menu(generation, connection, viewer_config, args.menu_settings, code, node, accounts)
+    atlas_dir = (packages / "atlas" if independent else code) / "visualizations/atlas"
+    orb_dir = (packages / "orb" if independent else code) / "visualizations/orb"
     port = menu["port"] if menu else args.atlas_port
     require(type(port) is int and 1024 <= port <= 65535, "Select a nonprivileged Atlas port.")
     service = generation / "service"
@@ -317,18 +364,24 @@ def prepare_generation(root, selected, args):
     save(service / (backup_label + ".plist"), plistlib.dumps(plist))
     labels.append(backup_label)
     atlas_label = labels[0].rsplit(".", 1)[0] + ".atlas"
-    atlas_args = [str(node), str(code / "visualizations/atlas/server.mjs"), "--connection", str(viewer_config),
+    atlas_args = [str(node), str(atlas_dir / "server.mjs"), "--connection", str(viewer_config),
                   "--port", str(port)]
     save(service / (atlas_label + ".plist"), plistlib.dumps({
-        "Label": atlas_label, "ProgramArguments": atlas_args, "WorkingDirectory": str(code / "visualizations/atlas"),
+        "Label": atlas_label, "ProgramArguments": atlas_args, "WorkingDirectory": str(atlas_dir),
         "Umask": 63, "StandardOutPath": str(service / "atlas.out.log"), "StandardErrorPath": str(service / "atlas.err.log"),
     }))
     labels.append(atlas_label)
-    executable(generation / "client", [node, code / "src/client-main.ts", connection])
-    executable(generation / "atlas", [node, code / "visualizations/atlas/server.mjs", "--connection", viewer_config])
+    if independent:
+        executable(generation / "client", [node, packages / "mcp/bin/memoir-mcp.mjs", settings["mcp"],
+                                           "--state-for", connection])
+        executable(generation / "obsidian", [node, packages / "obsidian/clients/obsidian/export.mjs",
+                                             "--settings", settings["obsidian"]])
+    else:
+        executable(generation / "client", [node, code / "src/client-main.ts", connection])
+    executable(generation / "atlas", [node, atlas_dir / "server.mjs", "--connection", viewer_config])
     cache = private(root / "orb-cache", True, True)
-    executable(generation / "orb", [node, code / "visualizations/orb/macos-open.mjs",
-                                   "--connection", viewer_config, "--directory", cache])
+    executable(generation / "orb", [node, orb_dir / "macos-open.mjs",
+                                   "--connection", settings.get("orb", viewer_config), "--directory", cache])
     app_bundle(generation, "Orb", "#!/bin/sh\numask 077\nexec " + shlex.quote(str(generation / "orb")) + ' "$@"\n')
     opener = generation / "open-atlas.py"
     shutil.copyfile(Path(__file__).with_name("open-mac-atlas.py"), opener)
@@ -415,7 +468,8 @@ def activate(root, selected, args):
         settings = read(generation / "previous-menu-settings.json")
         require(read(settings_file) == settings, "Menu settings changed during activation.")
         # Use the stable paths also when the menu keeps settings in memory.
-        settings["atlas"].update(source=str(root / "current/code/visualizations/atlas"),
+        atlas_root = "clients/atlas" if (generation / "clients").exists() else "code"
+        settings["atlas"].update(source=str(root / "current" / atlas_root / "visualizations/atlas"),
                                  connection=str(root / "current/menu-accounts.json"), node=metadata["node"])
         record(settings_file, settings)
     application_links(root, generation, previous, menu, install=True)

@@ -66,11 +66,17 @@ export function loadConnection(path) {
   if (Object.hasOwn(v, "stdioConfiguration")) {
     if (typeof v.stdioConfiguration !== "string" || !v.connections || Array.isArray(v.connections))
       throw Error("Invalid installed menu connections.");
-    const signed = privateJSON(resolve(dirname(path), v.stdioConfiguration));
-    if (!Array.isArray(signed.connections) || signed.connections.length !== Object.keys(v.connections).length)
+    const signedPath = resolve(dirname(path), v.stdioConfiguration);
+    const input = privateJSON(signedPath);
+    const selected = Object.hasOwn(input, "accountsFile");
+    if (selected && Object.keys(input).some(key => !["accountsFile","accounts"].includes(key)))
+      throw Error("Invalid installed viewer settings.");
+    const signed = selected ? {connections: selectedAccounts(input, signedPath)} : input;
+    if (!Array.isArray(signed.connections) || (!selected && signed.connections.length !== Object.keys(v.connections).length))
       throw Error("The installed menu and client account selections differ.");
     for (const account of signed.connections) {
       const old = v.connections[account.name];
+      if (selected && !Object.hasOwn(v.connections, account.name)) continue;
       if (typeof old !== "string" || privateJSON(resolve(dirname(path), old)).token !== account.token)
         throw Error("The installed menu sign-in differs from the client. Review the selected accounts.");
     }

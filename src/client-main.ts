@@ -1,12 +1,13 @@
-/** node src/client-main.ts PRIVATE_CONFIG [--listen PORT]
+/** node src/client-main.ts PRIVATE_CONFIG [--listen PORT | --state-for PRIOR_CONFIG]
  * Local stdio by default; optional hosted loopback adapter, same coordinator. */
 import {createInterface} from 'node:readline';
 import {loadClientConfiguration} from './client-config.ts';
 import {createClientMcp,createClientService,clientDelivery} from './client-mcp.ts';
 async function main() {
   const hosted=process.argv[3]==='--listen';
-  if(hosted?process.argv.length!==5:process.argv.length!==3)throw Error('invalid_configuration');
-  const config=loadClientConfiguration(process.argv[2],hosted);
+  const reuseState=process.argv[3]==='--state-for';
+  if(process.argv.length!==(hosted||reuseState?5:3))throw Error('invalid_configuration');
+  const config=loadClientConfiguration(process.argv[2],hosted,reuseState?process.argv[4]:undefined);
   if(hosted){
     const port=Number(process.argv[4]);if(!Number.isInteger(port)||port<0||port>65535)throw Error('invalid_configuration');
     const server=createClientService(config.bundles!,config);

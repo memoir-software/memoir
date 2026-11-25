@@ -1,4 +1,5 @@
 import { dirname, resolve } from 'node:path';
+import {validStartupPages} from './startup-pages.ts';
 import { configuredUnitLifecycleRoute } from './client-route-store.ts';
 import { lifecycleEndpoint, validateLifecycleState } from './unit-lifecycle-contract.ts';
 import { commandEndpoint, commandsPath } from './command-url.ts';
@@ -16,7 +17,7 @@ export function validateAccounts(value:any, standard=false):void {
     if(typeof name!=='string'||!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(name)||name==='system'||names.has(name))bad();
     if(typeof token!=='string'||!token||token.length>8192)bad();
     if(identity!==undefined&&(typeof identity!=='string'||!identity||identity.length>256))bad();
-    if(startup!==undefined&&(standard||typeof startup!=='boolean'))bad();
+    if(startup!==undefined&&(typeof startup!=='boolean'))bad();
     if(lifecycle!==undefined){
       if(typeof lifecycle!=='string'||!lifecycle||!identity||placement!==undefined||endpoint!==undefined)bad();
     } else {
@@ -50,12 +51,13 @@ export function selectedAccounts(settings:any,settingsPath:string):any[] {
   const file=resolve(dirname(settingsPath),settings.accountsFile);
   if(file===resolve(settingsPath))bad();
   const input=readPrivateConfiguration(file);
-  if(!fields(input,['connections']))bad();
+  if(!fields(input,['connections'],['startupPages'])||input.startupPages!==undefined&&!validStartupPages(input.startupPages))bad();
   validateAccounts(input.connections,true);
   const available=new Map<string,any>(input.connections.map((account:any)=>[account.name,account]));
   const selection=settings.accounts.map((name:unknown)=>{
     if(typeof name!=='string'||!available.has(name))return bad();
-    return available.get(name);
+    const {startup:_legacyStartup,...account}=available.get(name);
+    return account;
   });
   return resolveAccounts(selection,file);
 }

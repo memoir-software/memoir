@@ -53,10 +53,11 @@ async function main(){
   if(!values.settings)throw Error('Supply --settings PRIVATE_FILE.');
   const path=resolve(values.settings), settings=readPrivateConfiguration(path);
   if(!settings || Object.keys(settings).some(k=>!['accountsFile','accounts','vault','memoirs'].includes(k))||
-    !(typeof settings.vault==='string' && settings.vault) ||
-    (settings.memoirs!==undefined && (!Array.isArray(settings.memoirs)||!settings.memoirs.length||
+    (settings.memoirs!==undefined && (!Array.isArray(settings.memoirs)||
       !settings.memoirs.every(id=>typeof id==='string' && id)||new Set(settings.memoirs).size!==settings.memoirs.length)))
     throw Error('Invalid Obsidian settings.');
+  if(settings.memoirs?.length===0){console.log('No memoirs selected.');return;}
+  if(typeof settings.vault!=='string'||!settings.vault)throw Error('Set vault in the Obsidian settings to an existing directory.');
   const accounts=selectedAccounts(settings,path), catalog=new Map(), homes=new Set(), errors=[];
   let complete=true;
   for(const account of accounts){

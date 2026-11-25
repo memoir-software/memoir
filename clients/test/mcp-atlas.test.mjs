@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn, execFile} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp, realpath, rm, writeFile} from 'node:fs/promises';
+import {access, mkdtemp, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -36,7 +36,8 @@ test('independent MCP and Atlas packages select different accounts from the same
   const atlasSettings=await config('atlas.json',{accountsFile:'accounts.json',accounts:['north']});
   for(const name of ['mcp','atlas']) await exec(process.execPath,[builder,name,join(dir,name+'-pkg')]);
   const call={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'memoir',arguments:{command:'startup'}}};
-  const mcp=spawn(process.execPath,['bin/memoir-mcp.mjs',mcpSettings],{cwd:join(dir,'mcp-pkg')});
+  const priorSettings=await config('prior.json',{connections:[accounts[1]]});
+  const mcp=spawn(process.execPath,['bin/memoir-mcp.mjs',mcpSettings,'--state-for',priorSettings],{cwd:join(dir,'mcp-pkg')});
   t.after(()=>mcp.kill());
   const lines=createInterface({input:mcp.stdout})[Symbol.asyncIterator]();
   mcp.stdin.write(JSON.stringify(call)+'\n');
@@ -46,6 +47,18 @@ test('independent MCP and Atlas packages select different accounts from the same
   assert.doesNotMatch(text,/north/);
   const exited=once(mcp,'exit'); mcp.stdin.end();
   assert.equal((await exited)[0],0);
+  await access(priorSettings+'.state/contexts.sqlite');
+  await assert.rejects(access(mcpSettings+'.state/contexts.sqlite'),{code:'ENOENT'});
+  const context=text.match(/Context ID: ([^ .]+)/)[1];
+  const resumed=await exec(process.execPath,['--input-type=module','-e',`
+    import {loadClientConfiguration} from './src/client-config.ts';
+    const {client}=loadClientConfiguration(process.argv[1],false);
+    try {
+      const reply=await client.call({command:'read',context:process.argv[2],arguments:{memoir:'south',page:'index'}});
+      if(reply.isError||!reply.content.some(p=>p.text?.includes('# south / index')))process.exitCode=1;
+    }finally{client.close();}
+  `,priorSettings,context],{cwd:fileURLToPath(new URL('../../',import.meta.url))});
+  assert.equal(resumed.stdout,'');
   const atlas=spawn(process.execPath,['visualizations/atlas/server.mjs','--settings',atlasSettings],{cwd:join(dir,'atlas-pkg')});
   t.after(()=>atlas.kill());
   const output=createInterface({input:atlas.stdout})[Symbol.asyncIterator]();

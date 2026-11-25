@@ -58,9 +58,9 @@ export function resolveClientSettings(input:any,hosted:boolean,path:string) {
   validateClientConfiguration(resolved,hosted);
   return resolved;
 }
-export function loadClientConfiguration(path:string,hosted:boolean):{client?:MemoirClient;bundles?:ClientBundle[];publicUrl?:string;oauthDatabase?:string} {
+export function loadClientConfiguration(path:string,hosted:boolean,stateConfiguration=path):{client?:MemoirClient;bundles?:ClientBundle[];publicUrl?:string;oauthDatabase?:string} {
   const config=resolveClientSettings(readPrivateConfiguration(path),hosted,path);
-  const statePath=join(dirname(path),basename(path)+'.state','contexts.sqlite');
+  const statePath=join(dirname(stateConfiguration),basename(stateConfiguration)+'.state','contexts.sqlite');
   const store=(connections:any[],token='stdio')=>new ClientStateStore(statePath,createHash('sha256').update(JSON.stringify([token,
     connections.map(c=>[c.name,c.endpoint,c.token,c.identity??null,...(c.placement?[c.placement]:[])]).sort((a,b)=>a[0].localeCompare(b[0]))])).digest('hex'));
   if(!hosted)return {client:configuredClient(config.connections,store(config.connections),config.startupPages)};

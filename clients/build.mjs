@@ -1,5 +1,6 @@
 // Build one relocatable client in a new directory. Its runtime only needs Node.
 import { build } from 'esbuild';
+import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rename, rm, writeFile, lstat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,6 +62,7 @@ try {
     chunkNames: 'clients/common/shared-[hash]',
     banner: { js: "import {createRequire as memoirRequire} from 'node:module'; const require = memoirRequire(import.meta.url);" },
   });
+  if (existsSync(join(root, 'RELEASE'))) await copyFile(join(root, 'RELEASE'), join(stage, 'RELEASE'));
   await copyFile(join(root, 'node_modules/yaml/LICENSE'), join(stage, 'YAML-LICENSE'));
   if (mcp) {
     await copyFile(join(root, 'node_modules/jose/LICENSE.md'), join(stage, 'JOSE-LICENSE'));
