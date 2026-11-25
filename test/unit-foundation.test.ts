@@ -50,7 +50,10 @@ test('native batch and account observations use host availability without privat
   assert.deepEqual(owner.processingHealth.problems,[{task,state:'resource_paused'},{scope:'private_processing',state:'resource_paused'}]);
   assert.doesNotMatch(JSON.stringify(owner),/PRIVATE/);assert.deepEqual([e.store.writes,host.writes],writes);
   const member=e.createCredential(m.memoir,'Member'),visible=accountMonitor(e,member.token,{view:'open'}) as any;
-  assert.deepEqual(visible.processingHealth.problems,[{task,state:'resource_paused'}]);assert.doesNotMatch(JSON.stringify(visible),/PRIVATE/);
+  // This member did not submit the owner's paused report. Health must not
+  // disclose its task ID, even though both accounts use the same processor.
+  assert.deepEqual(visible.processingHealth.problems,[]);assert.deepEqual(visible.requests,[]);
+  assert.ok(!JSON.stringify(visible).includes(task));assert.doesNotMatch(JSON.stringify(visible),/PRIVATE/);
   e.setResource('simulation',true);assert.equal(e.batches.wait(f.s.token,batch).progress,'queued');
   assert.equal((accountMonitor(e,f.owner.token,{view:'open'}) as any).processingHealth.state,'no_recorded_problem');
   assert.equal(e.store.list('resource').length,0);assert.equal(host.list('dogfood-context').length,0);
