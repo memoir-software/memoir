@@ -57,6 +57,21 @@ function single(value) {
 }
 export function loadConnection(path) {
   const v = privateJSON(path);
+  // An installed menu may keep its named sign-in files for selecting an
+  // activity link while both viewers follow the same current stdio routes.
+  if (Object.hasOwn(v, "stdioConfiguration")) {
+    if (typeof v.stdioConfiguration !== "string" || !v.connections || Array.isArray(v.connections))
+      throw Error("Invalid installed menu connections.");
+    const signed = privateJSON(resolve(dirname(path), v.stdioConfiguration));
+    if (!Array.isArray(signed.connections) || signed.connections.length !== Object.keys(v.connections).length)
+      throw Error("The installed menu and client account selections differ.");
+    for (const account of signed.connections) {
+      const old = v.connections[account.name];
+      if (typeof old !== "string" || privateJSON(resolve(dirname(path), old)).token !== account.token)
+        throw Error("The installed menu sign-in differs from the client. Review the selected accounts.");
+    }
+    v.connections = signed.connections;
+  }
   if (v.connections) {
     if (typeof v.connections !== "object")
       throw Error("Invalid named connections.");

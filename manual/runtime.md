@@ -493,6 +493,10 @@ Slow-operation observations and warnings are not a watchdog, a semantic-health c
   no scheduled job. [Founding](cutover.md#versions-and-updates) states its
   preservation boundary. Installed scheduling, off-server copying and broader
   restoration remain unfinished.
+  A [complete macOS installation](../docs/release-install.md#install-or-update-a-complete-mac-installation)
+  selects one stable or verified development revision for a local reader, processor,
+  scheduled backup, signed-in stdio client and both viewer apps. Its update keeps
+  the prior release and checks the unit's lifecycle before switching.
   A private [database capture](../docs/unit-backup.md) preserves one selected
   native database without updating teaching, settling tasks or rotating backups.
   It uses a consistent SQLite snapshot and validates its incomplete output before
