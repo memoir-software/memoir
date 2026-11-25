@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer,type RequestListener} from 'node:http';
 import {once} from 'node:events';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {createCommandEndpoint} from '../src/command-endpoint.ts';
 import {HttpCommandBackend} from '../src/command-http.ts';
 import {generateKeyPairSync} from 'node:crypto';
@@ -46,7 +48,18 @@ test('private operator checks both pins, exact custody and staged bytes, without
   const selected=file(input),issue=(phase:string)=>command('unit-private-challenge',source,selected,phase);
   const answer=(ticket:unknown)=>command('unit-private-answer',mac,file(ticket));
   const prep=(reply:unknown)=>command('unit-private-prepare',source,selected,file(reply));
-  const ticket=await issue('reserved'),reply=await answer(ticket);
+  const profile=file({source,request:input});
+  const service=(action:string,value:unknown)=>spawnSync(process.execPath,
+    [fileURLToPath(new URL('../src/unit-private-source.ts',import.meta.url)),profile,action],
+    {input:JSON.stringify(value),maxBuffer:8*1024*1024});
+  const call=(action:string,value:unknown)=>{
+    const result=service(action,value);assert.equal(result.status,0,result.stderr.toString());
+    return JSON.parse(result.stdout.toString());
+  };
+  assert.notEqual(service('challenge',{phase:'reserved',source:mac}).status,0);
+  assert.notEqual(service('file',{path:join(source,'unit.sqlite')}).status,0);
+  assert.notEqual(service('file',{commitment:'0'.repeat(64),index:0}).status,0);
+  const ticket=call('challenge',{phase:'reserved'}),reply=await answer(ticket);
   const fresh=await issue('reserved');assert.notEqual(fresh.challenge.nonce,ticket.challenge.nonce);
   await assert.rejects(prep({...reply,ticket:fresh}),{code:'handover_destination_proof'});
   await assert.rejects(prep({...reply,ticket:{...ticket,expires:ticket.expires+100}}),{code:'handover_private_challenge'});
@@ -57,9 +70,18 @@ test('private operator checks both pins, exact custody and staged bytes, without
   const changed=file({...input,operation:'different'});await assert.rejects(command('unit-private-challenge',source,changed,'reserved'));
   await assert.rejects(command('unit-prepare',source,selected),{code:'operation_key_reused'});
   openUnitEngine(source).close();
-  const pkg=await prep(reply);assert.equal(pkg.movement,null);assert.deepEqual(await prep(await answer(fresh)),pkg);
+  const pkg=call('prepare',reply);assert.equal(pkg.movement,null);assert.deepEqual(await prep(await answer(fresh)),pkg);
   assert.throws(()=>openUnitEngine(source),{code:'unit_fenced'});
   const packed=file(pkg),inventory=await command('unit-private-inventory',mac,packed);
+  for(const [index,entry] of inventory.files.entries()){
+    const result=service('file',{commitment:inventory.commitment,index});
+    assert.equal(result.status,0,result.stderr.toString());
+    assert.deepEqual(result.stdout,readFileSync(join(pkg.directory,entry.path)));
+  }
+  for(const message of [{commitment:inventory.commitment,index:-1},{commitment:inventory.commitment,index:inventory.files.length},
+    {commitment:'0'.repeat(64),index:0},{commitment:inventory.commitment,index:0,path:'../other/unit.sqlite'}]){
+    const response=service('file',message);assert.notEqual(response.status,0);assert.equal(response.stdout.length,0);
+  }
   const changedPkg=structuredClone(pkg);changedPkg.signed.document.files[0].path='../outside';
   await assert.rejects(command('unit-private-inventory',mac,file(changedPkg)));
   await assert.rejects(command('unit-verify',packed),{code:'handover_private_only'});
@@ -74,7 +96,7 @@ test('private operator checks both pins, exact custody and staged bytes, without
   assert.throws(()=>openUnitEngine(mac));
   const proof=await answer(stagedTicket);
   await assert.rejects(command('unit-private-confirm',source,selected,file(reply)),{code:'handover_private_challenge'});
-  const permit=await command('unit-private-confirm',source,selected,file(proof));
+  const permit=call('confirm',proof);
   await assert.rejects(command('unit-private-activate',mac,activateRequest,file({...permit,document:{...permit.document,commitment:'0'.repeat(64)}})),{code:'handover_private_activation'});
   const activate=()=>command('unit-private-activate',mac,activateRequest,file(permit));
   const active=await activate(),opened=openUnitEngine(mac);
@@ -83,14 +105,22 @@ test('private operator checks both pins, exact custody and staged bytes, without
     const placement={memoir:unit.memoir,publicKey,generation:2,placement:reservation.successor.placement,address:{sequence:0,endpoint}};
     const client=new HttpCommandBackend(endpoint,participant.token,placement);
     await assert.rejects(client.contract());assert.deepEqual(requests,[undefined],'a different loopback service receives no credential');
+    const {loadConnection,accountResponse}=await import(new URL('../visualizations/atlas/server.mjs',import.meta.url).href);
+    const accounts=loadConnection(file({connections:[{name:'workshop',identity:unit.memoir,placement,token:participant.token,endpoint}]}));
+    const viewer=accounts.routes.get('workshop');assert.ok(viewer);
+    await assert.rejects(accountResponse(viewer,{operation:'contract'},fetch,AbortSignal.timeout(1000)));
+    assert.equal(requests.at(-1),undefined,'viewer checks the placement before sending the saved account');
+    requests.pop();
     handler=createCommandEndpoint(opened,{delegated:{endpoint,issuers:[]}});
     await client.contract();assert.deepEqual(requests.slice(1),[undefined,'Bearer '+participant.token]);
+    assert.equal((await accountResponse(viewer,{operation:'contract'},fetch,AbortSignal.timeout(1000))).status,200);
+    assert.deepEqual(requests.slice(-2),[undefined,'Bearer '+participant.token]);
     opened.fund(unit.memoir,7,'later-write');
     const before=opened.store.db.prepare('SELECT * FROM records ORDER BY id').all();
     assert.deepEqual(await activate(),active);assert.deepEqual(opened.store.db.prepare('SELECT * FROM records ORDER BY id').all(),before);
   }finally{opened.close();}
   const receipt=file(active.receipt);
-  assert.deepEqual(await command('unit-retire',source,receipt),await command('unit-retire',source,receipt));
+  assert.deepEqual(call('retire',active.receipt),await command('unit-retire',source,receipt));
   await assert.rejects(command('unit-movement-notice',mac),{code:'handover_private_only'});
   const routes=join(root,'source','routes.sqlite');
   await command('unit-route-pin',routes,file({...predecessor,placement:inspectUnitHostReservation(source,unit).placement.placement}));

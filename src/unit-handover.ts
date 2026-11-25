@@ -163,7 +163,7 @@ export function inspectPrivatePackage(directory:string,pkg:UnitHandoverPackage){
 }
 function verifyPackage(pkg:UnitHandoverPackage,pin:UnitPlacementTrust) {
   const r=verifyPackageMetadata(pkg,pin);
-  inspectHandoverSnapshot(pkg.directory,pkg.signed.document.files,pkg.signed.document.unit,r.operation);
+  inspectHandoverSnapshot(pkg.directory,pkg.signed.document.files,pkg.signed.document.unit,r.operation,r.mode==='private-pull');
   return r;
 }
 /** A dedicated credential-free endpoint calls this helper. Only an administrator
@@ -227,14 +227,14 @@ async function prepare(directory:string,input:HandoverPreparation,reply?:Private
       if(!same(base(pkg.signed.document),r))fail('operation_key_reused');
       // Revalidate the current source too; a copied old receipt is no freshness proof.
       const db=new DatabaseSync(join(directory,'unit.sqlite'),{readOnly:true});
-      try{inventoryHandoverFiles(directory,db,unit,r.operation);}finally{db.close();}
+      try{inventoryHandoverFiles(directory,db,unit,r.operation,r.mode==='private-pull');}finally{db.close();}
       // The receipt preserves the original possession observation. This is
       // not fresh endpoint authentication or permission to forward credentials.
       ensureDirectory(operationDirectory);immutable(request,r);immutable(complete,pkg);return pkg;
     }
     if(existsSync(complete))fail('handover_host_commitment_missing');
     let db=new DatabaseSync(join(directory,'unit.sqlite'),{readOnly:true});
-    try{inventoryHandoverFiles(directory,db,unit);}finally{db.close();}
+    try{inventoryHandoverFiles(directory,db,unit,undefined,r.mode==='private-pull');}finally{db.close();}
     ensureDirectory(operationDirectory);immutable(request,r);
     const offer:UnitHandoverOffer={format:'memoir-handover-offer-1',...r};
     const permission=privatePermission??await challengeEndpoint({document:offer,signature:signature(offer,authority.privateKey)},'reserved');
@@ -243,8 +243,8 @@ async function prepare(directory:string,input:HandoverPreparation,reply?:Private
     db=new DatabaseSync(join(directory,'unit.sqlite'),{readOnly:true});
     const target=join(operationDirectory,`snapshot-${randomUUID()}`);
     let files:HandoverFile[];
-    try{files=buildHandoverFiles(directory,target,inventoryHandoverFiles(directory,db,unit,r.operation));}finally{db.close();}
-    inspectHandoverSnapshot(target,files,unit,r.operation);
+    try{files=buildHandoverFiles(directory,target,inventoryHandoverFiles(directory,db,unit,r.operation,r.mode==='private-pull'));}finally{db.close();}
+    inspectHandoverSnapshot(target,files,unit,r.operation,r.mode==='private-pull');
     const statement:UnitHandoverStatement={format:'memoir-handover-1',...r,unit,files,commitment:digest(JSON.stringify({unit,files}))};
     const movement={format:'memoir-movement-1' as const,...r,handover:digest(JSON.stringify(statement)),commitment:statement.commitment};
     const pkg:UnitHandoverPackage={directory:target,signed:{document:statement,signature:signature(statement,authority.privateKey)},permission,
@@ -338,7 +338,7 @@ async function activate(directory:string,input:ActivationInput,permit?:PrivatePe
     if(!install){
       const target=join(directory,'handover-in','install-'+randomUUID());ensureDirectory(target);
       for(const file of pkg.signed.document.files){if(file.path.startsWith('durable/'))ensureDirectory(join(target,'durable'));copyPrivate(join(directory,'handover-in','received',file.path),join(target,file.path));}
-      inspectHandoverSnapshot(target,pkg.signed.document.files,pkg.signed.document.unit,r.operation);
+      inspectHandoverSnapshot(target,pkg.signed.document.files,pkg.signed.document.unit,r.operation,r.mode==='private-pull');
       const unit:UnitDescriptor={...pkg.signed.document.unit,generation:r.successor.generation,lifecycle:'active'};
       const db=new DatabaseSync(join(target,'unit.sqlite'));
       try{

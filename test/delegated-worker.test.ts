@@ -15,12 +15,13 @@ import {grantDelegatedReading,revokeDelegatedReading,publicSigningKey,type Deleg
 import {RemoteWorkerReads,loadRemoteWorkerReads,type RemoteWorkerConnection} from '../src/remote-worker-client.ts';
 import {workerTools} from '../src/runner.ts';
 import {worker,markdown} from './helpers.ts';
+import {bindUnitPlacementAuthority,reserveUnitHandoverDestination,issuePrivateChallenge,answerPrivateChallenge,preparePrivateHandover,confirmPrivateStage,activatePrivateHandover,stageUnitHandover,retireUnitHandoverSource} from '../src/unit-handover.ts';
 import {digest,row,MemoirError} from '../src/store.ts';
 import {contentRevision} from '../src/pages.ts';
 import {WorkerReadHolders} from '../src/worker-read-holder.ts';
 const id=()=>crypto.randomUUID();
-async function fixture(){
-  let clock=Date.parse('2026-10-25T12:00:00Z');
+async function fixture(holdersInUnit=false){
+  let clock=holdersInUnit?Date.now()-3600_000:Date.parse('2026-10-25T12:00:00Z');
   const dir=realpathSync(mkdtempSync(join(tmpdir(),'memoir-delegated-worker-')));
   chmodSync(dir,0o755); // Supported credential container; its holder child stays private.
   const make=(name:string)=>{const {engine:e,unit}=createUnitEngine(join(dir,name),name,id(),{now:()=>new Date(clock).toISOString()});const m={memoir:unit.memoir,index:unit.ordinary.root,editor:unit.editor.scope},a=e.createAccount(m.memoir,'Fictional owner',true);e.fund(m.memoir,100000,id());return {e,m,a};};
@@ -39,12 +40,13 @@ async function fixture(){
   const config:DelegatedConfiguration={endpoint:'https://unused-local-issuer.invalid/v1/commands',issuers:[{memoir:local.m.memoir,kid:'finance-key',privateJwk:signingKey,routes:[{target:source.m.memoir,endpoint:sourceConfig.endpoint,grant}]}]};
   const routes:RemoteWorkerConnection[]=[{from:local.m.memoir,name:'company',target:source.m.memoir,endpoint:sourceConfig.endpoint,grant}];
   server.on('request',()=>requests++);
-  const options={privateStateRoot:dir,configuration:()=>config};
+  const holderRoot=holdersInUnit?join(dir,'Finance'):dir;
+  const options={privateStateRoot:holderRoot,configuration:()=>config};
   const connect=()=>local.e.remoteReads=new RemoteWorkerReads(local.e,()=>routes,options);connect();
-  const holderFiles=()=>readdirSync(join(dir,'worker-read-holders')).filter(f=>f.endsWith('.json')).map(f=>join(dir,'worker-read-holders',f));
+  const holderFiles=()=>readdirSync(join(holderRoot,'worker-read-holders')).filter(f=>f.endsWith('.json')).map(f=>join(holderRoot,'worker-read-holders',f));
   const holders=()=>holderFiles().map(f=>JSON.parse(readFileSync(f,'utf8')));
   return {dir,local,source,config,sourceConfig,routes,grant,connect,issues:()=>issues,requests:()=>requests,advance:(seconds:number)=>clock+=seconds*1000,holderFiles,holders,
-    close:async()=>{signing.mock.restore();await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});local.e.close();source.e.close();rmSync(dir,{recursive:true,force:true});}};
+    close:async()=>{signing.mock.restore();await new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections();});if(local.e.store.db.isOpen)local.e.close();source.e.close();rmSync(dir,{recursive:true,force:true});}};
 }
 function page(f:Awaited<ReturnType<typeof fixture>>,name:string,body:string,requires:string[]=[],parent=f.source.m.index){const {e,m}=f.source;const p={id:'p_'+id().replaceAll('-',''),memoir:m.memoir,name,title:name,parent,requires,links:[],body,revision:'',updated:e.now()};p.revision=contentRevision(p);e.store.put(row('page',p.id,m.memoir,p));const ancestor=e.store.get(parent)!;ancestor.data.links.push({target:p.id,door:false});ancestor.data.body+=`\n\n[[${name}]] explains ${name}.`;ancestor.data.revision=contentRevision(ancestor.data);e.store.put(ancestor);return p.id;}
 function calls(e:Engine,w:ReturnType<typeof worker>,delivery?:any){
@@ -226,4 +228,49 @@ test('timed-out private holder loading starts no late issuance or remote request
     release(holder);await new Promise<void>(resolve=>setImmediate(resolve));
     assert.equal(f.issues(),1);assert.equal(f.requests(),requests);assert.deepEqual(f.holders()[0],holder);
   }finally{t.mock.timers.reset();await f.close();}
+});
+
+test('private pull retains a finished signed read as history over two moves, with its expired holder left at origin',async()=>{
+  const f=await fixture(true);
+  try{
+    const source=join(f.dir,'Finance'),a=f.local,w=worker(a.e,a.m.memoir);
+    await calls(a.e,w)('read',{memoir:'company',page:'index'});
+    await calls(a.e,w)('draft_list',{});
+    await calls(a.e,w)('task_finish',{outcome:'success',completion:'Checked the fictional Company index.'});
+    const history=()=>['worker-remote','worker-reading-route','worker-read-authority'].flatMap(kind=>a.e.store.list(kind));
+    const original=history(),holderFile=f.holderFiles()[0],holder=readFileSync(holderFile);
+    const signKey=async()=>exportJWK((await generateKeyPair('ES256',{extractable:true})).privateKey);
+    let from=source,predecessor=bindUnitPlacementAuthority(source,{memoir:a.m.memoir,generation:1,privateKey:await signKey()});
+    a.e.close();
+    for(const generation of [2,3]){
+      const parent=join(f.dir,'host-'+generation);mkdirSync(parent,{mode:0o700});
+      const to=join(parent,'Finance'),privateKey=await signKey(),endpoint='http://127.0.0.1:4327/v1/commands';
+      const reservation=reserveUnitHandoverDestination(to,{mode:'private-pull',memoir:a.m.memoir,operation:id(),predecessor,
+        successor:{generation,publicKey:publicSigningKey(privateKey),endpoint},privateKey});
+      const request={memoir:a.m.memoir,generation:generation-1,operation:reservation.operation,successor:reservation.successor,processesStopped:true as const};
+      const answer=(phase:'reserved'|'staged')=>answerPrivateChallenge(to,issuePrivateChallenge(from,request,phase));
+      if(generation===2){
+        const held=JSON.parse(holder.toString());
+        writeFileSync(holderFile,JSON.stringify({...held,authorization:{...held.authorization,expiresAt:Math.floor(Date.now()/1000)+900}}));
+        await assert.rejects(preparePrivateHandover(from,request,answer('reserved')),{code:'handover_runtime_unsupported'});
+        writeFileSync(holderFile,holder);
+        renameSync(holderFile,holderFile+'.orphan');
+        await assert.rejects(preparePrivateHandover(from,request,answer('reserved')),{code:'handover_runtime_unsupported'});
+        renameSync(holderFile+'.orphan',holderFile);
+      }
+      const pkg=await preparePrivateHandover(from,request,answer('reserved'));
+      assert.ok(pkg.signed.document.files.every(x=>!x.path.includes('holder')));
+      stageUnitHandover(to,pkg);
+      const activated=await activatePrivateHandover(to,{memoir:a.m.memoir,operation:request.operation,
+        commitment:pkg.signed.document.commitment,processesStopped:true},confirmPrivateStage(from,request,answer('staged')));
+      retireUnitHandoverSource(from,activated.receipt);
+      assert.throws(()=>openUnitEngine(from),{code:'unit_fenced'});
+      assert.equal(existsSync(join(to,'worker-read-holders')),false);
+      assert.deepEqual(readFileSync(holderFile),holder);
+      a.e=openUnitEngine(to);
+      assert.deepEqual(history(),original);assert.throws(()=>a.e.session(w.token),{code:'unavailable'});
+      if(generation===2)a.e.close();
+      from=to;predecessor={memoir:a.m.memoir,generation,publicKey:publicSigningKey(privateKey)};
+    }
+  }finally{await f.close();}
 });
