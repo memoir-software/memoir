@@ -230,7 +230,7 @@ test('timed-out private holder loading starts no late issuance or remote request
   }finally{t.mock.timers.reset();await f.close();}
 });
 
-test('private pull retains a finished signed read as history over two moves, with its expired holder left at origin',async()=>{
+test('private pull retains a finished signed read as history over two moves, with its expired holder left at origin',async t=>{
   const f=await fixture(true);
   try{
     const source=join(f.dir,'Finance'),a=f.local,w=worker(a.e,a.m.memoir);
@@ -251,6 +251,18 @@ test('private pull retains a finished signed read as history over two moves, wit
       const answer=(phase:'reserved'|'staged')=>answerPrivateChallenge(to,issuePrivateChallenge(from,request,phase));
       if(generation===2){
         const held=JSON.parse(holder.toString());
+        const live=t.mock.method(Date,'now',()=>held.authorization.expiresAt*1000-1000);
+        try{await assert.rejects(preparePrivateHandover(from,request,answer('reserved')),{code:'handover_runtime_unsupported'});}
+        finally{live.mock.restore();}
+        const active=openUnitEngine(from);
+        try{
+          const read=active.store.list('worker-remote')[0],route=active.store.list('worker-reading-route')[0];
+          for(const [original,changed] of [[read,{...read,data:{...read.data,pending:{}}}],[route,{...route,parent:'another-task'}]]){
+            active.store.put(changed);
+            try{await assert.rejects(preparePrivateHandover(from,request,answer('reserved')),{code:'handover_runtime_unsupported'});}
+            finally{active.store.put(original);}
+          }
+        }finally{active.close();}
         writeFileSync(holderFile,JSON.stringify({...held,authorization:{...held.authorization,expiresAt:Math.floor(Date.now()/1000)+900}}));
         await assert.rejects(preparePrivateHandover(from,request,answer('reserved')),{code:'handover_runtime_unsupported'});
         writeFileSync(holderFile,holder);

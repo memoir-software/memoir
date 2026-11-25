@@ -1,7 +1,7 @@
 /** Closed, direct signed worker reads can travel as immutable database history.
  * Their private holders stay with the generation that created them. */
 import type {DatabaseSync} from 'node:sqlite';
-import {existsSync,lstatSync,readdirSync} from 'node:fs';
+import {lstatSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {decodeJwt,decodeProtectedHeader} from 'jose';
 import {storedRow} from './content.ts';
@@ -101,7 +101,7 @@ function expiredHolder(path:string,h:ClosedHolder) {
 }
 export function checkWorkerHolderCustody(directory:string,current:Map<string,ClosedHolder>,prior:Map<string,ClosedHolder>) {
   const dir=join(directory,'worker-read-holders'),available=new Set<string>();
-  if(existsSync(dir)){
+  if(lstatSync(dir,{throwIfNoEntry:false})){
     privateDirectory(dir);
     if(lstatSync(dir).uid!==process.getuid?.())unsupported();
     for(const name of readdirSync(dir))available.add(name);
