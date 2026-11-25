@@ -5,7 +5,7 @@ import {createPrivateKey,createPublicKey,randomBytes,sign,verify} from 'node:cry
 import type {JWK} from 'jose';
 import {validateSigningKey} from './private-configuration.ts';
 import {commandEndpoint,commandsPath} from './command-url.ts';
-import {fail} from './store.ts';
+import {fail} from './core-primitives.ts';
 export interface UnitPlacementTrust {memoir:string;generation:number;publicKey:JWK;}
 /** A successor's endpoint is its initial address, signed by its predecessor. */
 export interface UnitSuccessor {generation:number;publicKey:JWK;endpoint:string;placement:string;}

@@ -2748,7 +2748,7 @@ export class Engine {
         const m=this.memoir(id).data;
         items.push({id,name:String(m.name).slice(0,1024),kind:m.kind,index:m.index,home:id===home,tree:m.kind!=='system'});
       }
-      return {format:'memoir-catalog-1' as const,access:this.ownsForInspection(credential,home)?'owner' as const:'member' as const,items,next:more?items.at(-1)!.id:null,readingCredit:false};
+      return {format:'memoir-catalog-1' as const,reportAudience:'submitter-or-owner' as const,access:this.ownsForInspection(credential,home)?'owner' as const:'member' as const,items,next:more?items.at(-1)!.id:null,readingCredit:false};
     });
   }
   private ownsForInspection(credential:string,home:string) {

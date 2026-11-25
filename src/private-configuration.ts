@@ -4,7 +4,7 @@ import {createPrivateKey,createPublicKey,sign,verify} from 'node:crypto';
 import {parseDocument} from 'yaml';
 import type {JWK} from 'jose';
 import {privateFile} from './private-files.ts';
-import {fail} from './store.ts';
+import {fail} from './core-primitives.ts';
 const bad=()=>fail('delegated_configuration');
 const object=(v:any)=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const fields=(v:any,required:string[],optional:string[]=[])=>object(v)&&required.every(k=>Object.hasOwn(v,k))&&Object.keys(v).every(k=>[...required,...optional].includes(k));

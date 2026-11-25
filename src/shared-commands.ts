@@ -1,3 +1,4 @@
+import {remoteReadCommands} from './command-contract.ts';
 /** Commands outside AIs and Memoir's own workers both offer: one catalogue,
  * whose definitions the bridge (memory-bridge.ts) and the runner (runner.ts)
  * both take (#742). Where the two audiences' descriptions or arguments differ
@@ -28,8 +29,7 @@ export interface SharedCommand {
   execute(e:Engine,token:string,args:any,labels?:Record<string,string>):unknown;
 }
 /** The runner's set when `internal`, the bridge's otherwise. */
-export const remoteReadCommands=new Set(['archives','read','preparation','find','page_history','history_read','passage_history','publication_read',
-  'source_locate','source_passage','source_read','source_read_part','source_reference']);
+export {remoteReadCommands} from './command-contract.ts';
 export function sharedCommands(internal:boolean,remote=false,archiveAvailable=true,writerChanges=false):SharedCommand[] {
   // Outside arguments refuse empty strings; workers' never have.
   const text=()=>internal?Type.String():Type.String({minLength:1});

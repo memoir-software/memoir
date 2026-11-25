@@ -4,7 +4,7 @@ import {existsSync,readdirSync,readFileSync,renameSync,unlinkSync} from 'node:fs
 import {basename,dirname,isAbsolute,join,resolve,sep} from 'node:path';
 import {checkedPath,privateDirectory,privateFile,syncDirectory} from './private-files.ts';
 import {parsePrivateConfiguration,readPrivateConfiguration} from './private-configuration.ts';
-import {validateClientConfiguration} from './client-config.ts';
+import {validateClientConfiguration,resolveClientSettings} from './client-config.ts';
 import {deliveryBytes,deliveryDirectory,deliveryKey,publishDelivery} from './local-delivery.ts';
 import {ownLocalInstance,removeStaleOwner} from './local-ownership.ts';
 import {digest,fail} from './store.ts';
@@ -27,13 +27,20 @@ const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const names=['receipt.json','receipt.json.new','configuration.json','configuration.json.new'];
 const activation='Configuration only. A running MCP client process, hosted or stdio, still uses its loaded configuration. Restart it to activate a replacement; stop it when retiring its configuration. Verify access afterwards. Backend credentials, OAuth and context state are unchanged.';
 
-function request(input:any):ClientConfigurationRequest {
+function validateSettings(config:any,hosted:boolean,path:string){
+  // Inline legacy installation can stage a route store before it is available.
+  // Split settings always bind to an already-existing, operator-selected accounts file.
+  if(hosted?config?.bundles?.some?.((b:any)=>b && Object.hasOwn(b,'accountsFile')):config && Object.hasOwn(config,'accountsFile'))
+    resolveClientSettings(config,hosted,path);
+  else validateClientConfiguration(config,hosted);
+}
+function request(input:any,path:string):ClientConfigurationRequest {
   if(!input||typeof input!=='object'||Array.isArray(input)||
     Object.keys(input).sort().join()!=='configuration,expectedHash,mode'||
     !['hosted','stdio'].includes(input.mode)||input.expectedHash!==null&&!hash(input.expectedHash))fail('client_configuration_request');
   // Validate the serialized form too: exactly the JSON runtime loading will see.
   const normalized=parsePrivateConfiguration(deliveryBytes(input));
-  if(normalized.configuration!==null)validateClientConfiguration(normalized.configuration,normalized.mode==='hosted');
+  if(normalized.configuration!==null)validateSettings(normalized.configuration,normalized.mode==='hosted',path);
   return {mode:normalized.mode,expectedHash:normalized.expectedHash,configuration:normalized.configuration};
 }
 function outsideBackendAndState(parent:string,code:string){
@@ -73,7 +80,7 @@ function preflight(target:string,r:ClientConfigurationRequest){
   const raw=bytes(target),before=raw===null?null:digest(raw);
   if(before!==r.expectedHash)fail('client_configuration_changed');
   // A correct digest is not authority to overwrite some other private artifact.
-  if(raw!==null)validateClientConfiguration(parsePrivateConfiguration(raw),r.mode==='hosted');
+  if(raw!==null)validateSettings(parsePrivateConfiguration(raw),r.mode==='hosted',target);
   return before;
 }
 function auxiliaryPaths(target:string,r:ClientConfigurationRequest,requestPath?:string){
@@ -103,12 +110,12 @@ function result(target:string,key:string,after:string|null,current:string|null){
 }
 /** Inspection neither reserves a key nor creates state or contacts a backend. */
 export function previewClientConfiguration(path:string,input:ClientConfigurationRequest,options:{requestPath?:string}={}){
-  const r=request(input),target=location(path);requestLocation(target,options.requestPath);auxiliaryPaths(target,r,options.requestPath);const before=preflight(target,r);
+  const target=location(path),r=request(input,target);requestLocation(target,options.requestPath);auxiliaryPaths(target,r,options.requestPath);const before=preflight(target,r);
   return {applied:false,path:target,mode:r.mode,before,after:r.configuration===null?null:digest(deliveryBytes(r.configuration)),activation};
 }
 export function changeClientConfiguration(path:string,key:string,input:ClientConfigurationRequest,hooks:ClientConfigurationHooks={}){
   if(!deliveryKey(key))fail('invalid_client_configuration_key');
-  const r=request(input),target=location(path),root=target+'.admin',requestHash=digest(deliveryBytes(r)),
+  const target=location(path),r=request(input,target),root=target+'.admin',requestHash=digest(deliveryBytes(r)),
     after=r.configuration===null?null:digest(deliveryBytes(r.configuration));
   requestLocation(target,hooks.requestPath);
   // Correctable input/current-state failures do not spend a new operation key.

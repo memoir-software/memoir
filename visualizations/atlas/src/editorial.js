@@ -334,11 +334,11 @@ export function createEditorial({container, call, openPage, supportsEditorial = 
     }
     if (route.kind === "events") {
       heading(box, "Recorded events");
-      tabs(box, route.raw ? "all" : "work", [
+      const data = await monitor("events", {id:route.id, raw:!!route.raw, ...start});
+      if (!data.statusEvents) tabs(box, route.raw ? "all" : "work", [
         ["work", "Work events", () => change({...route, raw:false, before:undefined})],
         ["all", "Include model inputs", () => change({...route, raw:true, before:undefined})],
       ]);
-      const data = await monitor("events", {id:route.id, raw:!!route.raw, ...start});
       list(box, data.events, e => row(label(e.type), compact(e.preview, 120), time(e.at),
         () => go({kind:"event", id:route.id, seq:e.seq, heading:label(e.type)})),
         "No event details are available for this task.");

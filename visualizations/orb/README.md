@@ -1,5 +1,7 @@
 # Memoir Orb
 
+[Run the independent client and select its accounts](../../docs/independent-clients.md).
+
 Pages grow out from the index as lights. Branches show parentage, fine arcs show other page links, and small motes beside a page represent cited footnotes (up to six, or nine at the index). Region colors distinguish branches. Page size reflects text length and descendants. Recent changes and measured account readership contribute to brightness. The disc has a slowly turning ring of fine dust, and a slow, shallow shimmer runs outward along every branch. The same amber-based palette is used in every memoir.
 
 Orb draws itself outward from the index when it opens, and keeps moving at rest: a bright spark runs to a page that changed recently, and small motes drift along branches and across the links between pages. The motes, the dust and the far background stars are decorative; sparks come from the memoir's data.

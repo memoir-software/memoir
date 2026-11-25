@@ -46,12 +46,7 @@ remote account for tests. No default personal instance or credential is assumed.
 
 The stateless authenticated `monitor` account command supplies `open`, `done`,
 `request`, `task`, `events` and chunked `event` observations. It creates no AI
-session or reading credit and performs no processing operation. The `open`,
-`done` and `request` views show every account's sent (`pending` or `replied`)
-memory and report requests to the authenticated account's
-memoir, plus that account's own held and withdrawn drafts (D-557). Other
-accounts' drafts and editor- or guidance-memoir requests are never shown; the
-memoir's public scribe work completes the observation.
+session or reading credit and performs no processing operation. The memoir owner can read each submitted report in that memoir, including reports from internal workers. Other accounts see their own submitted reports. The report detail includes its wording, item outcomes, published destinations and reply. The work timeline shows recorded actions and timestamps. Source submissions, worker drafts, raw model inputs, provider diagnostics and private editor work keep their separate audiences. Held or unsent items are available through their own account operations.
 Every request summary carries `submitter: {name, you}`: the submitting account
 record's name, `A Memoir scribe` or `Memoir's editor` for internal workers'
 reports, or `Unknown member` when that record is missing, and whether it is the

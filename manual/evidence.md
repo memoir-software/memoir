@@ -145,7 +145,7 @@ A task’s access does not determine what it may publish. Ordinary publications 
 
 #### Whole scribe work and its audience
 
-New report submissions, including the sender’s testimony, are private processing evidence. The assigned report task receives them across sessions. An assigned publication reviewer can inspect evidence selected for its candidate. Other readers see published pages, their selected evidence and request status. Raw reports, unpublished source selections, working drafts and transcripts of tasks processing this intake stay restricted. The sender can obtain its answer with `wait`. A report’s public editorial observations must stand alone without exposing the original. Earlier reports retain their original inspection rights.
+Reports belong to their submitting account in the destination memoir. The memoir owner can inspect all its submitted reports, including those from scribes and editors. An ordinary account can inspect its own reports. This applies to both current and earlier submissions. The report includes the submitted wording, handling status, item outcomes, published destinations and reply. Its processing timeline identifies recorded actions and their times. The assigned scribe receives the complete intake. Unpublished source attachments, drafts, raw model I/O and private editor work have separate processing audiences. A publication reviewer can inspect the evidence selected for its candidate. Readers can follow the published pages and admitted evidence.
 
 Ordinary-page companions are readable by that memoir’s audience. Private editor memory retains its separate audience.
 
@@ -216,7 +216,7 @@ For non-text material, the source is a faithful textual representation of the re
 
 Access checks precede search ranking, metadata and lookup results. Unknown and restricted records should receive equivalent refusals so private descriptions and matches do not leak. A reference never grants access to a private parent or another memoir.
 
-The sender can follow its batch and receive its reply. The assigned scribe receives the complete submission. Other authorized readers can see handling status, published pages and the evidence admitted with them. An editorial observation carries the scribe’s account of the result and the affected item numbers. Earlier batches retain their historical audience, including the per-task history and account inspection they previously allowed.
+The sender and the memoir owner can follow a submitted report and read its reply. Published pages, admitted evidence and public editorial observations remain readable through their usual interfaces. A relationship to a publication grants no right to inspect another account’s report.
 
 Unsent items belong to their author. A held batch remains visible to its account until sent or discarded. Working records of tasks handling restricted intake stay within that task’s processing audience. Later account membership and revoked connections require explicit administrative/history rules; neither silently erase retained sources nor expose formerly private records by inference.
 

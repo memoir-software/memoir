@@ -15,6 +15,10 @@ import type {Engine} from './engine/core.ts';
 
 export interface MonitorQuery {view:'open'|'done'|'request'|'task'|'events'|'event';id?:string;before?:number;event?:number;offset?:number;raw?:boolean;}
 const workerRoles=['report','reviewer'];
+// Status events exposed for submitted work. Their payloads can include source
+// text, worker deliberations and provider records, so project only the timeline.
+const reportEvents = ['task_launched','batch_read','item_confirmed','reply','completed',
+  'session_opened','publication','curation_issue','handoff','failed','cessation','alarm'];
 const ended=['finished','stopped','failed'];
 const title=(v:unknown)=>String(v??'').slice(0,240);
 
@@ -33,6 +37,7 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
     if(a?.kind!=='account'||a.state!=='active')fail('unavailable');
     const memoir=store.get(a.memoir);
     if(memoir?.kind!=='memoir'||memoir.data.kind==='editor')fail('unavailable');
+    const owner=a.data.owner===true && engine.designatedOwner(a.memoir).id===a.id;
     const availability=memoirAvailability(store,a.memoir);
     if(availability?.state==='unavailable')return {format:'memoir-monitor-1',release,version,observedAt:new Date().toISOString(),memoir:{id:a.memoir,name:memoir.data.name},availability,processingHealth:{state:'attention_required',message:availability.message,...(instance?processorLiveness(instance):{processor:'unobserved'}),problems:[{scope:'memoir',state:'attention_required'}],truncated:false},requests:[],workers:[],next:null,workersTruncated:false};
     // A retry whose time has passed only waits for a slot: no problem to show.
@@ -43,7 +48,19 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       if(!availabilityByResource.has(id))availabilityByResource.set(id,engine.pausedResources([id]).length>0);
       return availabilityByResource.get(id)!;
     };
-    const task=(id:string)=>{const r=store.get(id);if(r?.kind!=='task'||r.memoir!==a.memoir||!workerRoles.includes(r.data.role))fail('unavailable');return r;};
+    // Review children inherit the parent report's audience. Old and new
+    // records use the same batch -> submitting account relationship.
+    const reportBinding = `coalesce(json_extract(t.data,'$.batch'), (SELECT json_extract(p.data,'$.batch')
+      FROM records AS p WHERE p.id=t.parent AND p.kind='task' AND p.memoir=t.memoir))`;
+    const audience = owner ? '' : `AND ((${reportBinding} IS NULL AND coalesce(json_extract(t.data,'$.restrictedIntake'),0)=0)
+      OR EXISTS (SELECT 1 FROM records AS b WHERE b.id=${reportBinding} AND b.kind='batch' AND b.memoir=t.memoir AND b.actor=?))`;
+    const actor = owner ? [] : [a.id];
+    const task=(id:string)=>{
+      const r=store.db.prepare(`SELECT t.* FROM records AS t WHERE t.id=? AND t.kind='task' AND t.memoir=?
+        AND json_extract(t.data,'$.role') IN ('report','reviewer') ${audience}`).get(id,a.memoir,...actor);
+      if(!r)fail('unavailable');
+      return storedRow(store.db,r) as RecordRow;
+    };
     const processing=(r:RecordRow)=>{
       if(r.state==='finished')return null;
       if(r.state==='failed'||r.state==='stopped')return {state:'attention_required',reason:r.state==='failed'?'task_failed':'task_stopped'};
@@ -56,10 +73,12 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
     };
     const taskSummary=(r:RecordRow)=>({id:r.id,role:r.data.role,state:r.state,title:r.data.restrictedIntake?'Submitted report':title(r.data.assignment),created:r.data.created,
       activeSession:!!r.data.activeSession,paused:!!pause||r.data.processingPause?.next==='administrator_review',processing:processing(r),outcome:r.data.outcome});
-    // D-557: batches sent to a memoir are not private from its accounts.
-    // Unsent items stay private to their context.
-    const sent="kind='batch'";
-    const request=(id:string)=>{const r=store.get(id);if(r?.kind!=='batch'||r.memoir!==a.memoir)fail('unavailable');return r;};
+    const sent="kind='batch'" + (owner ? "" : " AND actor=?");
+    const request=(id:string)=>{
+      const r=store.get(id);
+      if(r?.kind!=='batch'||r.memoir!==a.memoir||(!owner && r.actor!==a.id))fail('unavailable');
+      return r;
+    };
     const names=new Map<string,string>();
     const submitter=(actor:string)=>{
       // Internal workers' accounts are named by role; show people what they are.
@@ -71,10 +90,10 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       let t:ReturnType<typeof taskSummary>|null=null;
       if(r.data.task){try{t=taskSummary(task(r.data.task));}catch{}}
       // A batch's wait reports this same status.
-      const submitted=r.data.restrictedIntake?null:r.data.items[0]?.text;
+      const submitted=r.data.items[0]?.text;
       const preview=typeof submitted==='string'?{text:title(submitted),truncated:submitted.length>240}:null;
-      return {id:r.id,kind:r.data.kind,wording:r.data.restrictedIntake?'restricted':'available',itemCount:r.data.items.length,
-        submissionPreview:preview,title:r.data.restrictedIntake?'Submitted report':preview?.text??'',state:r.state,status:handlingStatus(engine,r,now).progress,answeredAt:r.data.reply?.at??null,task:t,submitter:submitter(r.actor)};
+      return {id:r.id,kind:r.data.kind,wording:'available',itemCount:r.data.items.length,
+        submissionPreview:preview,title:preview?.text??'',state:r.state,status:handlingStatus(engine,r,now).progress,answeredAt:r.data.reply?.at??null,task:t,submitter:submitter(r.actor)};
     };
     const contentRevision=store.db.prepare('SELECT MAX(seq) AS revision FROM history_order WHERE memoir=?').get(a.memoir)!.revision??0;
     const pause=memoirAvailability(store,a.memoir);
@@ -84,10 +103,10 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
     if(q.view==='open'||q.view==='done'){
       // Visit resource identities of this audience's unfinished work, not host
       // records or private task bodies. Host state supplies availability only.
-      const scopes=[a.memoir,...(a.data.owner?[memoir.data.editor].filter((id):id is string=>typeof id==='string'):[])];
-      const ids=store.db.prepare(`SELECT DISTINCT json_extract(data,'$.resource') AS id FROM records INDEXED BY records_unfinished_tasks
+      const scopes=[a.memoir,...(owner?[memoir.data.editor].filter((id):id is string=>typeof id==='string'):[])];
+      const ids=store.db.prepare(`SELECT DISTINCT json_extract(data,'$.resource') AS id FROM records AS t INDEXED BY records_unfinished_tasks
         WHERE kind='task' AND memoir IN (SELECT value FROM json_each(?)) AND state NOT IN ('finished','failed','stopped')
-        AND json_extract(data,'$.role') IN ('report','reviewer'${a.data.owner?",'editor'":''})`).all(JSON.stringify(scopes))
+        AND json_extract(data,'$.role') IN ('report','reviewer'${owner?",'editor'":''}) ${audience}`).all(JSON.stringify(scopes),...actor)
         .map(r=>r.id).filter((id):id is string=>typeof id==='string');
       const pausedResources=engine.pausedResources(ids),paused=new Set(pausedResources);
       for(const id of ids)availabilityByResource.set(id,paused.has(id));
@@ -98,33 +117,31 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
         SELECT rowid AS cursor,*,coalesce(json_extract(data,'$.reply.at'),'') AS answered
         FROM records WHERE ${sent} AND memoir=? AND state='replied')
         SELECT * FROM finished WHERE ? IS NULL OR (answered,cursor)<(SELECT answered,cursor FROM finished WHERE cursor=?)
-        ORDER BY answered DESC,cursor DESC LIMIT 51`).all(a.memoir,q.before??null,q.before??null)
+        ORDER BY answered DESC,cursor DESC LIMIT 51`).all(...actor,a.memoir,q.before??null,q.before??null)
         :store.db.prepare(`SELECT rowid AS cursor,* FROM records WHERE ${sent} AND memoir=? AND state='pending'
-        AND rowid<? ORDER BY rowid DESC LIMIT 51`).all(a.memoir,cursor)) as any[];
+        AND rowid<? ORDER BY rowid DESC LIMIT 51`).all(...actor,a.memoir,cursor)) as any[];
       const requests=rows.slice(0,50).map(r=>requestSummary(storedRow(store.db,r)));
       // Only unfinished workers are read during regular refresh. Completed
       // request cards retain their linked task without scanning old task history.
-      const workers=done?[]:(store.db.prepare(`SELECT * FROM records INDEXED BY records_unfinished_tasks WHERE kind='task' AND memoir=? AND state NOT IN ('finished','failed','stopped')
-        AND json_extract(data,'$.role') IN ('report','reviewer') ORDER BY rowid DESC LIMIT 51`).all(a.memoir) as any[]);
+      const workers=done?[]:(store.db.prepare(`SELECT t.* FROM records AS t INDEXED BY records_unfinished_tasks WHERE kind='task' AND memoir=? AND state NOT IN ('finished','failed','stopped')
+        AND json_extract(data,'$.role') IN ('report','reviewer') ${audience} ORDER BY t.rowid DESC LIMIT 51`).all(a.memoir,...actor) as any[]);
       const workerSummaries=workers.slice(0,50).map(r=>taskSummary(storedRow(store.db,r)));
       const problemRows=store.db.prepare(`SELECT t.* FROM records AS t INDEXED BY records_unfinished_tasks
         WHERE t.kind='task' AND t.memoir=? AND t.state NOT IN ('finished','failed','stopped')
         AND json_extract(t.data,'$.role') IN ('report','reviewer')
         AND (json_extract(t.data,'$.processingPause.next')='administrator_review' OR t.state IN ('fault','stop_requested')
           OR json_extract(t.data,'$.resource') IN (SELECT value FROM json_each(?)))
-        ORDER BY t.rowid DESC LIMIT 51`).all(a.memoir,JSON.stringify(pausedResources)) as any[];
-      // Health follows this account's own requests only; other accounts'
-      // failures stay on their cards (D-557 widened the list, not the banner).
-      // Open reads the account's own page as before. A finished request adds
-      // only unfinished workers, which the memoir-wide query above covers.
-      const own=done?requests.filter(r=>r.submitter.you):(store.db.prepare(`SELECT rowid AS cursor,* FROM records
-        WHERE ${sent} AND actor=? AND memoir=? AND state='pending'
-        AND rowid<? ORDER BY rowid DESC LIMIT 50`).all(a.id,a.memoir,cursor) as any[]).map(r=>requests.find(v=>v.id===r.id)??requestSummary(storedRow(store.db,r)));
+        ${audience} ORDER BY t.rowid DESC LIMIT 51`).all(a.memoir,JSON.stringify(pausedResources),...actor) as any[];
+      // Owner cards include all accounts; other accounts' newer requests must
+      // not push the owner's own stalled work out of the health calculation.
+      const own=done||!owner?requests.filter(r=>r.submitter.you):(store.db.prepare(`SELECT * FROM records
+        WHERE kind='batch' AND actor=? AND memoir=? AND state='pending' AND rowid<? ORDER BY rowid DESC LIMIT 50`)
+        .all(a.id,a.memoir,cursor) as any[]).map(r=>requests.find(v=>v.id===r.id)??requestSummary(storedRow(store.db,r)));
       const problems=[...problemRows.slice(0,50).map(r=>taskSummary(storedRow(store.db,r))),...own.flatMap(r=>r.task&&(!ended.includes(r.task.state)||r.status==='needs_attention')?[r.task]:[])].filter(t=>t.processing);
       const unique:{task?:string;scope?:string;state:string;reason?:string;nextRetryAt?:string;attempt?:number}[]=[...new Map(problems.map(t=>[t.id,{task:t.id,...t.processing!}])).values()];
       // An owner sees only safe aggregate conditions for private care. Do not
       // load its task identifiers, assignments, transcripts or provider bodies.
-      if(a.data.owner){
+      if(owner){
         const privateHealth=store.db.prepare(`SELECT DISTINCT CASE
           WHEN json_extract(t.data,'$.processingPause.next')='administrator_review' OR t.state IN ('fault','stop_requested') THEN 'attention_required'
           WHEN json_extract(t.data,'$.resource') IN (SELECT value FROM json_each(?)) THEN 'resource_paused'
@@ -136,7 +153,7 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
         for(const p of privateHealth)if(p.state)unique.push({scope:'private_processing',state:String(p.state)});
       }
       // A system failure answer concludes the request, never its active incident.
-      if(!pause&&!unique.some(p=>p.state==='attention_required'&&!p.reason)&&store.db.prepare("SELECT 1 FROM records WHERE kind='incident' AND memoir IN (?,?) AND state='active' LIMIT 1").get(a.memoir,a.data.owner?memoir.data.editor??'':''))
+      if(!pause&&!unique.some(p=>p.state==='attention_required'&&!p.reason)&&store.db.prepare("SELECT 1 FROM records WHERE kind='incident' AND memoir IN (?,?) AND state='active' LIMIT 1").get(a.memoir,owner?memoir.data.editor??'':''))
         unique.push({scope:'processing_incident',state:'attention_required'});
       if(pause)unique.push({scope:'memoir',state:'attention_required'});
       const liveness=instance?processorLiveness(instance):{processor:'unobserved' as const};
@@ -147,23 +164,33 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
         message:(liveness.processor==='stopped'?'The processor is not running on this server: nothing is processed until an administrator starts it. ':'')+
           (pause?pause.message:unique.some(p=>p.state==='attention_required'&&!p.reason)?'Processing needs administrator attention.':unique.some(p=>p.state==='attention_required')?'Previous work ended without an answer and will not retry. Inspect the affected requests and recorded failures.':unique.some(p=>p.state==='retry_scheduled')?'Temporary provider problem; automatic retry is scheduled while the processor is running.':unique.length?'Processing is waiting for an unavailable resource.':'No processing problem is recorded for visible work.')};
       // Owner only: sizes of the whole server, which no member needs (#174).
-      const storage=a.data.owner?{storage:{...storageUsage(store.db.location()??undefined,instance),content:contentUsage(store.db),contentMaintenance:contentMaintenance(store.db)}}:{};
+      const storage=owner?{storage:{...storageUsage(store.db.location()??undefined,instance),content:contentUsage(store.db),contentMaintenance:contentMaintenance(store.db)}}:{};
       return {...base,processingHealth,...storage,inbox:inbox(store,a.id,a.memoir),requests,next:rows.length>50?rows[49].cursor:null,workers:workerSummaries,workersTruncated:workers.length>50};
     }
     if(!q.id)fail('monitor_query');
     const id=q.id;
     if(q.view==='request'){
       const r=request(id);
-      if(r.data.restrictedIntake)return {...base,request:{...requestSummary(r),items:publicReportItems(r.data)}};
       const results=r.data.confirmations?publicReportItems(r.data):[];
       const items=r.data.items.map((i:any,index:number)=>({...(results[index]??{item:i.item}),text:i.text}));
       return {...base,request:{...requestSummary(r),items,reply:r.data.reply}};
     }
     const t=task(id);
-    if(t.data.restrictedIntake){
-      if(q.view==='task')return {...base,task:taskSummary(t)};
-      if(q.view==='events')return {...base,task:taskSummary(t),events:[],next:null};
-      fail('unavailable');
+    const parent=t.parent?store.get(t.parent):undefined;
+    if(t.data.batch||t.data.restrictedIntake||(parent?.kind==='task'&&parent.memoir===t.memoir&&parent.data.batch)){
+      const summary=taskSummary(t);
+      if(q.view==='task')return {...base,task:summary};
+      const filter="subject=? AND memoir=? AND type IN (SELECT value FROM json_each(?))";
+      const params=[t.id,a.memoir,JSON.stringify(reportEvents)];
+      if(q.view==='events'){
+        const rows=store.db.prepare(`SELECT seq,type,at FROM events WHERE ${filter} AND seq<? ORDER BY seq DESC LIMIT 51`)
+          .all(...params,q.before??Number.MAX_SAFE_INTEGER);
+        return {...base,task:summary,raw:false,statusEvents:true,events:rows.slice(0,50),next:rows.length>50?rows[49].seq:null};
+      }
+      const e=store.db.prepare(`SELECT seq,type,at FROM events WHERE ${filter} AND seq=?`).get(...params,q.event??-1);
+      if(!e)fail('unavailable');
+      const text=JSON.stringify({action:e.type,at:e.at},null,2);
+      return {...base,task:summary,event:{...e,text,offset:0,totalCharacters:text.length,nextOffset:null}};
     }
     if(q.view==='task')return {...base,task:{...taskSummary(t),assignment:t.data.assignment,...(t.data.batch?{batch:t.data.batch}:{}),completion:t.data.completion}};
     if(q.view==='events'){

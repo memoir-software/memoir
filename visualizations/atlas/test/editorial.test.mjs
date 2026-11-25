@@ -41,7 +41,7 @@ test("editor investigations open first; submissions, outcomes, work and paged re
   assert.ok(calls.every(c => c.args.ids));
   await click("Your session report");
   assert.match(container.textContent, /Item 1 · Saved/);
-  assert.match(container.textContent, /original submission and reply are restricted/);
+  assert.match(container.textContent, /I added the field notes to the index/);
   await click("Open published page");
   assert.equal(opened[0][1], "fictional-northstar");
   await click("Scribe requests");
@@ -51,11 +51,9 @@ test("editor investigations open first; submissions, outcomes, work and paged re
   await click("Scribe", work);
   await click("Browse recorded events");
   assert.doesNotMatch(container.textContent, /Review the fictional/);
-  await click("Include model inputs");
-  await click("Model input");
-  assert.match(container.textContent, /Review the fictional field-note page/);
-  await click("Recorded events");
-  assert.ok(container.querySelector("button[aria-pressed=true]").textContent.includes("Include"));
+  assert.doesNotMatch(container.textContent,/Include model inputs/);
+  await click("Completed");
+  assert.match(container.textContent,/finished its report/);
 });
 
 test("page rules, issues, associated requests and editor sessions preserve their distinct meanings", async () => {

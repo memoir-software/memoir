@@ -9,7 +9,7 @@ import {randomUUID} from 'node:crypto';
 import {beforeDeadline,clientTimeouts,deadlineAfter,ConnectionTimeout} from './client-deadline.ts';
 import {refuseIdArguments} from './presentation.ts';
 import {compatible,validContract,releaseRank} from './command-contract.ts';
-import {repeatableRead} from './command-api.ts';
+import {repeatableRead} from './command-contract.ts';
 import type {CommandContract,CommandDiscovery,CommandInput,CommandPacket,CommandRequest} from './command-api.ts';
 import type {JWK} from 'jose';
 import type {AuthorizationRequest,DelegatedAuthorization} from './delegated-read-auth.ts';
@@ -20,7 +20,7 @@ import {commandEndpoint} from './command-http.ts';
 export {HttpCommandBackend} from './command-http.ts';
 import {validSystemDelivery,validSharedTeaching,type SharedTeaching,type TeachingView,type SystemDelivery} from './system-delivery.ts';
 import {validStartupPages,type StartupPage} from './startup-pages.ts';
-import {pageHeadroom} from './memory-bridge.ts';
+import {pageHeadroom} from './command-contract.ts';
 import {validStartupPresentation,collectStartup,composeStartup,type StartupSummary} from './startup-presentation.ts';
 export interface CommandBackend {
   /** Optional synchronous local disposition check, never a network health probe. */

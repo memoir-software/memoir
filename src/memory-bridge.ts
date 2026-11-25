@@ -1,3 +1,4 @@
+import {pageHeadroom} from './command-contract.ts';
 import {deferredIndexNotice} from './startup-presentation.ts';
 import {withSystemDeliveries,systemDeliveries,doorDeliveries} from './system-delivery.ts';
 /** Ordinary memory tools. No task admission, model requests or outside tools. */
@@ -23,7 +24,7 @@ const text=()=>Type.String({minLength:1}), optional=Type.Optional;
 const strings=()=>Type.Array(text());
 // Public paused status follows the same memoir-wide authority as admission.
 const meaning=(progress:Progress,store:Engine['store'],memoir:string)=>progress==='paused'&&memoirAvailability(store,memoir)?.message||progressMeaning[progress];
-export const pageHeadroom=200_000;
+export {pageHeadroom} from './command-contract.ts';
 /** Commands whose handle already names the memoir, by handle field: `memoir`
  * may be omitted, and a supplied one must still match (#304, #711). */
 export const handleMemoirCommands:Record<string,string>={wait:'batch',task_inspect:'task',task_history:'task',task_history_event:'task'};

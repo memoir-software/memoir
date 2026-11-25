@@ -610,7 +610,7 @@ function renderReaderChildren() {
     );
 }
 const reading = createReading({container:$("#reading-view"), call:(command,args,signal) => api(command,args,signal,""), openPage:id => inspectFrom("reading",id)});
-const editorial = createEditorial({container:$("#activity-view"), call:api, supportsEditorial:() => modern,
+const editorial = createEditorial({container:$("#activity-view"), call:api, supportsEditorial:() => modern && owner,
   openPage:(id,memoirId) => inspectFrom("activity",id,memoirId)});
 
 function activate(next) {
@@ -678,12 +678,13 @@ async function connect(openActivity = false) {
   $("#refresh").disabled = false;
   const mapReady = navigate();
   try {
-    let after;
+    let after, reports = false;
     do {
       const catalog = await api("memoirs",{limit:100,...(after ? {after} : {})},signal);
       if (signal.aborted) return;
       if (!Array.isArray(catalog.items)) throw Error("The server did not return its library catalog.");
       libraries.push(...catalog.items);
+      reports = catalog.reportAudience === "submitter-or-owner";
       modern = ["owner","member"].includes(catalog.access);
       owner = modern ? catalog.access === "owner" : libraries.some(item => item.kind === "editor" && item.tree);
       if (after && after === catalog.next) throw Error("Library catalog could not continue.");
@@ -699,10 +700,10 @@ async function connect(openActivity = false) {
     }
     select.value = "";
     $("#library-control").hidden = choices.length < 2;
-    $("#tab-activity").hidden = !owner;
+    $("#tab-activity").hidden = !(owner || reports);
     $("#tab-reading").hidden = !modern;
     if (readerValue) {renderReader(false);renderReaderChildren();}
-    if (openActivity && owner) $("#tab-activity").click();
+    if (openActivity && (owner || reports)) $("#tab-activity").click();
   } catch (error) {
     if (signal.aborted) return;
     owner = modern = false;

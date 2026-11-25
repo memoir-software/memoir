@@ -5,7 +5,8 @@ import {publicReportItems} from '../report-evidence.ts';
  * scribe task reads it, confirms each item and gives it one reply (Scribes:
  * Memory integration). */
 import {resolveJson} from '../content.ts';
-import {randomInt} from 'node:crypto';
+import {shortId} from '../handles.ts';
+export {shortId} from '../handles.ts';
 import {Store,row,fail,digest,type RecordRow} from '../store.ts';
 import type {Page} from '../pages.ts';
 import {batchProgress,batchUpdates} from '../batch-progress.ts';
@@ -37,11 +38,6 @@ export interface Batch {
   processingPause?:Task['processingPause'];
   /** The held batch whose send dispatched it (#713). */
   held?:string;
-}
-const alphabet='abcdefghijklmnopqrstuvwxyz0123456789';
-/** Short IDs, such as `b-k3x9qa`: an AI reads and repeats them. */
-export function shortId(store:Store,prefix:string) {
-  for(;;){const key=`${prefix}-${Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')}`;if(!store.get(key))return key;}
 }
 export class Batches {
   readonly core:Engine;

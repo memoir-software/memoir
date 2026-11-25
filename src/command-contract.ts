@@ -8,3 +8,19 @@ export function validContract(value:unknown,exact=false):value is CommandContrac
 export function compatible(a:unknown,b:unknown){return validContract(a)&&validContract(b)&&a.api===b.api;}
 /** Unknown/development versions rank below numbered releases, never by hash. */
 export function releaseRank(c:CommandContract){const patch=/^v?0\.4\.(\d+)$/.exec(c.version??'')?.[1];return patch&&Number.isSafeInteger(Number(patch))?Number(patch):-1;}
+
+export interface CommandInput {command:string;context?:string;arguments?:Record<string,unknown>;}
+/** Reads may write credits/evidence receipts, but need no retained response.
+ * Supplied mutation fields and unknown commands conservatively retain recovery. */
+const repeatableReads=new Set(['archives','read','preparation','find','page_history','history_read','passage_history','publication_read','task_history','task_history_event','source_locate','source_passage','source_read','source_read_part','source_reference',
+  'help','status','failure_notices','sent','wait','memoirs','structure','page_view','reading_sample','editorial_view','inbox','message_read','monitor','editor_status','editor_inbox','editor_explore','editor_page_usage','editor_activity']);
+export function repeatableRead(input:CommandInput){
+  const args=input.arguments??{};
+  return repeatableReads.has(input.command)||input.command==='unsent'&&!Object.hasOwn(args,'remove')||input.command==='held'&&!Object.hasOwn(args,'send')&&!Object.hasOwn(args,'discard');
+}
+
+/** Maximum whole-page delivery advertised by the Memoir tool. */
+export const pageHeadroom=200_000;
+
+export const remoteReadCommands=new Set(['archives','read','preparation','find','page_history','history_read','passage_history','publication_read',
+  'source_locate','source_passage','source_read','source_read_part','source_reference']);
