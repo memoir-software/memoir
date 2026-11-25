@@ -622,7 +622,7 @@
    "task_inspect": [
     {
      "name": "task_inspect",
-     "description": "Inspect task status or a batch’s handling. Restricted reports show status and publications; other authorized tasks include working details.",
+     "description": "Inspect task status or a batch’s handling. Inspect your reports or, as the designated owner, reports submitted to your memoir. Report tasks show status and publications.",
      "inputSchema": {
       "type": "object",
       "required": [
