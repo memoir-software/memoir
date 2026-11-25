@@ -6,7 +6,7 @@ import {dogfoodStatus} from '../test-feedback.ts';
 import {modelInputEvent} from '../model-input.ts';
 import {presentText,readerNames} from '../presentation.ts';
 import {publicTaskEvent} from '../export-snapshot.ts';
-import {reportTaskStatus} from '../report-evidence.ts';
+import {mayInspectBatch,reportWorkView,reportTaskStatus} from '../report-evidence.ts';
 import {nextDatedReview,type DatedReview} from '../dated-reviews.ts';
 import {admissionRefusal} from '../context.ts';
 import {failurePlan,requireRunnerCessation} from '../failure-state.ts';
@@ -38,6 +38,11 @@ export class Tasks {
   constructor(core:Engine){this.core=core;this.store=core.store;}
   inspectionAccess(s:RecordRow<Context>,t:RecordRow<Task>){
     if(!['report','editor','reviewer'].includes(t.data.role)||!this.core.allowed(s,t.memoir))fail('unavailable');
+    if(s.data.role==='external'&&t.data.role!=='editor'){
+      const view=reportWorkView(t,id=>this.store.get(id),this.core.reportAudience(s,t.memoir));
+      if(view==='unavailable')fail('unavailable');
+      if(view==='status')return view;
+    }
     const task=t.id;
     if(s.data.role==='reviewer'){this.core.ready(s);if(s.data.task!==task&&(!['report'].includes(t.data.role)||task===this.owned(s).parent||!this.core.allowed(s,t.memoir)))fail('unavailable');}
     if(s.data.role==='report'&&(!['report','reviewer'].includes(t.data.role)||!this.core.allowed(s,t.memoir)))fail('unavailable');
@@ -124,10 +129,10 @@ export class Tasks {
    * assignment can name a batch where a task is expected (#764). */
   batchHandling(token:string,batch:string) {
     const s=this.core.session(token),b=this.core.record<Batch>(batch,'batch');
-    if(!this.core.allowed(s,b.memoir))fail('unavailable');
+    if(!this.core.allowed(s,b.memoir)||s.data.role==='external'&&!mayInspectBatch(this.core.reportAudience(s,b.memoir),b))fail('unavailable');
     const handling=handlingStatus(this.core,b,this.core.now()).task;
     if(handling)this.inspectionAccess(s,handling as RecordRow<Task>);
-    return {batch:b.id,kind:b.data.kind,sent:b.data.sent,...(handling?{task:handling.id}:{}),...batchProgress(this.core,b,this.core.now())};
+    return {batch:b.id,kind:b.data.kind,sent:b.data.sent,...(handling?{task:handling.id}:{}),...batchProgress(this.core,b,this.core.now(),s.data.role==='external')};
   }
   create(account:string,memoir:string,input:Launch,resource:string) {
     requireExecutableRole(input.role);

@@ -1,11 +1,12 @@
-import {publicReportItems} from '../report-evidence.ts';
+import {mayInspectBatch,observationData,publicReportItems} from '../report-evidence.ts';
 /** Sent session reports: one context’s contributions, with their sources
  * and reading trail (Requests: Messages, Unsent Items and Sending). A batch
  * never spans contexts, so its scribe receives one author's account. One
  * scribe task reads it, confirms each item and gives it one reply (Scribes:
  * Memory integration). */
 import {resolveJson} from '../content.ts';
-import {randomInt} from 'node:crypto';
+import {shortId} from '../handles.ts';
+export {shortId} from '../handles.ts';
 import {Store,row,fail,digest,type RecordRow} from '../store.ts';
 import type {Page} from '../pages.ts';
 import {batchProgress,batchUpdates} from '../batch-progress.ts';
@@ -38,11 +39,6 @@ export interface Batch {
   /** The held batch whose send dispatched it (#713). */
   held?:string;
 }
-const alphabet='abcdefghijklmnopqrstuvwxyz0123456789';
-/** Short IDs, such as `b-k3x9qa`: an AI reads and repeats them. */
-export function shortId(store:Store,prefix:string) {
-  for(;;){const key=`${prefix}-${Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')}`;if(!store.get(key))return key;}
-}
 export class Batches {
   readonly core:Engine;
   readonly store:Store;
@@ -72,7 +68,7 @@ export class Batches {
   }
   /** Check once; an outside connection waits on top of this. */
   wait(token:string,batch:string,title:(page:string)=>string|undefined=()=>undefined) {
-    const s=this.core.session(token),p=this.sent(s,batch),detail=batchProgress(this.core,p,this.core.now()),reply=p.data.reply?.text;
+    const s=this.core.session(token),p=this.sent(s,batch),detail=batchProgress(this.core,p,this.core.now(),s.data.role==='external'),reply=p.data.reply?.text;
     const updates=reply===undefined?batchUpdates(this.core,p,title):[];
     return {batch:p.id,...(p.data.held?{held:p.data.held}:{}),...detail,...(reply!==undefined?{reply}:{}),...(updates.length?{updates}:{})};
   }
@@ -106,7 +102,7 @@ export class Batches {
     const page=this.store.db.prepare("SELECT rowid AS cursor,id FROM records INDEXED BY records_actor WHERE kind='batch' AND actor=? AND state=? AND rowid<? ORDER BY rowid DESC LIMIT 21");
     const rows=(['pending','replied'].flatMap(state=>page.all(s.actor,state,before)) as {cursor:number;id:string}[]).sort((x,y)=>Number(y.cursor)-Number(x.cursor)).slice(0,21);
     const batches=rows.slice(0,20).map(({id})=>{const p=this.store.get<Batch>(id)!;
-      return {batch:p.id,kind:p.data.kind,items:p.data.items.map(i=>i.item),sent:p.data.sent,...(p.data.held?{held:p.data.held}:{}),progress:batchProgress(this.core,p,this.core.now()).progress};});
+      return {batch:p.id,kind:p.data.kind,items:p.data.items.map(i=>i.item),sent:p.data.sent,...(p.data.held?{held:p.data.held}:{}),progress:batchProgress(this.core,p,this.core.now(),s.data.role==='external').progress};});
     return {batches,next:rows.length>20?batches[19].batch:null};
   }
   /** The batch this scribe session's task answers. */
@@ -213,9 +209,11 @@ export class Batches {
   }
   private issueText(s:RecordRow<Context>,r:RecordRow) {
     const report=r.data.batch?this.core.record<Batch>(r.data.batch,'batch'):undefined;
-    return this.core.partText(s,{issue:r.id,page:r.parent,state:r.state,...r.data,
-      ...(report?.data.restrictedIntake?{publishedResult:{items:publicReportItems(report.data),publications:this.store.db.prepare("SELECT id FROM records WHERE kind='publication' AND parent=?").all(r.data.task).map(p=>p.id)}}:{}),
-      ...(report&&!report.data.restrictedIntake?{report:{items:report.data.items,sources:report.data.sources,reply:report.data.reply}}:{})},true);
+    const authorized=!report||s.data.role!=='external'||report.memoir===r.memoir&&mayInspectBatch(this.core.reportAudience(s,r.memoir),report);
+    const data=observationData(r,authorized);
+    return this.core.partText(s,{issue:r.id,page:r.parent,state:r.state,...data,
+      ...(authorized&&report?.data.restrictedIntake?{publishedResult:{items:publicReportItems(report.data),publications:this.store.db.prepare("SELECT id FROM records WHERE kind='publication' AND parent=?").all(r.data.task).map(p=>p.id)}}:{}),
+      ...(authorized&&report&&!report.data.restrictedIntake&&s.data.role!=='external'?{report:{items:report.data.items,sources:report.data.sources,reply:report.data.reply}}:{})},true);
   }
   issuePrepared(s:RecordRow<Context>,r:RecordRow) {
     const credit=this.store.get(`${s.id}:inspection:curation-issue:${r.id}`)?.data;
@@ -224,8 +222,11 @@ export class Batches {
   issueList(token:string,page:string,after='',limit=25) {
     const s=this.core.session(token);this.core.ready(s);const target=this.pageIdentity(s,page);
     if(!Number.isInteger(limit)||limit<1||limit>100)fail('unavailable');
-    const rows=this.store.db.prepare("SELECT id,state,data,refs FROM records WHERE kind='curation-issue' AND parent=? AND id>? ORDER BY id LIMIT ?").all(target,after,limit+1);
-    const selected=rows.slice(0,limit).map(r=>{const data=resolveJson(this.store.db,r);return {issue:String(r.id),state:r.state,created:data.created,batch:data.batch};});
+    const rows=this.store.db.prepare("SELECT id,memoir,state,data,refs FROM records WHERE kind='curation-issue' AND parent=? AND id>? ORDER BY id LIMIT ?").all(target,after,limit+1);
+    const selected=rows.slice(0,limit).map(r=>{const data=resolveJson(this.store.db,r);
+      const batch=data.batch&&s.data.role==='external'?this.store.get(data.batch):undefined;
+      const show=s.data.role!=='external'||batch&&batch.memoir===r.memoir&&mayInspectBatch(this.core.reportAudience(s,batch.memoir),batch);
+      return {issue:String(r.id),state:r.state,created:data.created,...(show?{batch:data.batch}:{})};});
     return {issues:selected,next:rows.length>limit?selected.at(-1)!.issue:null};
   }
   unconfirmed(p:RecordRow<Batch>):number[] {return p.data.items.map(i=>i.item).filter(item=>!p.data.confirmations[item]);}

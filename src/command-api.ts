@@ -1,4 +1,4 @@
-import {pageHeadroom} from './memory-bridge.ts';
+import {pageHeadroom,repeatableRead} from './command-contract.ts';
 import {validStartupPages} from './startup-pages.ts';
 import {refuseIdArguments} from './presentation.ts';
 import type {UpdateAvailability} from './update-availability.ts';
@@ -23,18 +23,12 @@ import {compatible,type CommandContract} from './command-contract.ts';
 import {version} from './release.ts';
 import {startupPresentation,type StartupPresentation} from './startup-presentation.ts';
 export interface CommandDiscovery extends CommandContract {startupPages?:boolean;participant?:string;identity?:string;routes?:DelegatedRouteDescriptor[];view?:TeachingView;testMode?:boolean;}
-export interface CommandInput {command:string;context?:string;arguments?:Record<string,unknown>;}
+import type {CommandInput} from './command-contract.ts';
+export type {CommandInput} from './command-contract.ts';
+export {repeatableRead} from './command-contract.ts';
 export interface CommandRequest {startupBudget?:number;contract:CommandContract;alias:string;input:CommandInput;received?:SystemDelivery[];sharedTeaching?:SharedTeaching[];teachingView?:TeachingView;teachingTest?:boolean;teachingPage?:string;reuseTeaching?:boolean;requestId?:string;acknowledge?:string;}
 export interface CommandPacket {contract:CommandContract;context?:string;result:any;teaching:SystemDelivery[];memoirs:string[];identities?:{name:string;memoir:string}[];doors?:import('./foreign-references.ts').DeliveredDoor[];requestId:string;requiredTeaching?:string[];sharedTeaching?:SharedTeaching;discovery?:CommandDiscovery;startup?:StartupPresentation;}
 const refusal=(error:string,message:string)=>({isError:true,content:[{type:'text' as const,text:JSON.stringify({error,message})}]});
-/** Reads may write credits/evidence receipts, but need no retained response.
- * Supplied mutation fields and unknown commands conservatively retain recovery. */
-const repeatableReads=new Set(['archives','read','preparation','find','page_history','history_read','passage_history','publication_read','task_history','task_history_event','source_locate','source_passage','source_read','source_read_part','source_reference',
-  'help','status','failure_notices','sent','wait','memoirs','structure','page_view','reading_sample','editorial_view','inbox','message_read','monitor','editor_status','editor_inbox','editor_explore','editor_page_usage','editor_activity']);
-export function repeatableRead(input:CommandInput){
-  const args=input.arguments??{};
-  return repeatableReads.has(input.command)||input.command==='unsent'&&!Object.hasOwn(args,'remove')||input.command==='held'&&!Object.hasOwn(args,'send')&&!Object.hasOwn(args,'discard');
-}
 /** One client connection: the client's name for the memoir and its account credential. */
 export interface Connection {name:string;credential:string;}
 interface Entry {bridge:ConnectionBridge;tool:MemoirTool;contexts:Set<string>;lastUsed:number;}

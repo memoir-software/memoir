@@ -3,7 +3,7 @@
  * pages startup delivers. The commands themselves are the ordinary bridge
  * operations behind this wrapper, which answers `help` from the bridge's own
  * argument schemas. The command API supplies the context ID and call key. */
-import {pageHeadroom} from './memory-bridge.ts';
+import {pageHeadroom} from './command-contract.ts';
 import {currentArguments,argumentFaults,boundedNames,retiredSentences} from './argument-names.ts';
 
 export const memoirToolName='memoir';

@@ -28,11 +28,10 @@ test('only the chosen original or exact excerpt becomes readable at publication'
       const snapshot=e.exportForAccount(member.token);
       const streamed=[...snapshotParts(snapshot,storeEvidence(e.store,snapshot))].join('');
       for(const value of [JSON.stringify(snapshot),streamed,
-        JSON.stringify(accountMonitor(e,member.token,{view:'open'})),
-        JSON.stringify(accountMonitor(e,member.token,{view:'request',id:batch})),
-        JSON.stringify(accountMonitor(e,member.token,{view:'task',id:w.task})),
-        JSON.stringify(accountMonitor(e,member.token,{view:'events',id:w.task}))])
+        JSON.stringify(accountMonitor(e,member.token,{view:'open'}))])
         assert.ok(!value.includes(privateText));
+      for(const view of ['request','task','events'] as const)
+        assert.throws(()=>accountMonitor(e,member.token,{view,id:view==='request'?batch:w.task}),{code:'unavailable'});
     };
     hidden(reader.token,sources[0]);hidden(peer.token,sources[0]);safeViews();
     assert.equal(e.sourceRead(w.token,sources[0]).content,allowed+' '+privateText);
@@ -55,7 +54,8 @@ test('only the chosen original or exact excerpt becomes readable at publication'
     assert.throws(()=>e.tasks.history(reader.token,w.task),{code:'unavailable'});
     const event=Number(e.store.db.prepare('SELECT MIN(seq) AS seq FROM events WHERE subject=?').get(w.task)!.seq);
     assert.throws(()=>e.tasks.historyEvent(peer.token,w.task,event),{code:'unavailable'});
-    for(const status of [e.tasks.inspect(reader.token,w.task),e.tasks.inspectResult(peer.token,w.task,true)]){
+    assert.throws(()=>e.tasks.inspect(reader.token,w.task),{code:'unavailable'});
+    for(const status of [e.tasks.inspect(s.token,w.task),e.tasks.inspectResult(peer.token,w.task,true)]){
       assert.equal(status.state,'finished');assert.equal(status.outcome,'partial');
       assert.deepEqual(status.publications,[e.store.list('publication',{parent:w.task})[0].id]);
       for(const field of ['assignment','scratchpad','handoff','completion','events','moreDetails'])

@@ -1,5 +1,7 @@
 # Coordinate independently hosted memoirs
 
+[Run the independent client and select its accounts](independent-clients.md).
+
 The v0.4 foundation adds a shared client and an authenticated command API. The
 client connects one outside AI context to several servers. Each server keeps
 its credentials, permissions, preparation, memory and internal processing.

@@ -2,7 +2,7 @@
  * Keep this layer free of command, engine and configuration dependencies. */
 import {closeSync,fsyncSync,lstatSync,openSync,writeFileSync} from 'node:fs';
 import {join,parse,resolve} from 'node:path';
-import {fail} from './store.ts';
+import {fail} from './core-primitives.ts';
 
 // Resolve lexical components before touching them, but never follow a symlink.
 // Ancestors must already exist; only init's final directory may be absent.

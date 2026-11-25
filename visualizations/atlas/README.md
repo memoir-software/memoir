@@ -1,5 +1,7 @@
 # Memoir Atlas
 
+[Run the independent client and select its accounts](../../docs/independent-clients.md).
+
 Atlas is a read-only explorer for one signed-in account at a time. Open a memoir in the page map or outline, then follow a page into reading activity and, with owner access, its editorial history. Its local adapter uses the normal account command endpoint. Browser views create no AI reading credit.
 
 Editorial activity opens on the most recent owner-visible investigation. Each entry identifies its trigger, available observation or message, recorded decision or closing note, and the pages or rules published by that editor task. Open page work shows pending observations and maintenance separately. Open an investigation for its assigned observations, full available wording in parts, publication links and recorded sessions. Scribe requests label first-item excerpts and open the submission, reply and item outcomes separately. Restricted reports show the outcomes and destinations permitted by the account view.

@@ -18,6 +18,32 @@ import {row} from '../src/store.ts';
 /** A raw sent batch row, as the monitor reads it. */
 const sentBatch=(id:string,memoir:string,actor:string,state:'pending'|'replied',text=id,at?:string)=>
  row('batch',id,memoir,{kind:'report',context:'',items:[{item:1,text,pages:[]}],sources:[],trail:[],sent:'',confirmations:{},...(at?{reply:{text:'Saved.',at,outcome:'success'}}:{})},actor,'',state);
+test('stored report and review origins resolve before account filtering on lists, health and detail',()=>{
+  const {e,m,a}=setup();
+  try{
+    const sender=e.createAccount(m.memoir,'Fictional sender'),other=e.createAccount(m.memoir,'Other reader');
+    const batch='historical-fixture-'.repeat(100);
+    e.store.put(sentBatch(batch,m.memoir,sender.account,'pending','A retained submission'));
+    e.store.put(row('task','original',m.memoir,{role:'report',batch},'','','running'));
+    e.store.put(row('task','review',m.memoir,{role:'reviewer',assignment:'Private working text'},'','original','fault'));
+    e.store.put(row('task','orphan',m.memoir,{role:'report',restrictedIntake:true},'','','running'));
+    e.store.put(row('task','orphan-review',m.memoir,{role:'reviewer'},'','orphan','fault'));
+    assert.deepEqual(JSON.parse(String(e.store.db.prepare("SELECT refs FROM records WHERE id='original'").get()!.refs)),['/batch']);
+    for(const account of [sender,a,other]){
+      const visible=account!==other,open=accountMonitor(e,account.token,{view:'open'}) as any;
+      assert.deepEqual(open.workers.map((v:any)=>v.id),visible?['review','original']:[]);
+      assert.deepEqual(open.processingHealth.problems.map((v:any)=>v.task),visible?['review']:[]);
+      for(const id of ['original','review','orphan','orphan-review']){
+        if(visible&&['original','review'].includes(id)){
+          const result=accountMonitor(e,account.token,{view:'task',id}) as any;
+          assert.equal(result.task.title,'Submitted report');
+          assert.ok(!Object.hasOwn(result.task,'assignment'));
+        }else assert.throws(()=>accountMonitor(e,account.token,{view:'task',id}),{code:'unavailable'});
+      }
+    }
+  }finally{e.close();}
+});
+
 test('Finished orders answers rather than creation, with stable pages and cursors limited to visible requests',()=>{
  const {e,m}=setup();try{
   const a=e.createAccount(m.memoir,'Fictional member');
@@ -55,7 +81,7 @@ test('Finished orders answers rather than creation, with stable pages and cursor
  }finally{e.close();}
 });
 
-test('every account observes its memoir\'s sent batches with their submitter; unsent items and other memoirs stay private',()=>{
+test('the owner sees all submitted reports and members see their own, across both origins and retained formats',()=>{
  const {e,m,a}=setup(),sibling=setup();try{
   const member=e.createAccount(m.memoir,'Fictional Member'),second=e.createAccount(m.memoir,'Second Member');
   const send=(token:string,text:string)=>{
@@ -82,24 +108,33 @@ test('every account observes its memoir\'s sent batches with their submitter; un
    'report-report':'A Memoir scribe','editor-report':'Memoir\'s editor'};
   for(const [observer,token] of [[a.account,a.token],[member.account,member.token],[second.account,second.token]] as const){
    const open=accountMonitor(e,token,{view:'open'}) as any;
-   assert.deepEqual(open.requests.map((r:any)=>r.id).sort(),[...sent].sort());
+   assert.deepEqual(open.requests.map((r:any)=>r.id).sort(),sent.filter(id=>observer===a.account||observer===e.store.get(id)!.actor).sort());
    for(const r of open.requests)assert.deepEqual(r.submitter,{name:names[r.id],you:e.store.get(r.id)!.actor===observer});
    for(const hidden of ['FOREIGN','PRIVATE','unsent member'])assert.ok(!JSON.stringify(open).includes(hidden),hidden);
    for(const id of ['foreign-request','editor-memory-request'])assert.throws(()=>accountMonitor(e,token,{view:'request',id}),/unavailable/);
   }
-  // Members see the disposition of submitted items without opening the raw report.
-  for(const id of [own,theirs]){
-   const detail=(accountMonitor(e,member.token,{view:'request',id}) as any).request;
-   assert.deepEqual(detail.items,[{item:e.store.get(id)!.data.items[0].item,result:undefined,omissions:undefined}]);assert.equal(detail.title,'Submitted report');assert.deepEqual(detail.submitter,{name:names[id],you:false});
+  for(const id of [own,theirs,'editor-report','report-report'])
+   assert.throws(()=>accountMonitor(e,member.token,{view:'request',id}),/unavailable/);
+  for(const id of sent){
+   const detail=(accountMonitor(e,a.token,{view:'request',id}) as any).request;
+   assert.equal(detail.items[0].text,e.store.get(id)!.data.items[0].text);
   }
-  // Other members see that the report was answered. The sender retains the reply.
+  const w=worker(e,m.memoir,asked,'report');
+  e.store.event(m.memoir,w.task,'memoir',w.task,'model_message',{content:[{type:'text',text:'SECRET DRAFT'}]},e.now());
   const message=e.store.get(asked)!;message.state='replied';message.data.reply={text:'Fictional reply to the member.',at:e.now()};e.store.put(message);
-  for(const token of [a.token,second.token]){
-   assert.deepEqual((accountMonitor(e,token,{view:'done'}) as any).requests.map((r:any)=>[r.id,r.submitter]),[[asked,{name:'Fictional Member',you:false}]]);
+  for(const token of [a.token,member.token]){
    const detail=(accountMonitor(e,token,{view:'request',id:asked}) as any).request;
-   assert.equal(detail.items[0].text,undefined);assert.equal(detail.reply,undefined);
+   assert.equal(detail.items[0].text,message.data.items[0].text);
+   assert.equal(detail.reply.text,message.data.reply.text);
+   const timeline=(accountMonitor(e,token,{view:'events',id:w.task,raw:true}) as any);
+   assert.ok(timeline.events.some((e:any)=>e.type==='task_launched'));
+   assert.ok(!JSON.stringify(timeline).includes('SECRET DRAFT'));
   }
-  assert.deepEqual((accountMonitor(e,member.token,{view:'done'}) as any).requests.map((r:any)=>[r.id,r.submitter.you]),[[asked,true]]);
+  assert.deepEqual((accountMonitor(e,second.token,{view:'done'}) as any).requests,[]);
+  assert.throws(()=>accountMonitor(e,second.token,{view:'request',id:asked}),/unavailable/);
+  for(const view of ['task','events','event'] as const)
+   assert.throws(()=>accountMonitor(e,second.token,{view,id:w.task,event:1}),/unavailable/);
+  assert.ok(!(accountMonitor(e,second.token,{view:'open'}) as any).workers.some((t:any)=>t.id===w.task));
   // Pages keep answer ordering and cursors across accounts.
   const expected:string[]=[];
   for(let i=0;i<70;i++){
@@ -108,7 +143,7 @@ test('every account observes its memoir\'s sent batches with their submitter; un
    expected.push(id);
   }
   const answered=(id:string)=>e.store.get(id)!.data.reply.at as string;
-  const first=accountMonitor(e,second.token,{view:'done'}) as any,next=accountMonitor(e,second.token,{view:'done',before:first.next}) as any;
+  const first=accountMonitor(e,a.token,{view:'done'}) as any,next=accountMonitor(e,a.token,{view:'done',before:first.next}) as any;
   const all=[...first.requests,...next.requests].map((r:any)=>r.id);
   assert.equal(first.requests.length,50);assert.equal(next.next,null);
   assert.deepEqual([...all].sort(),[...expected,asked].sort());
@@ -188,7 +223,7 @@ test('the stateless authenticated monitor command over /v1/commands works withou
   for(let i=0;i<2000;i++){const t=row('task',`closed-${i}`,m.memoir,{role:'report',assignment:'Closed fixture'});t.state='finished';e.store.put(t);}
   const w=worker(e,m.memoir);
   const source=readFileSync(new URL('../src/account-monitor.ts',import.meta.url),'utf8');
-  const sql=source.match(/SELECT \* FROM records INDEXED BY records_unfinished_tasks[^`]+/)![0];
+  const sql=source.match(/SELECT t\.\* FROM records AS t INDEXED BY records_unfinished_tasks[^`]+/)![0].replace('${audience}','');
   const plan=e.store.db.prepare('EXPLAIN QUERY PLAN '+sql).all(m.memoir);
   assert.ok(plan.some(p=>String(p.detail).includes('records_unfinished_tasks')));
   assert.deepEqual((accountMonitor(e,a.token,{view:'open'}) as any).workers.map((t:any)=>t.id),[w.task]);

@@ -11,7 +11,7 @@ import {signDelegatedProof,type AuthorizationRequest,type DelegatedAuthorization
 import type {CommandBackend} from './memoir-client.ts';
 import type {CommandContract,CommandInput} from './command-api.ts';
 import type {RemoteReadRequest,RemoteReadPacket} from './remote-worker-api.ts';
-import {remoteReadCommands} from './shared-commands.ts';
+import {remoteReadCommands} from './command-contract.ts';
 import {systemDelivery,validSystemDelivery,type SystemDelivery,type SharedTeaching} from './system-delivery.ts';
 import {validSharedTeaching} from './system-delivery.ts';
 import {validContract} from './command-contract.ts';

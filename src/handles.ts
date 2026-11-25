@@ -5,7 +5,13 @@
  * result shows that target and stable afterwards. Arguments accept the
  * handle or the long ID; authorization always checks the resolved target. */
 import {Store,row,fail} from './store.ts';
-import {shortId} from './engine/batches.ts';
+import {randomInt} from 'node:crypto';
+
+const alphabet='abcdefghijklmnopqrstuvwxyz0123456789';
+/** Short IDs, such as `b-k3x9qa`: an AI reads and repeats them. */
+export function shortId(store:Store,prefix:string) {
+  for(;;){const key=`${prefix}-${Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')}`;if(!store.get(key))return key;}
+}
 
 /** Handle letters by internal ID prefix; any other long internal ID gets
  * `i-`. Batch `b-`, held `h-` and context `c-` IDs are already short. Page

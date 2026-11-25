@@ -1,4 +1,4 @@
-import {publicReportItems,reportTaskStatus} from './report-evidence.ts';
+import {mayInspectBatch,observationData,reportWorkView,submittedItems,reportTaskStatus,type ReportAudience} from './report-evidence.ts';
 import {exportArchive} from './archive-export.ts';
 import {optionalDoor} from './foreign-references.ts';
 import {readingReach} from './reading-access.ts';
@@ -16,9 +16,9 @@ export function publicTaskEvent(type:string,data:any):any {
   if(['alarm','failed'].includes(type))return {incident:data.incident,record:data.record,taskState:data.taskState,summary:'Execution failed or halted; private host diagnostics remain with the administrator.'};
   return data;
 }
-export function exportTask(r:RecordRow,verdict?:unknown) {
+export function exportTask(r:RecordRow,verdict?:unknown,statusOnly=false) {
   const d=r.data;
-  if(d.restrictedIntake)return {...reportTaskStatus(r),assignment:'Process a submitted report.'};
+  if(statusOnly||d.restrictedIntake)return {...reportTaskStatus(r),assignment:'Process a submitted report.'};
   return {id:r.id,state:r.state,parent:r.parent||null,assignment:d.assignment,role:d.role,required:d.required,batch:d.batch,
     restrictedIntake:d.restrictedIntake,spent:d.spent,activeSession:d.activeSession,scratchpad:d.scratchpad,
     handoff:d.handoff,outcome:d.outcome,completion:d.completion,owner:d.owner,resource:d.resource,
@@ -27,13 +27,11 @@ export function exportTask(r:RecordRow,verdict?:unknown) {
 }
 export function exportBatch(r:RecordRow){
   const d=r.data;
-  if(d.restrictedIntake){
-    const items=publicReportItems(d);
-    return {...r,data:{kind:d.kind,restrictedIntake:true,items,sent:d.sent,task:d.task}};
-  }
-  return {...r,data:{kind:d.kind,items:d.items,sources:d.sources,trail:d.trail,sent:d.sent,task:d.task,confirmations:d.confirmations,reply:d.reply,executionFailure:d.executionFailure,processingPause:d.processingPause}};}
+  return {id:r.id,kind:r.kind,memoir:r.memoir,actor:r.actor,state:r.state,
+    data:{kind:d.kind,items:submittedItems(d),sent:d.sent,task:d.task,reply:d.reply}};
+}
 export interface ExportPage {key:string;memoirName:string;page:Page;record:string;retired:boolean;cutoff:number;routes:Record<string,string|null>;}
-export function exportSnapshot(store:Store,memoir:string,allowed:(memoir:string)=>boolean,evidenceBodies=true) {
+export function exportSnapshot(store:Store,memoir:string,allowed:(memoir:string)=>boolean,evidenceBodies=true,audience:ReportAudience={}) {
   // All discovery, including existence/kind, follows the permission check.
   if(!allowed(memoir))fail('unavailable');
   const memory=store.get(memoir);
@@ -84,23 +82,26 @@ export function exportSnapshot(store:Store,memoir:string,allowed:(memoir:string)
       if(source?.kind==='source'&&source.memoir===p.memoir&&permitted(source.memoir,p.memoir))sources.set(source.id,source);
     }
   }
-  const tasks=store.list('task',{memoir}).filter(r=>['report','reviewer'].includes(r.data.role)).map(r=>exportTask(r,r.data.role==='reviewer'&&r.data.stage?store.get(`verdict:${r.id}:${r.data.stage}`)?.data:undefined));
-  const taskIds=new Set(tasks.filter(t=>!t.restrictedIntake).map(t=>t.id));
-  // What each task answered: its batch.
-  const requests=tasks.flatMap(t=>t.batch?[t.batch]:[]).flatMap(id=>{
-    const r=store.get(id);
-    if(r?.memoir!==memoir||r.kind!=='batch')return [];
-    return [exportBatch(r)];
+  const tasks=store.list('task',{memoir}).filter(r=>['report','reviewer'].includes(r.data.role)).flatMap(r=>{
+    const view=reportWorkView(r,id=>store.get(id),audience);
+    if(view==='unavailable')return [];
+    if(view==='status')return [exportTask(r,undefined,true)];
+    return [exportTask(r,r.data.role==='reviewer'&&r.data.stage?store.get(`verdict:${r.id}:${r.data.stage}`)?.data:undefined)];
   });
+  const taskIds=new Set(tasks.filter(t=>!t.restrictedIntake).map(t=>t.id));
+  const requests=store.list('batch',{memoir}).filter(r=>mayInspectBatch(audience,r)).map(exportBatch);
   const events=evidenceBodies?store.db.prepare("SELECT * FROM events WHERE memoir=? ORDER BY seq").all(memoir).filter((e:any)=>taskIds.has(e.subject)||(e.type==='source_admitted'&&sources.has(e.subject))).map((e:any)=>{const r=storedRow(store.db,e);return {...r,data:publicTaskEvent(e.type,modelInputEvent(store.db,r))};}):[];
   const imported=importedHistoryNotice(store);
   return {format:'memoir-export-2' as const,memoir:{id:memoir,name:memory.data.name,index:memory.data.index,kind:memory.data.kind,created:memory.data.created},
-    ...(store.unit?.memoir===memoir&&store.unit.archivalScopes.length?{archives:store.unit.archivalScopes.filter(a=>allowed(a.scope)).map(a=>exportArchive(store,a,true))}:{}),
+    ...(store.unit?.memoir===memoir&&store.unit.archivalScopes.length?{archives:store.unit.archivalScopes.filter(a=>allowed(a.scope)).map(a=>exportArchive(store,a,true,audience))}:{}),
     pages:store.list<Page>('page',{memoir,state:'active'}).map(r=>({...r.data,markdown:renderPage(r.data)})),
     additionalReading:'advisory' as const,...(imported?{importedHistory:imported}:{}),companions:store.list('companion',{memoir}),companionHistory:store.list('companion-revision',{memoir}),
     revisionOrder,revisions,retirements:store.list('retirement',{memoir}),sources:[...sources.values()],
     publications:store.list('publication',{memoir}).map(r=>({...r,data:{...history.publication(r.id),candidate:revisions.filter(v=>v.data.reason===r.id&&!v.data.retired).map(v=>v.data.page)}})),tasks,requests,events,
-    curationIssues:store.list('curation-issue',{memoir}),
+    curationIssues:store.list('curation-issue',{memoir}).map(r=>{
+      const batch=r.data.batch&&store.get(r.data.batch);
+      return {...r,data:observationData(r,!!batch&&batch.memoir===memoir&&mayInspectBatch(audience,batch))};
+    }),
     datedTags:store.list('dated-tag',{memoir}),datedReviews:store.list('dated-review',{memoir}),
     foreignReferences:[...new Map([...views.values()].flatMap(v=>[...v.page.links.filter(l=>l.door).map(l=>l.target),...v.page.requires].flatMap(target=>{const r=optionalDoor(store,v.page.memoir,target);return r?[[r.id,{...r.retainedRecord,binding:r.binding}] as const]:[];}))).values()],navigation:{current,historical,views:[...views.values()]}};
 }

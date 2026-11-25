@@ -1,23 +1,17 @@
+import {refusalText} from './refusals.ts';
 import {storageSchema,unitRecordGuards,unitFixedGuards,unitPlacementGuards,unitConversionSchema} from './store-schema.ts';
 import {archiveSchema,requireArchiveSeals,validateArchiveSnapshots} from './archive-storage.ts';
 import { DatabaseSync } from 'node:sqlite';
 import {validateUnit,unitOwnership,parseUnitPlacement,type UnitDescriptor} from './unit-descriptor.ts';
-import { randomUUID, createHash } from 'node:crypto';
-import { refusalText, type RefusalDetail } from './refusals.ts';
-import { encodeJson, refsCell, resolveJson, storedRow } from './content.ts';
+import { randomUUID } from 'node:crypto';
+import { digest, fail, MemoirError } from './core-primitives.ts';
+export { digest, fail, MemoirError } from './core-primitives.ts';
+import { encodeJson, refsCell, registerRecordScalar, resolveJson, storedRow } from './content.ts';
 import {dirname,basename} from 'node:path';
 import {requireUnitHostPlacement,unitHostCreationInProgress} from './unit-placement.ts';
 
 export const id = (prefix: string) => `${prefix}_${randomUUID().replaceAll('-', '')}`;
 export const effectTombstoneId=(actor:string,key:string)=>'effect-tombstone:'+digest(JSON.stringify([actor,key]));
-export const digest = (text: string) => createHash('sha256').update(text).digest('hex');
-/** Refuse with a code and what the caller needs next: exact wording, or
- * detail fields joined to the code's shared explanation (refusals.ts). */
-export function fail(code: string, detail?: string | RefusalDetail): never { throw new MemoirError(code, refusalText(code, detail)); }
-export class MemoirError extends Error {
-  code: string;
-  constructor(code: string, message: string) { super(message); this.code = code; }
-}
 export interface PublishedPreparationFailure {
   page:string;code:'preparation_cycle'|'canonical_parent_unavailable'|'canonical_parent_mismatch';target?:string;
 }
@@ -80,6 +74,7 @@ export class Store {
     if(options.unit)this.unit=Object.freeze({...validateUnit(options.unit),ordinary:Object.freeze({...options.unit.ordinary}),editor:Object.freeze({...options.unit.editor}),archivalScopes:Object.freeze(options.unit.archivalScopes.map(a=>Object.freeze({...a}))) as unknown as UnitDescriptor['archivalScopes']});
     if(this.unit){if(basename(path)!=='unit.sqlite')fail('unit_fenced');this.unitDirectory=dirname(path);requireUnitHostPlacement(this.unitDirectory,this.unit);}
     this.db = new DatabaseSync(path,{readOnly:options.readOnly??false});
+    registerRecordScalar(this.db);
     // Wait for another process's lock from the first read on, the version check included.
     this.db.exec('PRAGMA busy_timeout=5000');
     if(this.unit)this.db.function('unit_host_admitted',()=>{try{requireUnitHostPlacement(this.unitDirectory!,this.unit!);return 1;}catch{return 0;}});

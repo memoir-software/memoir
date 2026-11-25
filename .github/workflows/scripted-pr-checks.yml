@@ -52,6 +52,9 @@ jobs:
           run_logged atlas npm --prefix visualizations/atlas test
           run_logged account-isolation node visualizations/atlas/test/independent-core.mjs .
           run_logged orb node --test visualizations/orb/*.test.mjs
+          run_logged client-build-setup npm --prefix clients ci --no-audit --no-fund
+          run_logged independent-clients node --test clients/test/*.test.mjs
+          run_logged mirror-retry python3 -B -m unittest discover -s clients/test
       - name: Preserve the commit and scripted check results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -224,7 +224,9 @@ test('every result an AI receives names pages and memoirs, never by internal ID,
     assert.ok(Array.isArray(account('editorial_view',{view:'rules',page:'shipping'}).rules));
     for(const view of ['open','done'])account('monitor',{view});
     account('monitor',{view:'request',id:batch});account('monitor',{view:'task',id:w.task});
-    assert.deepEqual(account('monitor',{view:'events',id:w.task}).events,[]);
+    const timeline=account('monitor',{view:'events',id:w.task});
+    assert.equal(timeline.statusEvents,true);assert.ok(timeline.events.length);
+    for(const event of timeline.events)assert.deepEqual(Object.keys(event).sort(),['at','seq','type']);
     const events=account('monitor',{view:'events',id:seedTask}).events;assert.ok(events.length);
     account('monitor',{view:'event',id:seedTask,event:events[0].seq});
     assert.deepEqual(accountCommandNames.filter(n=>!accountCalled.has(n)),[]);

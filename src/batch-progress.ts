@@ -51,9 +51,9 @@ export function handlingStatus(engine:Engine,m:RecordRow,now=new Date().toISOStr
     task.state==='running'?'processing':'queued'};
 }
 /** Recorded progress of one batch: its scribe's verdict and publications. */
-export function batchProgress(engine:Engine,m:RecordRow,now?:string):ProgressDetail {
+export function batchProgress(engine:Engine,m:RecordRow,now?:string,statusOnly=false):ProgressDetail {
   const store=engine.store,{progress,task}=handlingStatus(engine,m,now),detail:ProgressDetail={progress};
-  if(progress==='paused'&&m.data.processingPause?.next==='administrator_review')detail.processingPause=m.data.restrictedIntake?{next:'administrator_review'}:m.data.processingPause;
+  if(progress==='paused'&&m.data.processingPause?.next==='administrator_review')detail.processingPause=statusOnly||m.data.restrictedIntake?{next:'administrator_review'}:m.data.processingPause;
   if(!task)return detail;
   const outcome=m.data.reply?.outcome??(task.state==='finished'?task.data.outcome:undefined);if(outcome)detail.outcome=outcome;
   const published=publications(store,task.id,m.memoir);if(published.length)detail.published=published;

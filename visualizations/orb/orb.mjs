@@ -2,7 +2,8 @@ import { readFile, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { loadConnection, accountCommand, accountResponse } from '../atlas/server.mjs';
+import { loadConnection } from '../../clients/common/accounts.mjs';
+import { accountCommand, accountResponse } from '../../clients/common/transport.mjs';
 import { applyViewerBrand } from '../brand.mjs';
 import { orbGraph, crossLinks, demo } from './graph.mjs';
 
@@ -183,20 +184,22 @@ export async function accountDrawing(accounts, privateDetails) {
 
 async function main() {
   const {values} = parseArgs({options:{
-    demo:{type:'boolean'}, connection:{type:'string'}, account:{type:'string'},
+    demo:{type:'boolean'}, settings:{type:'string'}, connection:{type:'string'}, account:{type:'string'},
     personal:{type:'string'}, shared:{type:'string'}, 'private-details':{type:'boolean'}, out:{type:'string'},
   }});
+  if (values.settings && values.connection) throw Error("Choose one settings or connection file.");
+  const connectionPath = values.settings ?? values.connection;
   const pair = Boolean(values.personal || values.shared);
-  if (Number(Boolean(values.demo)) + Number(Boolean(values.connection)) + Number(pair) !== 1 ||
-      !values.out || (values.account && !values.connection) || (values.demo && values['private-details'])) {
+  if (Number(Boolean(values.demo)) + Number(Boolean(connectionPath)) + Number(pair) !== 1 ||
+      !values.out || (values.account && !connectionPath) || (values.demo && values['private-details'])) {
     throw new Error('Choose --demo, --connection FILE [--account NAME], or --personal FILE / --shared FILE. Supply --out NEW.html.');
   }
   let drawing;
   if (values.demo) drawing = {...detailedDrawing(demo(),true), example:true};
   else {
     const accounts = new Map();
-    if (values.connection) {
-      const config = loadConnection(resolve(values.connection));
+    if (connectionPath) {
+      const config = loadConnection(resolve(connectionPath));
       if (values.account) {
         const account = config.routes?.get(values.account);
         if (!account) throw Error('Select one configured account.');

@@ -150,7 +150,11 @@ test('notices are account-scoped, request senders are informed, and raw private 
  resumeAfterRepair(e,path);const cursor=e.tasks.failureNotices(os.token).items[0].cursor;
  assert.equal(e.tasks.failureNotices(os.token,Number(cursor)).items[0].taskState,'failed');
  const own=e.tasks.failureNotices(os.token);assert.equal(own.items.length,2);assert.deepEqual(own.items[0].requests,[r.request]);assert.equal(JSON.stringify(own).includes('PRIVATE_AUTH'),false);
- const stranger=e.createAccount(m.memoir,'Other reader'),ss=e.contexts.open(stranger.token,key());prepare(e,ss.token,ss.entry);assert.equal(e.tasks.failureNotices(ss.token).items.length,0);assert.equal(JSON.stringify(e.tasks.inspect(ss.token,w.task)).includes('PRIVATE_AUTH_PAYLOAD'),false);assert.equal(JSON.stringify(e.tasks.inspect(ss.token,w.task)).includes('Confirmed fictional worker'),false);
+ const stranger=e.createAccount(m.memoir,'Other reader'),ss=e.contexts.open(stranger.token,key());prepare(e,ss.token,ss.entry);assert.equal(e.tasks.failureNotices(ss.token).items.length,0);assert.throws(()=>e.tasks.inspect(ss.token,w.task),{code:'unavailable'});
+ for(const token of [os.token,s.token]){
+   const status=e.tasks.inspect(token,w.task);
+   assert.equal(status.state,'failed');assert.doesNotMatch(JSON.stringify(status),/PRIVATE_AUTH_PAYLOAD|Confirmed fictional worker/);
+ }
  assert.equal(e.tasks.failureNotices(s.token).items.length,2);
  }finally{e.close();}
 });

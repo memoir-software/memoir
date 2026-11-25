@@ -25,13 +25,13 @@ export function createExplorerDemo(home) {
     const eligible = allSessions.filter(s => scope === "memoir" || s.account === account);
     if (command === "memoirs") {
       const homeMeta = home.call("structure",{depth:0}).memoir;
-      return {format:"memoir-catalog-1", access:owner ? "owner" : "member", next:null, items:[
+      return {format:"memoir-catalog-1", access:owner ? "owner" : "member", reportAudience:"submitter-or-owner", next:null, items:[
         {id:homeMeta.id,name:"home",kind:"ordinary",home:true,tree:true,index:root.id},
         ...(owner ? [{id:"fictional-editor",name:"editor",kind:"editor",home:false,tree:true,index:"e0"}] : [])
       ]};
     }
     if (command === "editorial_view" || command === "monitor") {
-      if (!owner) return unavailable;
+      if (!owner && command === "editorial_view") return unavailable;
       if (command === "editorial_view" && args.view === "pages") {
         const subject = pages.find(p => p.title === "Product research") || pages[1] || root;
         const homeId = home.call("structure",{depth:0}).memoir.id;
@@ -43,7 +43,7 @@ export function createExplorerDemo(home) {
         return {format:"memoir-editorial-1",pages:entries,next:null,readingCredit:false};
       }
       const fromEditor = ["rules","issues"].includes(args.view) && editor.pages.has(args.page);
-      const result = editorialDemo(command,args,fromEditor ? editor.pages : home.pages);
+      const result = editorialDemo(command,args,fromEditor ? editor.pages : home.pages,owner);
       if (result.error || command === "monitor") return result;
       return {format:"memoir-editorial-1", ...result};
     }

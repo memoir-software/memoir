@@ -1,3 +1,4 @@
+import {pageHeadroom} from './command-contract.ts';
 import {deferredIndexNotice} from './startup-presentation.ts';
 import {withSystemDeliveries,systemDeliveries,doorDeliveries} from './system-delivery.ts';
 /** Ordinary memory tools. No task admission, model requests or outside tools. */
@@ -23,7 +24,7 @@ const text=()=>Type.String({minLength:1}), optional=Type.Optional;
 const strings=()=>Type.Array(text());
 // Public paused status follows the same memoir-wide authority as admission.
 const meaning=(progress:Progress,store:Engine['store'],memoir:string)=>progress==='paused'&&memoirAvailability(store,memoir)?.message||progressMeaning[progress];
-export const pageHeadroom=200_000;
+export {pageHeadroom} from './command-contract.ts';
 /** Commands whose handle already names the memoir, by handle field: `memoir`
  * may be omitted, and a supplied one must still match (#304, #711). */
 export const handleMemoirCommands:Record<string,string>={wait:'batch',task_inspect:'task',task_history:'task',task_history_event:'task'};
@@ -183,7 +184,7 @@ export class MemoryBridge {
       tool('failure_notices','List this account’s retained execution-failure and processing-attention notices. Available while processing is paused; an unavailable memoir refuses inspection. Follow next as after. Inspection does not restart work or acknowledge notices.',{after:optional(Type.Integer({minimum:0})),limit:optional(Type.Integer({minimum:1,maximum:100}))},(r,a)=>e.tasks.failureNotices(r.token,a.after,a.limit)),
       // task_inspect keeps its place among the shared commands.
       ...shared.slice(0,inspect),
-      tool('task_inspect','Inspect task status or a batch’s handling. Restricted reports show status and publications; other authorized tasks include working details.',{task:text(),archive:optional(Type.Union([Type.Literal('report-guidance'),Type.Literal('writing-guidance')]))},(r,a)=>a.archive?e.archiveCommand(r.token,this.selected(r,a.memoir??this.installedName),a.archive,'task_inspect',a):e.store.get(a.task)?.kind==='batch'?e.tasks.batchHandling(r.token,a.task):e.tasks.inspect(r.token,a.task,false)),
+      tool('task_inspect','Inspect task status or a batch’s handling. Inspect your reports or, as the designated owner, reports submitted to your memoir. Report tasks show status and publications.',{task:text(),archive:optional(Type.Union([Type.Literal('report-guidance'),Type.Literal('writing-guidance')]))},(r,a)=>a.archive?e.archiveCommand(r.token,this.selected(r,a.memoir??this.installedName),a.archive,'task_inspect',a):e.store.get(a.task)?.kind==='batch'?e.tasks.batchHandling(r.token,a.task):e.tasks.inspect(r.token,a.task,false)),
       ...shared.slice(inspect),
       // One command per kind of unsent item, over one mechanism.
       ...([['report',''],...(owner?[['message','a message for the editor or, with to, for an account']]:[]),...(this.testMode?[['feedback','']]:[])]).map(([kind,what])=>

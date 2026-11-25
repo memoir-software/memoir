@@ -64,7 +64,7 @@ export function validateArchiveInput(input:UnitArchiveInput,owner:string,editorS
   return {scope:input.scope,root:input.root,kind:input.kind,audience:'ordinary',digest:archiveDigest(input)};
 }
 /** Only complete public scribe lineages can root a readable frozen closure. */
-export function archiveSnapshotClosure(rows:RecordRow[],scope:string,editorScope:string):Set<string>{
+export function archiveSnapshotClosure(rows:RecordRow[],scope:string,editorScope:string,include?:(task:RecordRow)=>boolean):Set<string>{
   const records=new Map(rows.map(r=>[r.id,r]));
   for(const r of rows)if(['review','publication'].includes(r.kind)){
     const session=records.get(r.data.session),task=session&&records.get(session.data.task);
@@ -83,8 +83,12 @@ export function archiveSnapshotClosure(rows:RecordRow[],scope:string,editorScope
     closure.add(list!.id);
     for(const hash of list!.data.pages){const page=records.get('review-snapshot-page:'+hash);if(page?.kind!=='review-snapshot-page'||page.state!=='retained'||digest(JSON.stringify(page.data))!==hash)bad();rejectPrivatePage(page!.data);closure.add(page!.id);}
   };
-  for(const r of records.values())if(['review','publication'].includes(r.kind)&&r.data.snapshots){snapshot(r.data.snapshots.old);snapshot(r.data.snapshots.proposed);}
-  for(const r of records.values())if(['review-snapshot','review-snapshot-page'].includes(r.kind)&&!closure.has(r.id))bad();
+  for(const r of records.values())if(['review','publication'].includes(r.kind)&&r.data.snapshots){
+    const session=records.get(r.data.session)!;
+    if(include&&!include(records.get(session.data.task)!))continue;
+    snapshot(r.data.snapshots.old);snapshot(r.data.snapshots.proposed);
+  }
+  for(const r of records.values())if(!include&&['review-snapshot','review-snapshot-page'].includes(r.kind)&&!closure.has(r.id))bad();
   return closure;
 }
 export function validateArchiveSeed(seed:UnitArchiveSeed){
