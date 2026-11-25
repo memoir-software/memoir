@@ -1,4 +1,4 @@
-import {publicReportItems} from './report-evidence.ts';
+import {submittedItems} from './report-evidence.ts';
 import {inbox} from './inbox.ts';
 import {modelInputEvent} from './model-input.ts';
 /** Human inspection only: no session, read credit, processing control or effect. */
@@ -71,7 +71,9 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
 
       return null;
     };
-    const taskSummary=(r:RecordRow)=>({id:r.id,role:r.data.role,state:r.state,title:r.data.restrictedIntake?'Submitted report':title(r.data.assignment),created:r.data.created,
+    const submittedWork=(r:RecordRow)=>r.data.batch||r.data.restrictedIntake||
+      (r.parent&&store.get(r.parent)?.data.batch);
+    const taskSummary=(r:RecordRow)=>({id:r.id,role:r.data.role,state:r.state,title:submittedWork(r)?'Submitted report':title(r.data.assignment),created:r.data.created,
       activeSession:!!r.data.activeSession,paused:!!pause||r.data.processingPause?.next==='administrator_review',processing:processing(r),outcome:r.data.outcome});
     const sent="kind='batch'" + (owner ? "" : " AND actor=?");
     const request=(id:string)=>{
@@ -171,13 +173,11 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
     const id=q.id;
     if(q.view==='request'){
       const r=request(id);
-      const results=r.data.confirmations?publicReportItems(r.data):[];
-      const items=r.data.items.map((i:any,index:number)=>({...(results[index]??{item:i.item}),text:i.text}));
+      const items=submittedItems(r.data);
       return {...base,request:{...requestSummary(r),items,reply:r.data.reply}};
     }
     const t=task(id);
-    const parent=t.parent?store.get(t.parent):undefined;
-    if(t.data.batch||t.data.restrictedIntake||(parent?.kind==='task'&&parent.memoir===t.memoir&&parent.data.batch)){
+    if(submittedWork(t)){
       const summary=taskSummary(t);
       if(q.view==='task')return {...base,task:summary};
       const filter="subject=? AND memoir=? AND type IN (SELECT value FROM json_each(?))";

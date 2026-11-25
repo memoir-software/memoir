@@ -45,7 +45,7 @@ export function publishReportSources(store:Store,task:RecordRow<Task>,sources:re
  * belong to the sender's reply and may quote details that were declined. */
 export function publicReportItems(batch:Batch){
   return batch.items.map(({item})=>{
-    const confirmation=batch.confirmations[item];
+    const confirmation=batch.confirmations?.[item];
     return {item,result:confirmation?.result,omissions:confirmation?.omitted?.length,
       ...(confirmation?.pages?.length?{pages:confirmation.pages}:{})};
   });
@@ -58,4 +58,29 @@ export function reportTaskStatus(task:RecordRow<Task>){
   return {id:task.id,state:task.state,parent:task.parent||null,role,batch,created,outcome,maintenanceWait,
     ...(processingPause?.next==='administrator_review'?{processingPause:{next:processingPause.next}}:{}),
     ...(failure?{failure:{kind:failure.kind,at:failure.at}}:{}),restrictedIntake:true as const};
+}
+
+// Callers supply authority for the target memoir, including its sealed archives.
+// A reading connection can inspect published material without a report audience.
+export interface ReportAudience { account?:string; owner?:boolean }
+export function mayInspectBatch(audience:ReportAudience,batch:RecordRow) {
+  return batch.kind==='batch'&&(audience.owner===true||audience.account===batch.actor);
+}
+export function reportWorkView(task:RecordRow,lookup:(id:string)=>RecordRow|undefined,audience:ReportAudience):'working'|'status'|'unavailable' {
+  const parent=task.parent?lookup(task.parent):undefined;
+  const origin=parent?.kind==='task'&&parent.memoir===task.memoir?parent:undefined;
+  const id=task.data.batch??origin?.data.batch;
+  if(!id&&!task.data.restrictedIntake&&!origin?.data.restrictedIntake)return 'working';
+  const batch=id?lookup(id):undefined;
+  return batch?.memoir===task.memoir&&mayInspectBatch(audience,batch)?'status':'unavailable';
+}
+export function submittedItems(batch:Batch){
+  return publicReportItems(batch).map((result,index)=>({...result,text:batch.items[index].text}));
+}
+
+/** Editorial observations are intentionally readable even when their intake is private. */
+export function observationData(issue:RecordRow,includeOrigin:boolean) {
+  if(includeOrigin||!issue.data.batch)return issue.data;
+  const {batch,task,context,items,...observation}=issue.data;
+  return observation;
 }

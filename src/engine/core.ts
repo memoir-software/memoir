@@ -2720,17 +2720,23 @@ export class Engine {
     return new MemoirError(error.code,JSON.stringify({error:error.code,...detail,staleReview:staleDetail,
       message:message+' This review is also stale (staleReview says why), so after these reads call publication_review again'+(this.structuralWriter(s)?' and get its independent approval':'')+' instead of retrying this commit.'}));
   }
+  reportAudience(s:RecordRow<Context>,home:string) {
+    if(s.memoir!==home||s.data.delegatedAuthorization||s.data.remoteCredentialHash)return {};
+    const account=this.store.get(s.actor);
+    if(account?.kind!=='account'||account.state!=='active'||account.memoir!==home)return {};
+    return {account:s.actor,owner:account.data.owner===true&&this.designatedOwner(home).id===s.actor};
+  }
   exportMemoir(token:string,memoir:string) {
     const s=this.session(token);
-    return this.store.snapshot(()=>exportSnapshot(this.store,memoir,m=>this.allowed(s,m)));
+    return this.store.snapshot(()=>exportSnapshot(this.store,memoir,m=>this.allowed(s,m),true,this.reportAudience(s,memoir)));
   }
   /** Fixed ordinary inspection route; no AI context, read credit or effect. */
   exportForAccount(credential:string,memoir?:string) {
-    return this.inspectForAccount(credential,memoir,exportSnapshot);
+    return this.inspectForAccount(credential,memoir,(store,id,allowed,s)=>exportSnapshot(store,id,allowed,true,this.reportAudience(s,id)));
   }
   /** Synchronous callback keeps all incremental reads in one authorized snapshot. */
   inspectExportForAccount<T>(credential:string,memoir:string|undefined,write:(snapshot:ReturnType<typeof exportSnapshot>,store:Store)=>T) {
-    return this.inspectForAccount(credential,memoir,(store,id,allowed)=>write(exportSnapshot(store,id,allowed,false),store));
+    return this.inspectForAccount(credential,memoir,(store,id,allowed,s)=>write(exportSnapshot(store,id,allowed,false,this.reportAudience(s,id)),store));
   }
   currentPagesForAccount(credential:string,memoir?:string) {
     return this.inspectForAccount(credential,memoir,currentPagesSnapshot);
@@ -2803,7 +2809,7 @@ export class Engine {
   pageViewForAccount(credential:string,page:string,memoir?:string) {
     return this.inspectForAccount(credential,memoir,(store,memoir,allowed)=>pageView(store,memoir,allowed,page));
   }
-  private inspectForAccount<T>(credential:string,memoir:string|undefined,inspect:(store:Store,memoir:string,allowed:(memoir:string)=>boolean)=>T) {
+  private inspectForAccount<T>(credential:string,memoir:string|undefined,inspect:(store:Store,memoir:string,allowed:(memoir:string)=>boolean,s:RecordRow<Context>)=>T) {
     return this.store.snapshot(()=>{
       const a=this.accountCredential(credential);
       // Authenticate the home before serving through it; foreign availability is
@@ -2812,7 +2818,7 @@ export class Engine {
       const s=row<Context>('session','export',a.memoir,{account:a.id,memoir:a.memoir,role:'external',task:null,context:'export',tokenHash:'',entry:'sys_external',closedWriting:true,accountCredentialHash:digest(credential)},a.id);
       const allowed=(m:string)=>this.allowed(s,m)&&(this.store.get(m)?.data.kind!=='editor'||
         a.data.owner===true&&this.memoir(a.memoir).data.editor===m&&this.designatedOwner(a.memoir).id===a.id);
-      return inspect(this.store,memoir??a.memoir,allowed);
+      return inspect(this.store,memoir??a.memoir,allowed,s);
     });
   }
   draftOwner(s:RecordRow<Context>) {return this.structuralWriter(s)?s.data.task!:s.data.task&&s.data.role==='report'?this.record<Task>(s.data.task,'task').data.draftOwner??s.id:s.id;}

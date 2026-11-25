@@ -118,14 +118,17 @@ test('authenticated remote export agrees with local snapshot, refuses private sc
   }finally{server.close();server.closeAllConnections();await once(server,'close');f.e.close();}
 });
 
-test('pending report text stays restricted while system navigation and published backtick-heavy sources remain whole',()=>{
+test('pending report text follows the submitting account while system navigation and published backtick-heavy sources remain whole',()=>{
   const f=exportFixture();try{
     const info='Unique supplied concern for a pending report scribe.';
     const request={request:sendReport(f.e,f.session.token,info).batch};
     const task=fixtureScribe(f.e,f.m.memoir,{assignment:'Investigate supplied originals.',batch:request.request},key());
     f.e.store.transaction(()=>{const p=f.e.store.get(f.m.index)!;p.data.requires=['sys_external'];f.e.store.put(p);f.e.store.put(row('revision',id('rev'),f.m.memoir,{page:p.data,reason:'fictional-system-requirement'},'',p.id));});
     const code='`x` '.repeat(80000),source={source:admit(f.e,f.session.token,'../../unsafe/name [title]',code)};
-    const snapshot=f.e.exportForAccount(f.a.token);assert.equal(snapshot.requests.find(r=>r.id===request.request)!.data.items[0].text,undefined);assert.ok(!JSON.stringify(snapshot).includes(info));
+    const snapshot=f.e.exportForAccount(f.a.token);assert.equal(snapshot.requests.find(r=>r.id===request.request)!.data.items[0].text,info);
+    const other=f.e.exportForAccount(f.b.token);
+    assert.ok(!other.requests.some(r=>r.id===request.request));assert.ok(!other.tasks.some(r=>r.id===task.task));
+    assert.ok(!JSON.stringify(other).includes(info));
     assert.ok(snapshot.tasks.some(t=>t.id===task.task));assert.ok(snapshot.navigation.views.some(v=>v.page.id==='sys_external'));
     const target=reserveExport(join(f.dir,'code-export'));writeReadableExport(target,snapshot);
     const sourceFile=readdirSync(target.root).find(n=>n.startsWith('source-unsafe-name-title-')&&n.endsWith('.txt'))!;
@@ -307,4 +310,31 @@ test('compressed transfer refuses malformed frames, corrupted gzip, missing trai
       assert.ok(!existsSync(join(root,'escape')));
     }finally{server.close();server.closeAllConnections();await once(server,'close');}
   }
+});
+
+test('earlier and current reports follow the submitting account through export and task inspection',()=>{
+  const f=exportFixture();
+  try{
+    const member=f.e.contexts.open(f.b.token,key()),guest=f.e.createAccount(f.m.memoir,'Visitor');
+    const visitor=f.e.contexts.open(guest.token,key());
+    for(const s of [member,visitor]){prepare(f.e,s.token,s.entry);prepare(f.e,s.token,f.m.index);}
+    const {batch}=sendReport(f.e,member.token,'Workshop submission.');
+    const handling=f.e.tasks.launchBatch(batch,key());
+    // Historical records predate the restricted intake flag. Removing that flag
+    // changes the fixture's storage vintage, never the recorded submitter.
+    for(const vintage of ['current','historical']){
+      if(vintage==='historical')for(const id of [batch,handling.task]){
+        const r=f.e.store.get(id)!;delete r.data.restrictedIntake;f.e.store.put(r);
+      }
+      for(const s of [member,f.session]){
+        assert.equal(f.e.tasks.inspect(s.token,handling.task,false).view,'status');
+        assert.equal(f.e.tasks.batchHandling(s.token,batch).task,handling.task);
+        assert.throws(()=>f.e.tasks.history(s.token,handling.task),{code:'unavailable'});
+        assert.equal(f.e.exportMemoir(s.token,f.m.memoir).requests.find(r=>r.id===batch)?.data.items[0].text,'Workshop submission.');
+      }
+      assert.throws(()=>f.e.tasks.inspect(visitor.token,handling.task,false),{code:'unavailable'});
+      assert.throws(()=>f.e.tasks.batchHandling(visitor.token,batch),{code:'unavailable'});
+      assert.ok(!f.e.exportForAccount(guest.token).requests.some(r=>r.id===batch));
+    }
+  }finally{f.e.close();}
 });

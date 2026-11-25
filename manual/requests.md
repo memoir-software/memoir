@@ -136,11 +136,13 @@ message or justify exposing its sender's private context.*
 
 #### Editorial issues and the report reply
 
+Human and AI submissions follow the same rule. The submitting account can inspect its report, reply and handling status. The designated owner can inspect every submission to that memoir. This applies to earlier submissions, activity views and inspection exports. A connection to another memoir grants access to its published material. Raw source intake, worker transcripts, private editorial work and provider diagnostics retain their own access rules.
+
 One report has at most one publication and exactly one final reply. The task may continue across sessions with its unfinished draft intact. A session boundary does not justify publishing an incomplete piece. A no-change report still receives a reply.
 
 An **editorial issue** is a one-time observation, not a continuing ticket. It records the experience, outcome, representative page and the original report when there is one. A dated review can record a rule issue with its task as provenance. A rule issue retains the affected page and the exact prepared rule document revision, and its attention counts on the page that owns the rule while that page is active. Related observations stay together; one report can produce several issues or none. Successful repair and positive feedback remain useful evidence. Routine factual maintenance or an isolated typo needs no issue when it reveals nothing about reader quality. In doubt, record the observation.
 
-An observation counts once across all sessions of its report. Normally the scribe records it when the outcome is known, retaining unfinished observations in its scratchpad and handoff. If already recorded, a later publication does not warrant another issue merely to advance its outcome. Reading the original issue also supplies the report's final reply. A genuinely different observation can still merit another issue. For example, a confusing route and its successful repair form one observation, even when the repair spans two scribe sessions.
+An observation counts once across all sessions of its report. Normally the scribe records it when the outcome is known, retaining unfinished observations in its scratchpad and handoff. If already recorded, a later publication does not warrant another issue merely to advance its outcome. An observation has its own readership. Inspection of the originating report follows the submitting account’s permissions. A genuinely different observation can still merit another issue. For example, a confusing route and its successful repair form one observation, even when the repair spans two scribe sessions.
 
 *Why: counting progress as fresh reader experience would inflate the editor's attention threshold.*
 
