@@ -222,10 +222,10 @@ export class Batches {
   issueList(token:string,page:string,after='',limit=25) {
     const s=this.core.session(token);this.core.ready(s);const target=this.pageIdentity(s,page);
     if(!Number.isInteger(limit)||limit<1||limit>100)fail('unavailable');
-    const rows=this.store.db.prepare("SELECT id,state,data,refs FROM records WHERE kind='curation-issue' AND parent=? AND id>? ORDER BY id LIMIT ?").all(target,after,limit+1);
+    const rows=this.store.db.prepare("SELECT id,memoir,state,data,refs FROM records WHERE kind='curation-issue' AND parent=? AND id>? ORDER BY id LIMIT ?").all(target,after,limit+1);
     const selected=rows.slice(0,limit).map(r=>{const data=resolveJson(this.store.db,r);
       const batch=data.batch&&s.data.role==='external'?this.store.get(data.batch):undefined;
-      const show=s.data.role!=='external'||batch&&mayInspectBatch(this.core.reportAudience(s,batch.memoir),batch);
+      const show=s.data.role!=='external'||batch&&batch.memoir===r.memoir&&mayInspectBatch(this.core.reportAudience(s,batch.memoir),batch);
       return {issue:String(r.id),state:r.state,created:data.created,...(show?{batch:data.batch}:{})};});
     return {issues:selected,next:rows.length>limit?selected.at(-1)!.issue:null};
   }

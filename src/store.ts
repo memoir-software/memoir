@@ -6,7 +6,7 @@ import {validateUnit,unitOwnership,parseUnitPlacement,type UnitDescriptor} from 
 import { randomUUID } from 'node:crypto';
 import { digest, fail, MemoirError } from './core-primitives.ts';
 export { digest, fail, MemoirError } from './core-primitives.ts';
-import { encodeJson, refsCell, resolveJson, storedRow } from './content.ts';
+import { encodeJson, refsCell, registerRecordScalar, resolveJson, storedRow } from './content.ts';
 import {dirname,basename} from 'node:path';
 import {requireUnitHostPlacement,unitHostCreationInProgress} from './unit-placement.ts';
 
@@ -74,6 +74,7 @@ export class Store {
     if(options.unit)this.unit=Object.freeze({...validateUnit(options.unit),ordinary:Object.freeze({...options.unit.ordinary}),editor:Object.freeze({...options.unit.editor}),archivalScopes:Object.freeze(options.unit.archivalScopes.map(a=>Object.freeze({...a}))) as unknown as UnitDescriptor['archivalScopes']});
     if(this.unit){if(basename(path)!=='unit.sqlite')fail('unit_fenced');this.unitDirectory=dirname(path);requireUnitHostPlacement(this.unitDirectory,this.unit);}
     this.db = new DatabaseSync(path,{readOnly:options.readOnly??false});
+    registerRecordScalar(this.db);
     // Wait for another process's lock from the first read on, the version check included.
     this.db.exec('PRAGMA busy_timeout=5000');
     if(this.unit)this.db.function('unit_host_admitted',()=>{try{requireUnitHostPlacement(this.unitDirectory!,this.unit!);return 1;}catch{return 0;}});

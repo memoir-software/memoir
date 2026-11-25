@@ -1,3 +1,4 @@
+import {fixtureScribe} from '../tools/fixture-scribe.ts';
 import {setupUnit,prepare} from './native-helpers.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,14 +16,18 @@ import {commandsClient} from './direct-client.ts';
 function fixture(){
   const native=setupUnit(undefined,{title:'Fictional workshop',systemPages:loadSystem()}),{e,m,unit}=native,dir=native.root,database=native.path,a={account:native.owner.credential,token:native.owner.token};
   // A pre-restriction batch keeps ordinary visibility of its admitted evidence
-  // and working history. The page fixtures below exercise unavailable labels.
+  // while the account can read its own report and independently visible work.
   prepare(e,native.s.token,m.index);
   const sender=e.session(native.s.token),source=e.admitSource(m.memoir,sender.actor,'Supplier deadline é 日本語','COMPLETE SOURCE BODY');
   const batch=e.batches.create(sender,m.memoir,'report',[{item:1,kind:'report',text:'Retained work',pages:[]}],[source]);
-  const task=e.tasks.launchBatch(batch,'launch').task;
-  const worker=e.tasks.start(task,'start','start');prepare(e,worker.token,worker.entry);for(const page of worker.required)prepare(e,worker.token,page);
+  const report=e.tasks.launchBatch(batch,'launch').task;
+  const worker=e.tasks.start(report,'start','start');prepare(e,worker.token,worker.entry);for(const page of worker.required)prepare(e,worker.token,page);
   e.batches.read(worker.token);e.batches.confirm(worker.token,{item:1,result:'unchanged',reason:'The fixture retains the report as evidence without a publication.'},'confirm');
-  e.tasks.finish(worker.token,'success','COMPLETE EVENT BODY','finish');
+  e.tasks.finish(worker.token,'success','Handled the report.','finish');
+  const task=fixtureScribe(e,m.memoir,{assignment:'Independent public assignment.'}).task;
+  const independent=e.tasks.start(task,'independent','independent-start');
+  for(const page of [independent.entry,...independent.required])prepare(e,independent.token,page);
+  e.tasks.finish(independent.token,'success','COMPLETE EVENT BODY','independent-finish');
   const privateUnit=setupUnit(undefined,{title:'PRIVATE MEMORY'}),privateMemory=privateUnit.m;privateUnit.e.close();
   const connected={memoir:m.memoir,index:id('p')};
   e.store.put(row('page',connected.index,m.memoir,{...e.store.get(m.index)!.data,id:connected.index,parent:m.index,title:'Guidance',name:'guidance',body:'Shared guidance.',links:[],requires:[]}));
@@ -33,7 +38,7 @@ function fixture(){
     p.data.links=[{target:connected.index,door:false},{target:privateMemory.index,door:true}];
     e.store.put(p);e.store.put(row('revision',id('rev'),m.memoir,{page:p.data,reason:'fictional-current'},'',p.id));
   });
-  return {e,m,a,unit,connected,privateMemory,source,task,batch,dir,database};
+  return {e,m,a,unit,connected,privateMemory,source,task,report,batch,dir,database};
 }
 
 test('current pages are audience filtered and preserve exact page bodies without AI credit or evidence materialization',()=>{
@@ -54,7 +59,8 @@ test('current pages are audience filtered and preserve exact page bodies without
     {const guide=f.e.store.get(f.connected.index)!;guide.state='retired';f.e.store.put(guide);f.e.store.put(row('revision',id('rev'),f.m.memoir,{page:guide.data,reason:'fictional-retirement',retired:true},'',guide.id));}
     assert.equal(f.e.currentPagesForAccount(f.a.token).destinations[f.connected.index].title,'Guidance','retired local identity keeps its link label without a current body');
     const full=f.e.exportForAccount(f.a.token);assert.equal(full.sources.find(source=>source.id===f.source)!.data.content,'COMPLETE SOURCE BODY');
-    assert.deepEqual(full.tasks.map(task=>({id:task.id,role:task.role,state:task.state,completion:task.completion})),[{id:f.task,role:'report',state:'finished',completion:'COMPLETE EVENT BODY'}]);
+    assert.deepEqual(full.tasks.filter(task=>task.id===f.task).map(task=>({id:task.id,role:task.role,state:task.state,completion:task.completion})),[{id:f.task,role:'report',state:'finished',completion:'COMPLETE EVENT BODY'}]);
+    assert.equal(full.tasks.find(task=>task.id===f.report)?.restrictedIntake,true);
     assert.equal(full.requests[0].id,f.batch);assert.equal(full.requests[0].data.items[0].text,'Retained work');
     assert.deepEqual(full.events.filter(event=>event.subject===f.task&&event.type==='completed').map(event=>event.data),[{outcome:'success',completion:'COMPLETE EVENT BODY'}]);
     const c=get(digest(f.a.token))!;c.state='revoked';f.e.store.put(c);

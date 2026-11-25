@@ -85,4 +85,9 @@ test('the independent Orb package uses only selected accounts and verifies each 
   assert.ok(calls.length > 0 && calls.every(call => call.operation === 'unit_placement_proof' && !call.authorization));
   await assert.rejects(stat(join(directory, 'new.html')), {code: 'ENOENT'});
   assert.equal(await readFile(join(directory, 'snapshot.html'), 'utf8'), snapshot);
+  calls.length = 0;
+  await privateJSON('accounts.json', {connections: [{name:'workshop', endpoint, token:member.token, identity:unit.memoir}]});
+  await assert.rejects(run('missing-proof.html'));
+  assert.deepEqual(calls, []);
+  await assert.rejects(stat(join(directory, 'missing-proof.html')), {code:'ENOENT'});
 });

@@ -50,10 +50,16 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
     };
     // Review children inherit the parent report's audience. Old and new
     // records use the same batch -> submitting account relationship.
-    const reportBinding = `coalesce(json_extract(t.data,'$.batch'), (SELECT json_extract(p.data,'$.batch')
-      FROM records AS p WHERE p.id=t.parent AND p.kind='task' AND p.memoir=t.memoir))`;
-    const audience = owner ? '' : `AND ((${reportBinding} IS NULL AND coalesce(json_extract(t.data,'$.restrictedIntake'),0)=0)
-      OR EXISTS (SELECT 1 FROM records AS b WHERE b.id=${reportBinding} AND b.kind='batch' AND b.memoir=t.memoir AND b.actor=?))`;
+    // A restricted task without a resolvable report stays unavailable. A review
+    // inherits its parent's origin, including a restricted parent with no batch.
+    const reportBinding = `coalesce(record_scalar(t.data,t.refs,'batch'),
+      (SELECT coalesce(record_scalar(p.data,p.refs,'batch'),
+        CASE WHEN record_scalar(p.data,p.refs,'restrictedIntake') THEN '' END)
+       FROM records AS p WHERE p.id=t.parent AND p.kind='task' AND p.memoir=t.memoir),
+      CASE WHEN record_scalar(t.data,t.refs,'restrictedIntake') THEN '' END)`;
+    const audience = `AND (${reportBinding} IS NULL OR EXISTS (
+      SELECT 1 FROM records AS b WHERE b.id=${reportBinding} AND b.id!='' AND b.kind='batch'
+        AND b.memoir=t.memoir ${owner?'':'AND b.actor=?'}))`;
     const actor = owner ? [] : [a.id];
     const task=(id:string)=>{
       const r=store.db.prepare(`SELECT t.* FROM records AS t WHERE t.id=? AND t.kind='task' AND t.memoir=?
@@ -71,8 +77,11 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
 
       return null;
     };
-    const submittedWork=(r:RecordRow)=>r.data.batch||r.data.restrictedIntake||
-      (r.parent&&store.get(r.parent)?.data.batch);
+    const submittedWork=(r:RecordRow)=>{
+      if(r.data.batch||r.data.restrictedIntake)return true;
+      const parent=r.parent?store.get(r.parent):undefined;
+      return parent?.kind==='task'&&parent.memoir===r.memoir&&!!(parent.data.batch||parent.data.restrictedIntake);
+    };
     const taskSummary=(r:RecordRow)=>({id:r.id,role:r.data.role,state:r.state,title:submittedWork(r)?'Submitted report':title(r.data.assignment),created:r.data.created,
       activeSession:!!r.data.activeSession,paused:!!pause||r.data.processingPause?.next==='administrator_review',processing:processing(r),outcome:r.data.outcome});
     const sent="kind='batch'" + (owner ? "" : " AND actor=?");
@@ -108,7 +117,7 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       const scopes=[a.memoir,...(owner?[memoir.data.editor].filter((id):id is string=>typeof id==='string'):[])];
       const ids=store.db.prepare(`SELECT DISTINCT json_extract(data,'$.resource') AS id FROM records AS t INDEXED BY records_unfinished_tasks
         WHERE kind='task' AND memoir IN (SELECT value FROM json_each(?)) AND state NOT IN ('finished','failed','stopped')
-        AND json_extract(data,'$.role') IN ('report','reviewer'${owner?",'editor'":''}) ${audience}`).all(JSON.stringify(scopes),...actor)
+        AND json_extract(data,'$.role') IN ('report','reviewer'${owner?",'editor'":''}) ${owner?'':audience}`).all(JSON.stringify(scopes),...actor)
         .map(r=>r.id).filter((id):id is string=>typeof id==='string');
       const pausedResources=engine.pausedResources(ids),paused=new Set(pausedResources);
       for(const id of ids)availabilityByResource.set(id,paused.has(id));

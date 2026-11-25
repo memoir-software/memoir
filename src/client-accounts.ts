@@ -23,7 +23,7 @@ export function validateAccounts(value:any, standard=false):void {
     } else {
       if(typeof endpoint!=='string')bad();
       try{commandEndpoint(endpoint);}catch{bad();}
-      if(standard&&!commandsPath(endpoint))bad();
+      if(standard&&(!commandsPath(endpoint)||(identity!==undefined&&placement===undefined)))bad();
       if(placement!==undefined){
         const state=validateLifecycleState(placement);
         if(state.memoir!==identity||lifecycleEndpoint(state)!==endpoint)bad();

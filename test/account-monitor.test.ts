@@ -18,6 +18,32 @@ import {row} from '../src/store.ts';
 /** A raw sent batch row, as the monitor reads it. */
 const sentBatch=(id:string,memoir:string,actor:string,state:'pending'|'replied',text=id,at?:string)=>
  row('batch',id,memoir,{kind:'report',context:'',items:[{item:1,text,pages:[]}],sources:[],trail:[],sent:'',confirmations:{},...(at?{reply:{text:'Saved.',at,outcome:'success'}}:{})},actor,'',state);
+test('stored report and review origins resolve before account filtering on lists, health and detail',()=>{
+  const {e,m,a}=setup();
+  try{
+    const sender=e.createAccount(m.memoir,'Fictional sender'),other=e.createAccount(m.memoir,'Other reader');
+    const batch='historical-fixture-'.repeat(100);
+    e.store.put(sentBatch(batch,m.memoir,sender.account,'pending','A retained submission'));
+    e.store.put(row('task','original',m.memoir,{role:'report',batch},'','','running'));
+    e.store.put(row('task','review',m.memoir,{role:'reviewer',assignment:'Private working text'},'','original','fault'));
+    e.store.put(row('task','orphan',m.memoir,{role:'report',restrictedIntake:true},'','','running'));
+    e.store.put(row('task','orphan-review',m.memoir,{role:'reviewer'},'','orphan','fault'));
+    assert.deepEqual(JSON.parse(String(e.store.db.prepare("SELECT refs FROM records WHERE id='original'").get()!.refs)),['/batch']);
+    for(const account of [sender,a,other]){
+      const visible=account!==other,open=accountMonitor(e,account.token,{view:'open'}) as any;
+      assert.deepEqual(open.workers.map((v:any)=>v.id),visible?['review','original']:[]);
+      assert.deepEqual(open.processingHealth.problems.map((v:any)=>v.task),visible?['review']:[]);
+      for(const id of ['original','review','orphan','orphan-review']){
+        if(visible&&['original','review'].includes(id)){
+          const result=accountMonitor(e,account.token,{view:'task',id}) as any;
+          assert.equal(result.task.title,'Submitted report');
+          assert.ok(!Object.hasOwn(result.task,'assignment'));
+        }else assert.throws(()=>accountMonitor(e,account.token,{view:'task',id}),{code:'unavailable'});
+      }
+    }
+  }finally{e.close();}
+});
+
 test('Finished orders answers rather than creation, with stable pages and cursors limited to visible requests',()=>{
  const {e,m}=setup();try{
   const a=e.createAccount(m.memoir,'Fictional member');

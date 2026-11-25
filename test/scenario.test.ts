@@ -18,15 +18,20 @@ test('documented scenario publishes and answers a sourced contribution in one na
   assert.equal(exported.sources.length,1);
   const source=exported.sources.find((source:any)=>source.data.content==='The Harbour Room requires deliveries to end by 17:00.');
   assert.ok(source);assert.ok(exported.pages[0].body.includes(source.id));
-  assert.doesNotMatch(JSON.stringify(exported),/Retain the venue delivery deadline/);
+  assert.equal(exported.requests[0].data.items[0].text,'Retain the venue delivery deadline.');
   assert.equal(exported.publications.length,1);assert.equal(exported.revisions.length,2);
   assert.equal(exported.tasks.find((task:any)=>task.id===result.task).state,'finished');
   assert.equal(exported.requests[0].data.items[0].result,'saved');
-  assert.doesNotMatch(JSON.stringify(exported.requests),/Saved the fictional deadline and answered the request/);
+  assert.match(exported.requests[0].data.reply.text,/Saved the fictional deadline and answered the request/);
   for(const page of [...exported.pages,...exported.revisions.map((r:any)=>r.data.page)])assert.equal(page.memoir,unit.memoir);
   assert.equal(exported.pages.some((page:any)=>page.id===unit.editor.root),false);
   const engine=openUnitEngine(join(directory,'unit'));
   try{
+    const reader=engine.createAccount(unit.memoir,'Unrelated visitor');
+    const publicView=engine.exportForAccount(reader.token);
+    assert.deepEqual(publicView.requests,[]);assert.deepEqual(publicView.tasks,[]);
+    assert.doesNotMatch(JSON.stringify(publicView),/Retain the venue delivery deadline|Saved the fictional deadline and answered the request/);
+    assert.deepEqual(publicView.sources,exported.sources);
     assert.equal(engine.store.list('memoir').filter(m=>['guidance','writing'].includes(m.data.kind)).length,0);
     assert.equal(engine.store.list('memoir').length,3);
     assert.equal(engine.store.list('task').length,1);assert.equal(engine.store.get(result.task!)!.state,'finished');

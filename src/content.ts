@@ -124,6 +124,21 @@ export const refsCell=(refs:string[])=>refs.length?JSON.stringify(refs):null;
 export function resolveJson(db:DatabaseSync,row:{refs?:unknown}&{[column:string]:unknown},column:Column='data'):any {
   return resolveWith(address=>readText(db,address),row,column);
 }
+/** SQL audience filters need individual fields before deciding which complete
+ * records may be read. Resolve only the requested top-level scalar so unrelated
+ * packed assignments or evidence never need to be fetched to test membership. */
+export function registerRecordScalar(db:DatabaseSync) {
+  db.function('record_scalar',{directOnly:true},(data,refs,field)=>{
+    if(typeof data!=='string'||typeof field!=='string')return bad('scalar column');
+    const value=JSON.parse(data)[field];
+    if(typeof refs==='string'&&(JSON.parse(refs) as string[]).includes(pointer('',field)))
+      return readText(db,typeof value==='string'?value:bad('pointer'));
+    if(value===undefined||value===null)return null;
+    if(typeof value==='boolean')return Number(value);
+    if(typeof value==='number'||typeof value==='string')return value;
+    return bad('non-scalar field');
+  });
+}
 /** The same, with texts from elsewhere, such as a backup archive's content table. */
 export function resolveWith(read:(address:string)=>string,row:{refs?:unknown}&{[column:string]:unknown},column:Column='data'):any {
   const stored=row[column];if(typeof stored!=='string')return bad('column');

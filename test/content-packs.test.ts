@@ -14,6 +14,7 @@ import {contentMaintenance,packColdContent} from '../src/content-packs.ts';
 import {Store,row} from '../src/store.ts';
 import {checkUnitDatabase} from '../src/unit-backup.ts';
 import {backupDatabase} from '../src/local-update.ts';
+import {fixtureScribe} from '../tools/fixture-scribe.ts';
 import {instance,type Outside} from './e2e-fixture.ts';
 
 const day=86400000,long=(seed:string)=>`${seed} `.repeat(Math.ceil(inlineLimit/seed.length)+1);
@@ -46,7 +47,7 @@ test('history of tasks ended over 14 days ago is packed; current pages, sources 
       let batch:string;
       if(round===1){
         // A pending report retained from before restricted intake. Its sources
-        // and eventual task history keep their published audience after packing.
+        // keep their published audience after packing. Its working transcript stays private.
         const session=x.e.session(x.e.contexts.open(x.owner.token,(await x.serverContext(owner))!).token);
         const sources=[x.e.admitSource(x.m.memoir,session.actor,title,excerpt),x.e.admitSource(x.m.memoir,session.actor,'Sender testimony',text)];
         batch=x.e.batches.create(session,x.m.memoir,'report',[{kind:'report',item:1,text,pages:[]}],sources);
@@ -63,14 +64,20 @@ test('history of tasks ended over 14 days ago is packed; current pages, sources 
       const source=await owner.call('source_read',{memoir:'memoir',source:publication.sources[0]});assert.equal(source.content,excerpt);assert.equal(source.contentSha256,addressOf(excerpt));
       const historical=await owner.raw('history_read',{memoir:'memoir',page:'index',snapshot:publication.changes[0].revision});assert.equal(historical.isError,false);
       saved.push({task:task.id,publication:publication.publication,source:source.id,excerpt,markdown:historical.text});
-      if(round===1){
-        const listed=await owner.call('task_history',{task:task.id,type:'tool_result',limit:100});assert.equal(listed.next,null);assert.ok(listed.events.length>0);
-        for(const event of listed.events)events.set(event.seq,{task:task.id,text:await eventText(owner,task.id,event.seq)});
-      }else{
-        assert.equal((await owner.raw('task_history',{task:task.id})).json.error,'unavailable');
-      }
+      assert.equal((await owner.raw('task_history',{task:task.id})).json.error,'unavailable');
       assert.deepEqual(await owner.call('wait',{batch}),reply);assert.equal(x.e.store.list('publication',{parent:task.id}).length,1);
     }
+    const independent=fixtureScribe(x.e,x.m.memoir,{assignment:'Check the fictional public packing record.'}).task;
+    const working=x.e.tasks.start(independent,'packing-writer','start');
+    for(const page of [working.entry,...working.required])
+      for(const requirement of x.e.preparationStatus(working.token,page))if(!requirement.delivered)x.e.read(working.token,requirement.id);
+    x.e.event(x.m.memoir,independent,'memoir',independent,'tool_result',{
+      name:'fictional_report',result:long('Independent retained bakery observation').repeat(20)
+    });
+    x.e.tasks.finish(working.token,'success','Checked the public record.','packing-done');
+    const listed=await owner.call('task_history',{task:independent,type:'tool_result',limit:100});
+    assert.equal(listed.next,null);assert.ok(listed.events.length>0);
+    for(const event of listed.events)events.set(event.seq,{task:independent,text:await eventText(owner,independent,event.seq)});
     const currentBefore=await owner.raw('read',{memoir:'memoir',page:'index'});assert.equal(currentBefore.isError,false);
     const db=x.e.store.db,before=logical(db),now=()=>new Date(x.now());
     assert.equal(Number(db.prepare('PRAGMA auto_vacuum').get()!.auto_vacuum),2,'a new file returns freed pages');

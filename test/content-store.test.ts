@@ -16,7 +16,7 @@ import {backupDatabase} from '../src/local-update.ts';
 import {checkUnitDatabase} from '../src/unit-backup.ts';
 import {releasedStorage} from './released-storage.ts';
 import {logicalNode} from '../src/model-input.ts';
-import {asVersion2,setup,prepare,fixtureScribe} from './helpers.ts';
+import {asVersion2,setup,prepare,fixtureScribe,worker} from './helpers.ts';
 import {instance} from './e2e-fixture.ts';
 
 const long=(seed:string)=>`${seed} `.repeat(Math.ceil(inlineLimit/seed.length)+1);
@@ -101,9 +101,13 @@ test('SQL projections resolve retained batch text and obsolete inline keys prese
     assert.equal(validateContentReferences(receipt,a=>readText(e.store.db,a)).length,2);
     for(const column of ['input','output'] as const)assert.deepEqual(resolveJson(e.store.db,receipt,column),data);
     assert.throws(()=>validateContentReferences({data:JSON.stringify({title:addressOf(data.batch)}),refs:'["/title"]'},a=>readText(e.store.db,a)),{code:'content_integrity'});
-    const first=e.batches.issueList(s.token,m.index,'',1);
+    const w=worker(e,m.memoir);prepare(e,w.token,m.index);
+    const first=e.batches.issueList(w.token,m.index,'',1);
     assert.deepEqual(first,{issues:[{issue:'issue-a',state:'open',created:data.created,batch:data.batch}],next:'issue-a'});
-    assert.deepEqual(e.batches.issueList(s.token,m.index,first.next!,1),{issues:[{issue:'issue-b',state:'open',created:data.created,batch:'b-short'}],next:null});
+    assert.deepEqual(e.batches.issueList(w.token,m.index,first.next!,1),{issues:[{issue:'issue-b',state:'open',created:data.created,batch:'b-short'}],next:null});
+    assert.deepEqual(e.batches.issueList(s.token,m.index).issues,[
+      {issue:'issue-a',state:'open',created:data.created},{issue:'issue-b',state:'open',created:data.created}
+    ],'unbound historical origin identifiers are internal');
     validateContent(e.store.db);
   }finally{e.close();}
 });
