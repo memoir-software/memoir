@@ -2,7 +2,7 @@ import { readFile, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { loadConnection, accountCommand } from '../atlas/server.mjs';
+import { loadConnection, accountCommand, accountResponse } from '../atlas/server.mjs';
 import { applyViewerBrand } from '../brand.mjs';
 import { orbGraph, crossLinks, demo } from './graph.mjs';
 
@@ -38,11 +38,7 @@ function portableMemoir(shape) {
 }
 
 async function inspectAccount(account, request) {
-  const response = await fetch(account.endpoint, {
-    method:'POST', redirect:'error', signal:AbortSignal.timeout(60000),
-    headers:{Authorization:'Bearer '+account.token,'Content-Type':'application/json'},
-    body:JSON.stringify(request),
-  });
+  const response = await accountResponse(account, request, fetch, AbortSignal.timeout(60000));
   if (!response.ok) throw Error('Memoir refused the request (HTTP '+response.status+').');
   return (await response.json()).result;
 }

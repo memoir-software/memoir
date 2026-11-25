@@ -45,24 +45,34 @@ function single(value) {
     throw Error(
       "Use an HTTPS Memoir command address ending in /v1/commands, or HTTP on loopback.",
     );
+  if (value.lifecycle !== undefined)
+    throw Error("This viewer requires an explicit endpoint and current placement for a routed account.");
+  if (Object.hasOwn(value, "placement")) {
+    if (!value.placement || value.placement.memoir !== value.identity ||
+        value.placement.address?.endpoint !== endpoint.href)
+      throw Error("The selected account and placement must name the same memoir and endpoint.");
+    return { endpoint: endpoint.href, token: value.token, placement: value.placement };
+  }
   return { endpoint: endpoint.href, token: value.token };
 }
 export function loadConnection(path) {
   const v = privateJSON(path);
   if (v.connections) {
-    if (typeof v.connections !== "object" || Array.isArray(v.connections))
+    if (typeof v.connections !== "object")
       throw Error("Invalid named connections.");
-    const cs = Object.entries(v.connections).map(([name, file]) => {
-      if (
-        !/^[A-Za-z][\w-]{0,63}$/.test(name) ||
-        name === "system" ||
-        typeof file !== "string"
-      )
+    const entries = Array.isArray(v.connections)
+      ? v.connections.map(account => [account?.name, account])
+      : Object.entries(v.connections).map(([name, file]) => {
+          if (typeof file !== "string") throw Error("Invalid named connections.");
+          return [name, privateJSON(resolve(dirname(path), file))];
+        });
+    const cs = entries.map(([name, account]) => {
+      if (typeof name !== "string" || !/^[A-Za-z][\w-]{0,63}$/.test(name) || name === "system")
         throw Error("Invalid named connections.");
-      return { name, ...single(privateJSON(resolve(dirname(path), file))) };
+      return { name, ...single(account) };
     });
-    if (!cs.length || cs.length > 32)
-      throw Error("Choose between one and 32 named connections.");
+    if (!cs.length || cs.length > 32 || new Set(cs.map(c => c.name)).size !== cs.length)
+      throw Error("Choose between one and 32 distinct named connections.");
     return {
       routes: new Map(cs.map(({ name, ...account }) => [name, account])),
       memoirs: cs.map((c) => ({ name: c.name, label: c.name })),
@@ -87,8 +97,15 @@ class Upstream extends Error {
 // The account's command contract, fetched once per connection and refetched
 // once when the server reports a mismatch (for example after an update).
 const contracts = new WeakMap();
-async function commandSurface(account, body, fetchImpl, signal) {
-  const upstream = await fetchImpl(account.endpoint, {
+export async function accountResponse(account, body, fetchImpl, signal) {
+  if (Object.hasOwn(account, "placement")) {
+    const { requireActiveLifecycleRoute, lifecycleEndpoint, proveUnitPlacement } =
+      await import("../../src/unit-lifecycle-contract.ts");
+    const route = requireActiveLifecycleRoute(account.placement);
+    if (lifecycleEndpoint(route) !== account.endpoint) throw Error("Invalid placement endpoint.");
+    await proveUnitPlacement(route, signal);
+  }
+  return fetchImpl(account.endpoint, {
     method: "POST",
     redirect: "error",
     signal,
@@ -98,6 +115,9 @@ async function commandSurface(account, body, fetchImpl, signal) {
     },
     body: JSON.stringify(body),
   });
+}
+async function commandSurface(account, body, fetchImpl, signal) {
+  const upstream = await accountResponse(account, body, fetchImpl, signal);
   const text = await readBounded(upstream.body, 4 * 1024 * 1024);
   let answer;
   try {

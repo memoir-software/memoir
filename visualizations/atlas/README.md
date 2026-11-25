@@ -166,3 +166,11 @@ Browser QA of the constellation covers desktop, tablet and phone widths,
 including simultaneous/nested expansion, page reading, links, focus, and collision
 checks on the actual rendered rectangles.
 This is not a comprehensive accessibility certification or a capacity guarantee.
+
+With the complete Memoir installation, Atlas and Orb also accept the local
+stdio client's private `connections` array. Each name selects its own account.
+For a moved memoir supply its verified current `identity`, `endpoint` and
+explicit `placement` in that account entry. Both viewers obtain a fresh
+placement proof before sending the account credential. This proof uses the
+core code and dependencies in the same installation. A file-based lifecycle
+route requires an explicit current placement for use by these viewers.
