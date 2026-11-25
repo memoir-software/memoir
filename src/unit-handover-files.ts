@@ -1,4 +1,5 @@
 /** Private, deliberately narrow unit snapshot inventory. No sibling discovery. */
+import {inspectClosedWorkerReads,isWorkerHolderRecord,checkWorkerHolderCustody} from './unit-worker-history.ts';
 import {DatabaseSync} from 'node:sqlite';
 import {existsSync,mkdirSync,readdirSync,lstatSync,readFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
@@ -51,7 +52,7 @@ function closedHandoffSessions(db:DatabaseSync,task:any,unit:UnitDescriptor) {
   return new Set(sessions.map(s=>s.id));
 }
 /** Check every retained work row without materializing the unit in JS memory. */
-export function inspectHandoverDatabase(db:DatabaseSync,unit:UnitDescriptor,operation?:string,policy:'terminal-only'|'restore-closed-handoff'='terminal-only') {
+export function inspectHandoverDatabase(db:DatabaseSync,unit:UnitDescriptor,operation?:string,policy:'terminal-only'|'restore-closed-handoff'|'private-move'='terminal-only') {
   healthy(db);
   if(operationalHolds(db).length)fail('handover_held');
   const owner=db.prepare("SELECT value FROM config WHERE key='unit-descriptor'").get();
@@ -73,7 +74,7 @@ export function inspectHandoverDatabase(db:DatabaseSync,unit:UnitDescriptor,oper
     if(r.kind==='task'&&!settled(r))fail('handover_unsettled');
     if(r.kind==='usage'&&(r.state==='unknown'||typeof d.amount!=='number'||!Number.isFinite(d.amount)))fail('handover_unsettled');
     if(['incident','freeze'].includes(r.kind)&&r.state==='active')fail('handover_held');
-    if(['worker-remote','worker-reading-route','worker-read-authority'].includes(r.kind))fail('handover_runtime_unsupported');
+    if(isWorkerHolderRecord(r.kind)&&policy!=='private-move')fail('handover_runtime_unsupported');
     if(r.kind==='runner') {
       if(d.owner)fail('handover_unsettled');
       const taskRaw=db.prepare("SELECT * FROM records WHERE id=? AND kind='task'").get(r.parent);
@@ -93,9 +94,9 @@ export function inspectHandoverDatabase(db:DatabaseSync,unit:UnitDescriptor,oper
 /** Caller holds cooperative processor ownership; source DB is fenced before copying.
  * Runtime artifacts require the administrator's stopped-process precondition.
  * Unknown files and external runtime paths refuse, rather than disappear. */
-export function inventoryHandoverFiles(directory:string,db:DatabaseSync,unit:UnitDescriptor,operation?:string) {
+export function inventoryHandoverFiles(directory:string,db:DatabaseSync,unit:UnitDescriptor,operation?:string,privateMove=false) {
   privateDirectory(directory);privateFile(join(directory,'unit.sqlite'));
-  const runs=inspectHandoverDatabase(db,unit,operation),files=['creation'],databases=['unit.sqlite'];
+  const runs=inspectHandoverDatabase(db,unit,operation,privateMove?'private-move':'terminal-only'),files=['creation'],databases=['unit.sqlite'];
   inspectUnitCreationArtifacts(directory,db,unit);inspectUnitAccessArtifacts(directory,db,unit);
   // Routine update backups stay at this source. Recognize only complete private
   // pairs; an unfinished or unknown artifact still needs operator investigation.
@@ -114,6 +115,7 @@ export function inventoryHandoverFiles(directory:string,db:DatabaseSync,unit:Uni
   // It stays untouched at the source; it is neither portable work nor authority.
   // Do not read its payload or admit unfinished/unknown neighboring artifacts.
   const top=new Set(['backups','access','installation.json','installation-complete.json','connection.prepared.json','connection.json','unit.sqlite','unit.sqlite-wal','unit.sqlite-shm','unit.json','creation','host-placement.json','durable','authority.json','placement-authority.json','handover','handover-in','processing-owner.json']);
+  if(privateMove)top.add('worker-read-holders');
   for(const name of readdirSync(directory))if(name==='processing-load.json')privateFile(join(directory,name));else if(!top.has(name)) {
     // Interrupted initial authority publication contains only the source's
     // placement secret; like the committed authority it stays at the source.
@@ -133,13 +135,18 @@ export function inventoryHandoverFiles(directory:string,db:DatabaseSync,unit:Uni
   // verified incoming snapshot supplies the historical-to-local mapping; never
   // follow a predecessor path or rewrite the original row.
   const historical=new Map<string,string|null>();
+  let priorHolders:ReturnType<typeof inspectClosedWorkerReads>=new Map();
   const incoming=readUnitHostOperation(directory,unit,'incoming');
   if(incoming){
     const snapshot=join(directory,'handover-in','received');
-    inspectHandoverSnapshot(snapshot,incoming.document.files,incoming.document.unit,incoming.document.operation);
+    inspectHandoverSnapshot(snapshot,incoming.document.files,incoming.document.unit,incoming.document.operation,incoming.document.mode==='private-pull');
     const prior=new DatabaseSync(join(snapshot,'unit.sqlite'),{readOnly:true});
-    try{for(const run of inspectHandoverDatabase(prior,incoming.document.unit,incoming.document.operation))historical.set(run.id,run.file);}finally{prior.close();}
+    try{
+      if(incoming.document.mode==='private-pull')priorHolders=inspectClosedWorkerReads(prior,incoming.document.unit);
+      for(const run of inspectHandoverDatabase(prior,incoming.document.unit,incoming.document.operation,incoming.document.mode==='private-pull'?'private-move':'terminal-only'))historical.set(run.id,run.file);
+    }finally{prior.close();}
   }
+  if(privateMove)checkWorkerHolderCustody(directory,inspectClosedWorkerReads(db,unit),priorHolders);
   const expected=new Set<string>();
   for(const run of runs)if(run.file) {
     const path=`durable/${run.id}.sqlite`;
@@ -185,11 +192,14 @@ export function verifyHandoverFiles(directory:string,files:HandoverFile[]) {
 }
 
 /** Validate the frozen copy, not just its source before SQLite copied it. */
-export function inspectHandoverSnapshot(directory:string,files:HandoverFile[],unit:UnitDescriptor,operation:string) {
+export function inspectHandoverSnapshot(directory:string,files:HandoverFile[],unit:UnitDescriptor,operation:string,privateMove=false) {
   verifyHandoverFiles(directory,files);
   const db=new DatabaseSync(join(directory,'unit.sqlite'),{readOnly:true});
   let runs:ReturnType<typeof inspectHandoverDatabase>;
-  try{runs=inspectHandoverDatabase(db,unit,operation);}finally{db.close();}
+  try{
+    runs=inspectHandoverDatabase(db,unit,operation,privateMove?'private-move':'terminal-only');
+    if(privateMove)inspectClosedWorkerReads(db,unit);
+  }finally{db.close();}
   const known=new Map(runs.filter(r=>r.file).map(r=>[`durable/${r.id}.sqlite`,r.id]));
   for(const file of files)if(file.path.startsWith('durable/')) {
     const run=known.get(file.path);if(!run)fail('handover_runtime_mismatch');

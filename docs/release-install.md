@@ -11,6 +11,55 @@ python3 tools/prepare-channel.py development "$HOME/memoir-development"
 
 Use the printed `code` path for installation. The result records the full commit and the development workflow link. To require an independently reviewed revision, append `--expect FULL_40_CHARACTER_COMMIT`. Both channels install pinned dependencies. The development checkout stays at the selected revision. For a later upgrade or a channel switch, prepare a new directory, follow the normal unit update procedure and verify your services and clients before retiring the previous code. Existing services, sign-ins and units retain their current selections until you switch them. A development unit with newer teaching or storage may require a compatible future stable release.
 
+## Install or update a complete Mac installation
+
+Use an existing admitted local unit, its private [service spec](macos-service.md),
+an existing signed-in stdio account configuration, and a dedicated native routine
+backup destination. From the maintained checkout, run:
+
+```sh
+python3 tools/install-mac.py development \
+  --connection "$HOME/.memoir-local/client.json" \
+  --service-spec "$HOME/.memoir-local/service-spec.json" \
+  --backup-directory "$HOME/.memoir-local/routine"
+```
+
+Choose `stable` for the latest published release. Append `--expect FULL_COMMIT`
+to pin an independently reviewed selection. Before moving a unit, use the same
+command with `--prepare-only` to stage and build the release before taking the
+source offline. Activation requires the destination's admitted unit. Select
+a private `--root DIRECTORY` to use a location other than `~/.memoir-mac`.
+
+Register `~/.memoir-mac/current/client` as the local stdio command in each AI
+host. This launcher supplies the existing connection file and keeps its state
+beside that file. Use **Memoir Atlas** and **Memoir Orb** in your Applications
+folder. For a fresh host registration, use
+`codex mcp add memoir -- "$HOME/.memoir-mac/current/client"` or
+`claude mcp add --scope user --transport stdio memoir -- "$HOME/.memoir-mac/current/client"`.
+For an existing registration, change its command to the same launcher and clear
+its former arguments while preserving its scope and other host settings.
+Atlas starts on demand on loopback. Supply `--atlas-port NUMBER` for a
+different port. Orb stores private snapshots in the installation's orb-cache.
+
+An existing companion menu with Atlas settings can adopt the installation with
+`--menu-settings /absolute/private/hosted-settings.json`. Its named sign-in files
+must match the client accounts. The installer preserves the previous settings
+and recognized Orb bundle. Reopen the companion menu once after first adoption
+so it loads its new paths. For a moved account, configure its explicit current
+signed placement in the original stdio file. A release whose viewers cannot
+verify that placement refuses activation.
+
+Repeat the install command with the same unit, client and backup destination to
+update. The installer serializes changes, stops its registered predecessor,
+checks the service lifecycle, runs the offline native update, takes a routine
+backup and activates the new reader, processor and daily 03:15 backup job.
+Each job uses the absolute release and Node paths. The client and apps switch
+together after the new roles report ready. Previous releases and service
+records stay available. A held or unclean predecessor needs operator review.
+If activation stops, inspect the private `pending.json`, the named generation
+and its job registrations before continuing. A database with later writes
+requires forward recovery. Never copy an older backup over it.
+
 ## Prepare a particular stable tag
 
 For native v0.4 units on macOS or Linux, use the

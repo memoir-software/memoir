@@ -346,3 +346,43 @@ unit directory or bound request is a new operation, not recovery. No command rec
 lost authority, releases holds, proves whole-host freshness or authorizes physical
 disposal. Installed service, general restoration and approved migration/rollback
 remain separate acceptance gates.
+
+### Pull through an existing administrative login
+
+An operator whose pinned SSH login already administers a service account can
+select one source unit and one private movement request on that host. Create
+a mode-0600 JSON profile readable by the unit's service identity. Its two
+fields are `source` (the absolute private unit directory) and `request` (the
+complete independently verified preparation request from the procedure above).
+Install an administrator-controlled executable outside the unit, with fixed
+absolute paths for this profile, the verified Node executable and the selected
+release. For example, the executable for a fictional Workshop move is:
+
+```sh
+#!/bin/sh
+exec /opt/node/bin/node /opt/memoir/release/src/unit-private-source.ts /private/workshop-move/profile.json "$@"
+```
+
+Use the existing administrative permission to run this exact launcher as the
+unit service identity. The source operator accepts challenge, prepare, file,
+confirm and retire. File delivery selects a numeric entry from the host's
+committed signed snapshot. The other inputs carry control messages on stdin.
+Every operation uses the source and movement request already selected on the
+server. This procedure makes no change to SSH identities, sudo policy or unit
+permissions.
+
+In the destination's private transport configuration keep `host`, `port`,
+`user`, `identityFile`, `knownHosts` and `source`. Set `serviceUser` to the
+existing non-root service account and `sourceLauncher` to the absolute path of
+its fixed launcher. These two fields replace the direct-login fields
+`sourceNode`, `sourceAdmin`, `sourceScratch` and `sourceRequest`.
+Invoke the same destination-side `unit-private-pull.ts` command.
+
+The private pull recognizes complete, direct grant-based reading records for
+an ended session on a settled terminal task. The source checks that each
+retained holder file matches its route, key fingerprint, context and expired
+authorization. Its private key and token stay on that source. The destination
+retains the database records and uses fresh authority for new worker sessions.
+A later private move checks these same historical records against the previous
+signed incoming snapshot. A live, missing, extra, altered or unrecognized
+holder, a pending remote read or an unclassified route prevents preparation.

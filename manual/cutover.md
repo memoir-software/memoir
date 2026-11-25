@@ -276,6 +276,13 @@ uses its separate same-host/path/generation contract, including only the selecte
 narrow ordinary closed-handoff exception. Neither route is a generic old-package
 importer or a completed installed operator journey. Provider resources and network
 endpoints have their own configuration and authority. Historical accounting supplies no new funds.
+Private destination-initiated movement may carry a closed worker's permanent
+direct signed-reading history after its task settles and its authorization
+expires. Its private holder stays at the generation that issued it. Later
+movement verifies inherited history against the signed incoming snapshot.
+An administrator may select one source unit and request for an existing
+service identity without changing its login or file access.
+
 
 *Why: a successful copy does not prevent an unfenced source from accepting
 divergent writes. Memoir authority, hosting location and provider resources have

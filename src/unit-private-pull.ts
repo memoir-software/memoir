@@ -12,15 +12,20 @@ import {fail} from './store.ts';
 
 interface Transport {
   host:string;user:string;port:number;identityFile:string;knownHosts:string;
-  source:string;sourceRequest:string;sourceScratch:string;sourceNode:string;sourceAdmin:string;
+  source:string;sourceRequest?:string;sourceScratch?:string;sourceNode?:string;sourceAdmin?:string;
+  serviceUser?:string;sourceLauncher?:string;
 }
 function transport(path:string):Transport {
   const c=readPrivateConfiguration(path);
-  if(!lifecycleFields(c,['host','user','port','identityFile','knownHosts','source','sourceRequest','sourceScratch','sourceNode','sourceAdmin'])||
+  const common=['host','user','port','identityFile','knownHosts','source'];
+  const scoped=Object.hasOwn(c,'sourceLauncher');
+  const paths=scoped?['sourceLauncher']:['sourceRequest','sourceScratch','sourceNode','sourceAdmin'];
+  if(!lifecycleFields(c,[...common,...paths,...(scoped?['serviceUser']:[])])||
+    scoped&&(typeof c.serviceUser!=='string'||!(/^[a-z_][a-z0-9_-]*$/.test(c.serviceUser))||c.serviceUser==='root')||
     typeof c.host!=='string'||!/^([a-zA-Z0-9][a-zA-Z0-9.-]*|[a-fA-F0-9:]+)$/.test(c.host)||
     typeof c.user!=='string'||!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(c.user)||
     !Number.isInteger(c.port)||c.port<1||c.port>65535)fail('private_transport_configuration');
-  for(const name of ['source','sourceRequest','sourceScratch','sourceNode','sourceAdmin','identityFile','knownHosts']){
+  for(const name of ['source','identityFile','knownHosts',...paths]){
     const value=c[name];
     if(typeof value!=='string'||!value.startsWith('/')||posix.resolve(value)!==value||/[\x00-\x1f\x7f]/.test(value))fail('private_transport_configuration');
   }
@@ -48,20 +53,40 @@ async function pullPrivateUnit(destination:string,transportFile:string){
     if(result.error||result.status!==0){console.error('Private transfer interrupted during '+phase+'.');fail('private_transport_interrupted');}
     return result.stdout;
   }
-  const admin=(...args:string[])=>parsePrivateConfiguration(remote(args[0],shell([c.sourceNode,c.sourceAdmin,...args])));
-  const scratch=remote('source scratch creation',shell(['mktemp','-d',posix.join(c.sourceScratch,'memoir-pull.XXXXXXXX')])).trimEnd();
-  if(posix.dirname(scratch)!==c.sourceScratch||!/^memoir-pull\.[A-Za-z0-9]+$/.test(posix.basename(scratch)))fail('private_transport_configuration');
-  function send(name:string,value:unknown){
-    const path=posix.join(scratch,name);
-    remote('control message delivery','umask 077 && set -C && cat > '+quote(path),JSON.stringify(value));
-    return path;
+  function scoped(action:string,value:unknown,output?:number){
+    const command=shell(['/usr/bin/sudo','-n','-u',c.serviceUser!,'--',c.sourceLauncher!,action]);
+    return remote(action,command,JSON.stringify(value),output);
   }
-  function prove(phase:'reserved'|'staged'){
-    const ticket=admin('unit-private-challenge',c.source,c.sourceRequest,phase);
-    return send(phase+'.json',answerPrivateChallenge(destination,ticket));
+  function sourceOperator(){
+    if(c.sourceLauncher){
+      const call=(action:string,value:unknown)=>parsePrivateConfiguration(scoped(action,value));
+      return {
+        challenge:(phase:string)=>call('challenge',{phase}),
+        prepare:(reply:unknown)=>call('prepare',reply),
+        confirm:(reply:unknown)=>call('confirm',reply),
+        retire:(receipt:unknown)=>call('retire',receipt),
+        download:(pkg:UnitHandoverPackage,index:number,fd:number)=>scoped('file',{commitment:pkg.signed.document.commitment,index},fd),
+      };
+    }
+    const admin=(...args:string[])=>parsePrivateConfiguration(remote(args[0],shell([c.sourceNode!,c.sourceAdmin!,...args])));
+    const scratch=remote('source scratch creation',shell(['mktemp','-d',posix.join(c.sourceScratch!,'memoir-pull.XXXXXXXX')])).trimEnd();
+    if(posix.dirname(scratch)!==c.sourceScratch||!/^memoir-pull\.[A-Za-z0-9]+$/.test(posix.basename(scratch)))fail('private_transport_configuration');
+    function send(name:string,value:unknown){
+      const path=posix.join(scratch,name);
+      remote('control message delivery','umask 077 && set -C && cat > '+quote(path),JSON.stringify(value));
+      return path;
+    }
+    return {
+      challenge:(phase:string)=>admin('unit-private-challenge',c.source,c.sourceRequest!,phase),
+      prepare:(reply:unknown)=>admin('unit-private-prepare',c.source,c.sourceRequest!,send('reserved.json',reply)),
+      confirm:(reply:unknown)=>admin('unit-private-confirm',c.source,c.sourceRequest!,send('staged.json',reply)),
+      retire:(receipt:unknown)=>admin('unit-retire',c.source,send('activation.json',receipt)),
+      download:(pkg:UnitHandoverPackage,index:number,fd:number)=>remote('snapshot download',shell(['cat',posix.join(pkg.directory,pkg.signed.document.files[index].path)]),undefined,fd),
+    };
   }
-
-  const pkg:UnitHandoverPackage=admin('unit-private-prepare',c.source,c.sourceRequest,prove('reserved'));
+  const source=sourceOperator();
+  const prove=(phase:'reserved'|'staged')=>answerPrivateChallenge(destination,source.challenge(phase));
+  const pkg:UnitHandoverPackage=source.prepare(prove('reserved'));
   const inventory=inspectPrivatePackage(destination,pkg);
   if(typeof pkg.directory!=='string'||posix.dirname(pkg.directory)!==posix.join(c.source,'handover')||
     !/^snapshot-[a-f0-9-]{36}$/.test(posix.basename(pkg.directory)))fail('handover_private_snapshot');
@@ -69,18 +94,18 @@ async function pullPrivateUnit(destination:string,transportFile:string){
   let snapshot=join(incoming,'received');
   if(!existsSync(snapshot)){
     snapshot=mkdtempSync(join(incoming,'pull-'));
-    for(const file of inventory.files){
+    for(const [index,file] of inventory.files.entries()){
       const target=join(snapshot,file.path);
       if(file.path.startsWith('durable/')&&!existsSync(dirname(target)))mkdirSync(dirname(target),{mode:0o700});
       const fd=openSync(target,'wx',0o600);
-      try{remote('snapshot download',shell(['cat',posix.join(pkg.directory,file.path)]),undefined,fd);}finally{closeSync(fd);}
+      try{source.download(pkg,index,fd);}finally{closeSync(fd);}
     }
   }
   stageUnitHandover(destination,{...pkg,directory:snapshot});
-  const permit=admin('unit-private-confirm',c.source,c.sourceRequest,prove('staged'));
+  const permit=source.confirm(prove('staged'));
   const {memoir,operation}=pkg.signed.document;
   const activation=await activatePrivateHandover(destination,{memoir,operation,commitment:inventory.commitment,processesStopped:true},permit);
-  const retired=admin('unit-retire',c.source,send('activation.json',activation.receipt));
+  const retired=source.retire(activation.receipt);
   if(retired.state!=='retired'||retired.memoir!==memoir||retired.generation!==pkg.signed.document.predecessor.generation)fail('handover_source_retirement');
   return {memoir,operation,destination:activation.state,generation:activation.unit.generation,source:retired.state,commitment:inventory.commitment};
 }

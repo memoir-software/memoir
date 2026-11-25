@@ -44,6 +44,7 @@ jobs:
 
           run_logged setup npm ci --no-audit --no-fund
           run_logged typecheck npm run check
+          run_logged service-identity python3 tools/check-private-source-identity.py
           run_logged core npm run test:core
           run_logged report node tools/run-tests.ts test/e2e-0.2-sending.test.ts
           run_logged atlas-setup npm --prefix visualizations/atlas ci --no-audit --no-fund

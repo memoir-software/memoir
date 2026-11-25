@@ -12,7 +12,7 @@ import {accountDrawing, renderDrawing} from './orb.mjs';
 export function snapshotLocation(connection, directory) {
   const config=loadConnection(resolve(connection));
   const accounts=config.routes??new Map([['personal',config]]);
-  const identity=[...accounts].map(([name,{endpoint,token}])=>[name,endpoint,token]);
+  const identity=[...accounts].map(([name,{endpoint,token,placement}])=>[name,endpoint,token,...(placement?[placement]:[])]);
   const key=createHash('sha256').update(JSON.stringify(identity)).digest('hex');
   return {accounts,path:join(resolve(directory),key,'index.html')};
 }
