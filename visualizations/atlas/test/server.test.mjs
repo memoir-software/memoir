@@ -210,6 +210,17 @@ test("connection files are private, remote-only and preserve separate named acco
       endpoint: "https://memoir.example/v1/commands",
       token: "fixture-b",
     });
+  const placedEndpoint = "http://127.0.0.1:4319/v1/commands";
+  const placement = { memoir: "fictional-a", address: { endpoint: placedEndpoint } };
+  const accounts = [
+    { name: "a", token: "fixture-a", endpoint: placedEndpoint, identity: "fictional-a", placement },
+    { name: "b", token: "fixture-b", endpoint: "https://memoir.example/v1/commands", startup: false },
+  ];
+  save("stdio.json", { connections: accounts });
+  const menu = save("installed.json", { connections: { a, b }, stdioConfiguration: "stdio.json" });
+  assert.deepEqual(loadConnection(menu).routes.get("a"), { endpoint: placedEndpoint, token: "fixture-a", placement });
+  save("stdio.json", { connections: [{ ...accounts[0], token: "other-account" }, accounts[1]] });
+  assert.throws(() => loadConnection(menu), /sign-in differs/);
   const combined = loadConnection(
     save("combined.json", {
       connections: { a: "a.json", b: "b.json" },

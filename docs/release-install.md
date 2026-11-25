@@ -33,7 +33,12 @@ a private `--root DIRECTORY` to use a location other than `~/.memoir-mac`.
 Register `~/.memoir-mac/current/client` as the local stdio command in each AI
 host. This launcher supplies the existing connection file and keeps its state
 beside that file. Use **Memoir Atlas** and **Memoir Orb** in your Applications
-folder. Atlas starts on demand on loopback. Supply `--atlas-port NUMBER` for a
+folder. For a fresh host registration, use
+`codex mcp add memoir -- "$HOME/.memoir-mac/current/client"` or
+`claude mcp add --scope user --transport stdio memoir -- "$HOME/.memoir-mac/current/client"`.
+For an existing registration, change its command to the same launcher and clear
+its former arguments while preserving its scope and other host settings.
+Atlas starts on demand on loopback. Supply `--atlas-port NUMBER` for a
 different port. Orb stores private snapshots in the installation's orb-cache.
 
 An existing companion menu with Atlas settings can adopt the installation with

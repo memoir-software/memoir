@@ -15,6 +15,7 @@ import tempfile
 import time
 import uuid
 
+sys.dont_write_bytecode = True
 selector_spec = importlib.util.spec_from_file_location("selector", Path(__file__).with_name("prepare-channel.py"))
 selector = importlib.util.module_from_spec(selector_spec)
 selector_spec.loader.exec_module(selector)
@@ -128,9 +129,6 @@ def lifecycle(generation):
 
 
 def stop_previous(previous, labels):
-    before = lifecycle(previous)
-    require(all(r["state"] != "held" and (r["state"] != "running" or loaded(r["label"])) for r in before),
-            "Review the prior service hold or interrupted admission before updating.")
     for label in reversed(labels):
         target = f"{DOMAIN}/{label}"
         control("disable", target)
@@ -231,26 +229,39 @@ def app_bundle(generation, name, body):
     save(binary / name, body.encode(), 0o700)
 
 
-def menu_listener(port):
+def listener_pids(port):
     proc = subprocess.run(["/usr/sbin/lsof", "-nP", "-t", f"-iTCP:{port}", "-sTCP:LISTEN"], capture_output=True)
-    require(proc.returncode in (0, 1) and not proc.stderr, "Could not inspect the selected Atlas port.")
+    require(proc.returncode in (0, 1) and not proc.stderr, "Could not inspect the selected loopback port.")
     return set(proc.stdout.decode().split())
 
 
-def stop_atlas(menu):
-    pids = menu_listener(menu["port"])
+def atlas_predecessor(menu):
+    pids = listener_pids(menu["port"])
     if not pids:
         return
     require(len(pids) == 1, "The Atlas port has multiple owners.")
     pid = pids.pop()
     status = subprocess.check_output(["/bin/ps", "-p", pid, "-o", "uid=", "-o", "command="], text=True).strip()
     uid, command = status.split(None, 1)
-    suffix = " " + str(Path(menu["source"]) / "server.mjs") + " --connection " + menu["connection"] + " --port " + str(menu["port"])
-    require(uid == str(os.getuid()) and command.endswith(suffix), "Atlas's port belongs to another process.")
+    cwd = subprocess.check_output(["/usr/sbin/lsof", "-a", "-p", pid, "-d", "cwd", "-Fn"], text=True)
+    paths = [Path(line[1:]) for line in cwd.splitlines() if line.startswith("n")]
+    require(len(paths) == 1, "Could not identify the previous Atlas directory.")
+    script = paths[0] / "server.mjs"
+    expected = Path(menu["source"]) / "server.mjs"
+    suffix = " " + str(script) + " --connection " + menu["connection"] + " --port " + str(menu["port"])
+    require(uid == str(os.getuid()) and command.endswith(suffix) and script.read_bytes() == expected.read_bytes(),
+            "Atlas's port belongs to a different process or release.")
+    return int(pid)
+
+
+def stop_atlas(menu):
+    pid = atlas_predecessor(menu)
+    if pid is None:
+        return
     import signal
-    os.kill(int(pid), signal.SIGTERM)
+    os.kill(pid, signal.SIGTERM)
     deadline = time.monotonic() + 10
-    while menu_listener(menu["port"]):
+    while listener_pids(menu["port"]):
         require(time.monotonic() < deadline, "The selected Atlas listener did not stop.")
         time.sleep(.15)
 
@@ -355,14 +366,21 @@ def activate(root, selected, args):
         old_roles = lifecycle(previous)
         require(all(r["state"] != "held" and (r["state"] != "running" or loaded(r["label"])) for r in old_roles),
                 "Review the prior service hold or interrupted admission before updating.")
-    if not menu and not previous:
-        require(not menu_listener(metadata["atlasPort"]), "The selected Atlas port is already in use.")
+    if menu:
+        atlas_predecessor(menu)
+    elif not previous:
+        require(not listener_pids(metadata["atlasPort"]), "The selected Atlas port is already in use.")
+    if not previous:
+        require(not listener_pids(read(generation / "service/service.json")["port"]),
+                "A reader already occupies the selected port. Stop it cleanly before installing.")
     record(marker, {**receipt, "step": "stop"})
     if previous:
         stop_previous(previous, labels)
     if menu:
         stop_atlas(menu)
-    require(not menu_listener(metadata["atlasPort"]), "Another listener occupies the selected Atlas port.")
+    require(not listener_pids(metadata["atlasPort"]), "Another listener occupies the selected Atlas port.")
+    port = read(generation / "service/service.json")["port"]
+    require(not listener_pids(port), "The selected reader port is still occupied. Inspect the stopped processes.")
     code = Path(metadata["code"])
     record(marker, {**receipt, "step": "unit-update"})
     update = result(metadata["node"], code / "src/local-update.ts", "update", "--unit", metadata["unit"])
