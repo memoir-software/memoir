@@ -16,7 +16,7 @@ import {workshopOpening,markdown} from './helpers.ts';
 import {dirname} from 'node:path';
 import type {Dispatcher} from '../src/dispatcher.ts';
 import type {InferenceStream} from '../src/inference-attempt.ts';
-import {setup,attachFixtureResources,runWorker,sendReport,fixtureScribe,dispatcher} from './helpers.ts';
+import {prepare,setup,attachFixtureResources,runWorker,sendReport,fixtureScribe,dispatcher} from './helpers.ts';
 const models=createModels();models.setProvider(openaiProvider());
 const model=models.getModel('openai','gpt-5.5')!;
 const charge=(m:AssistantMessage)=>['error','aborted'].includes(m.stopReason)?null:1;
@@ -78,7 +78,7 @@ test('a per-call refresh Retry-After lengthens the shared automatic retry delay'
  }finally{e.close();}
 });
 
-for(const failureKind of ['socket-tool','unterminated-tool','named-text','named-tool','structured-text','structured-tool','successful-tool-control'])
+for(const failureKind of ['socket-tool','body-terminated-tool','unterminated-tool','named-text','named-tool','structured-text','structured-tool','successful-tool-control'])
 test(failureKind==='successful-tool-control'?'a completed recovery proposal actually changes the scratchpad and finishes the report':`pinned Pi preserves effects and context across ${failureKind} retry without executing failed proposals`,async tc=>{
  tc.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T00:00:00Z')});
  const fixture=setup();let e=fixture.e;const {m,path}=fixture;
@@ -94,6 +94,14 @@ test(failureKind==='successful-tool-control'?'a completed recovery proposal actu
     ['batch_read',{}],['batch_read',{}],
     ['item_confirm',{item:1,result:'not_saved',reason:'The fictional investigation concluded with no page change.'}],['task_scratchpad',{text:replacement}],['task_finish',{outcome:'success',completion:'Completed the same report after the seventh call.'}]];
    const [name,args]=actions[dispatches-1];
+   if(dispatches===7 && failureKind==='body-terminated-tool'){
+    const partial=new TextEncoder().encode(await tool(name,args,dispatches,false).text());
+    let started=false;
+    return new Response(new ReadableStream({pull(controller){
+     if(started){controller.error(new TypeError('terminated'));return;}
+     controller.enqueue(partial);started=true;
+    }}));
+   }
    if(dispatches===7 && failureKind==='socket-tool'){
     const partial=await tool(name,args,dispatches,false).text();
     const server=createServer((_req,res)=>{
@@ -144,6 +152,9 @@ test(failureKind==='successful-tool-control'?'a completed recovery proposal actu
   const links=e.store.list('read-links',{actor:session});assert.deepEqual(links.map(r=>r.parent).sort(),['sys_index','sys_report']);
   const reads=JSON.stringify(links),credits=e.store.db.prepare('SELECT * FROM credits WHERE session=? ORDER BY page').all(session);assert.deepEqual(credits.map(r=>r.page),['sys_index','sys_report']);
   const failed=e.store.db.prepare("SELECT data FROM events WHERE subject=? AND type='model_message' ORDER BY seq DESC LIMIT 1").get(t.task)!,last=JSON.parse(String(failed.data));
+  if(failureKind==='body-terminated-tool'){
+   assert.ok(r.data.inferenceFailure.facts.some((f:any)=>f.type==='stream_interrupted'&&f.code==='body_terminated'));
+  }
   if(failureKind==='socket-tool'){
    assert.equal(last.errorMessage,'terminated');
    assert.ok(r.data.inferenceFailure.facts.some((f:any)=>f.type==='stream_interrupted'&&f.code==='UND_ERR_SOCKET'));
@@ -211,6 +222,20 @@ test('terminal usage presence is retained; partial and complete-looking failed c
  }finally{e.close();}}
 });
 
+test('a provider error event saying terminated does not establish a body read failure',async()=>{
+ const {e,m}=setup();
+ try{
+  const task=fixtureScribe(e,m.memoir,{assignment:'Inspect fictional notes.'},'launch').task;
+  const inference=await connection();
+  const stream=bind(inference,async()=>response([{type:'error',message:'terminated',code:null,param:null}]));
+  const result=await runWorker(e,task,{...options,stream});
+  assert.equal(result.state,'fault');
+  const facts=e.store.get(result.run)!.data.inferenceFailure.facts;
+  assert.ok(facts.some((fact:any)=>fact.type==='stream_open'));
+  assert.ok(!facts.some((fact:any)=>fact.type==='stream_interrupted'));
+ }finally{e.close();}
+});
+
 test('an aborted subscription request has zero allocation without inventing pre-dispatch proof',async()=>{
  for(const before of [true,false]){const {e,m}=setup();try{
   const t=fixtureScribe(e,m.memoir,{assignment:'Fictional abort boundary.'},'launch'),inference=await connection(),controller=new AbortController();let dispatched=0;
@@ -263,15 +288,19 @@ test('explicit exhausted quota, billing and identity failures override HTTP retr
  }
 });
 
-test('a v0.4.0 interrupted subscription report can be settled once while retaining four drafts',async()=>{
- const {e,m,s,directory}=setup();
- const batch=sendReport(e,s.token,'Retain fictional workshop notes.',{pages:['index']}).batch;
+for(const audience of ['ordinary','editor'] as const)
+test(`an interrupted subscription report in ${audience} memory can be settled once while retaining its drafts`,async()=>{
+ const {e,m,s,directory,unit}=setup();
+ const destination=audience==='editor'?unit.editor:unit.ordinary;
+ prepare(e,s.token,destination.root);
+ e.unsent.add(s.token,destination.scope,{kind:'report',text:'Retain fictional workshop notes.',pages:['index']},'report');
+ const batch=e.unsent.send(s.token,destination.scope,'send').batches[0].batch;
  const task=e.tasks.launchBatch(batch,'launch').task;
  let calls=0;
  const inference=await connection();
  const result=await runWorker(e,task,{...options,stream:bind(inference,async()=>{
    calls++;
-   if(calls===1)return tool('read',{page:m.index},calls);
+   if(calls===1)return tool('read',{page:destination.root},calls);
    if(calls<=5)return tool('draft_write',{page:null,markdown:markdown('Workshop '+calls,workshopOpening)},calls);
    // v0.4.0 retained the flat error and the opened response, without a
    // trusted socket code. A generic body error models that historical record.

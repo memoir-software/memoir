@@ -35,8 +35,7 @@ export function observedTransport(options:StreamOptions|undefined,observe?:(fact
       try{
         const response=await (options?.fetch??globalThis.fetch)(...args);
         observe?.({type:'http_response',status:response.status,...(response.headers?.get('retry-after')?{retryAfter:true as const}:{})});
-        if(!observe || response.status!==200 || !response.body ||
-          !response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream'))return response;
+        if(!observe || response.status!==200 || !response.body)return response;
         const signal=args[1]?.signal ?? (args[0] instanceof Request ? args[0].signal : undefined);
         // A body read can fail long after fetch has returned its headers.
         // Record the cause before the SDK flattens it. Pull only on demand
@@ -48,7 +47,10 @@ export function observedTransport(options:StreamOptions|undefined,observe?:(fact
               const part=await reader.read();
               if(part.done)controller.close();else controller.enqueue(part.value);
             }catch(error){
-              const code=temporaryTransportCode(error);
+              // Node fetch can terminate the body with no usable socket code.
+              // Only a rejection from this reader establishes the transport origin.
+              const terminated=error instanceof TypeError && error.message==='terminated';
+              const code=temporaryTransportCode(error) ?? (terminated?'body_terminated':null);
               if(code && !signal?.aborted)observe({type:'stream_interrupted',code});
               controller.error(error);
             }

@@ -351,7 +351,7 @@ Before retrying a tool effect, inspect its retained state. A lost acknowledgment
 | Published or durable no-change finish | Keep that effect and editing boundary; finish missing handling without republishing. |
 | Recorded reply or task completion | Preserve the result; a later provider error cannot erase or replay it. |
 
-Memoir does not automatically rerun a failed report or reviewer. It makes the failure visible and retains the recorded effects. Editorial conditions that remain unresolved can become eligible again through the normal trigger lifecycle, with unconsidered observations still available. The old terminal task is never revived. Reviewed failure settlement gives an unanswered batch an honest system failure reply; it does not invent an AI completion or clear an incident. For a legacy ordinary report with a verified interrupted subscription attempt,
+Memoir does not automatically rerun a failed report or reviewer. It makes the failure visible and retains the recorded effects. Editorial conditions that remain unresolved can become eligible again through the normal trigger lifecycle, with unconsidered observations still available. The old terminal task is never revived. Reviewed failure settlement gives an unanswered batch an honest system failure reply; it does not invent an AI completion or clear an incident. For a report in ordinary or private editor memory with a verified interrupted subscription attempt,
 the private administrator may review and settle the fault and its selected
 incident together. The system records failure, preserves all drafts and
 earlier effects, and starts no replacement. New verified transport failures

@@ -60,8 +60,8 @@ settle a faulted task or establish that an earlier effect failed.
 
 ## Settle a report after an interrupted subscription stream
 
-On v0.4.0 an ordinary report can fault after HTTP 200 and an opened stream
-when the model records `terminated`. The terminal runner can already have
+A report in ordinary or private editor memory can fault after HTTP 200 and an opened stream
+when the adapter records `terminated` without a trusted interruption fact. The terminal runner can already have
 removed its conversation. This procedure settles the original as failed with
 a system reply, preserves its drafts and earlier effects, and resolves the
 selected incident. Check the drafts locally before deciding whether a new
