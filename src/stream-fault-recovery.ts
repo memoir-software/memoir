@@ -1,5 +1,5 @@
-/** Read-only evidence for settling an ordinary report faulted before the
- * transport adapter retained the socket cause. This authorizes no replay. */
+/** Read-only evidence for settling a report whose stream fault was recorded
+ * without a trusted transport cause. This authorizes no replay. */
 import type {DatabaseSync} from 'node:sqlite';
 import {digest,fail} from './store.ts';
 import {storedRow,resolveJson} from './content.ts';
@@ -15,7 +15,8 @@ export function streamFaultPlan(db:DatabaseSync,task:string,incident:string){
   if(!t||!i)fail('recovery_record_unavailable');
   const base=failurePlan(db,task), blockers:string[]=[];
   const batch=base.requests[0];
-  if(t.parent||t.state!=='fault'||t.data.role!=='report'||record(t.memoir,'memoir')?.data.kind!=='ordinary'||
+  const memoirKind=record(t.memoir,'memoir')?.data.kind;
+  if(t.parent||t.state!=='fault'||t.data.role!=='report'||!['ordinary','editor'].includes(memoirKind)||
      !batch||batch.task!==task||batch.state!=='pending'||batch.reply||batch.executionFailure?.state!=='fault'||
      batch.executionFailure.task!==task)blockers.push('stream_fault_scope');
   if(i.parent!==task||i.memoir!==t.memoir||i.data.task!==task||i.state!=='active'||

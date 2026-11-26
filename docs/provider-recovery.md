@@ -39,7 +39,7 @@ provider's message. That form qualifies only when the message begins exactly
 
 A socket failure while reading the response body can occur after fetch has
 already returned HTTP 200. The transport also observes body reads and retains
-the allowlisted network error code before the SDK reduces it to a message.
+the allowlisted network error code or Node's typed body termination before the SDK reduces it to a message. It observes the body even when the streaming endpoint omits its event-stream content type.
 An interrupted Responses stream can then retry under the same safeguards.
 A bare `terminated` message supplies insufficient evidence for automatic retry.
 For a report faulted by an older release, see
