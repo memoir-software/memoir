@@ -1,7 +1,7 @@
 # Deliberately stop one healthy paused task
 
 Use this private administrator route when you intend to end a healthy paused
-ordinary session-report task instead of resuming it. A stop preserves effects
+ordinary session-report task or a private editor-memory report held individually for provider review. A stop preserves effects
 and releases its unfinished responsibility. It does not mean the task succeeded.
 For example, if a scribe published its changes but had not yet replied, the
 pages and recorded observations remain; its report receives a reply saying that
@@ -48,8 +48,7 @@ blockers and a `review` hash. It omits transcript and published-body contents;
 use inspection for those. Copy this preview's `review` value into `REVIEW` only
 after you have inspected the selected work and established cessation.
 
-Eligibility is intentionally narrow: an ordinary-memoir root session-report
-task, still recorded running, with one matching active session and exactly one
+Eligible work is a root report in ordinary memory, or a private editor-memory report with an explicit report-only provider hold, still recorded running, with one matching active session and exactly one
 unfinished runner, paused. Its conversation is in its Pi Durable file and every
 effect is stored under its tool call ID, so the runner is checked for cessation
 only; you must establish actual cessation and inspect effects. This includes a

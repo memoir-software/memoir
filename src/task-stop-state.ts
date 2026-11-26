@@ -15,7 +15,7 @@ export function taskStopPlan(db:DatabaseSync,task:string) {
   const incidents=records("SELECT * FROM records WHERE kind='incident' AND state='active' AND (parent=? OR json_extract(data,'$.task')=?) ORDER BY rowid",task,task);
   const usage=records("SELECT * FROM records WHERE kind='usage' AND state='unknown' AND parent=? ORDER BY rowid",task);
   const blockers:string[]=[];const block=(code:string)=>blockers.push(code);
-  if(t.parent||t.data.role!=='report'||memoir?.data.kind!=='ordinary')block('task_stop_scope');
+  if(t.parent||t.data.role!=='report'||(memoir?.data.kind!=='ordinary'&&!(memoir?.data.kind==='editor'&&t.data.processingPause?.scope==='report')))block('task_stop_scope');
   if(t.state!=='running'||t.data.failure||t.data.completion!==null||t.data.outcome!==null)block('task_stop_not_healthy');
   if(base.children.length||responsibilities.length)block('task_stop_responsibility');
   if(base.protectedPages.length||t.data.stage||t.data.maintenance)block('task_stop_structural');

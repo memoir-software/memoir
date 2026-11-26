@@ -1,7 +1,7 @@
 # Inspect retained work and stop a healthy paused task
 
 The private native recovery interface supports inspection, the targeted incident procedures below, and reviewed deliberate
-stop of one eligible ordinary scribe root task:
+stop of one eligible report in ordinary memory, or a report held individually for an unclassified provider response in private editor memory:
 
 ```sh
 node src/local-recovery.ts inspect --unit UNIT_DIR TASK_ID

@@ -490,21 +490,21 @@ export class Tasks {
     // filesystem authority, and file deletion cannot join this transaction.
   }
   /** An intact session waits for delayed recovery or administrator review. */
-  pauseForInference(task:string,run:string,call:string,retry?:{nextRetryAt:string;attempt:number}) {
+  pauseForInference(task:string,run:string,call:string,retry?:{nextRetryAt:string;attempt:number},scope?:'report') {
     const t=this.core.record<Task>(task,'task');
-    const pause={task,run,at:this.core.now(),reason:'inference_attention' as const,next:retry?'automatic_retry' as const:'administrator_review' as const,...(retry?{nextRetryAt:retry.nextRetryAt,attempt:retry.attempt}:{})};
+    const pause={task,run,...(scope?{scope}:{}),at:this.core.now(),reason:'inference_attention' as const,next:retry?'automatic_retry' as const:'administrator_review' as const,...(retry?{nextRetryAt:retry.nextRetryAt,attempt:retry.attempt}:{})};
     t.data.processingPause=pause;this.store.put(t);
     for(const m of this.answered(t))if(m.state==='pending'){m.data.processingPause=pause;this.store.put(m);}
     this.core.event(t.memoir,t.actor,t.data.role==='editor'?'private':'memoir',task,'processing_paused',{...pause,call});
     if(retry)return; // Successful automatic recovery is deliberately quiet.
-    recordAvailabilityIncident(this.store,{memoir:t.memoir,state:'processing_paused',code:'inference_attention',origin:'inference',task,run,at:this.core.now()});
+    if(scope!=='report')recordAvailabilityIncident(this.store,{memoir:t.memoir,state:'processing_paused',code:'inference_attention',origin:'inference',task,run,at:this.core.now()});
     // Reuse account-scoped execution notices, including automatic work with no
     // sent contribution. Only safe state/pointers leave the private record.
     const recipients=new Set(this.store.list('account',{memoir:this.core.budgetMemoir(t.memoir)}).filter(a=>a.data.owner).map(a=>a.id));
     if(!t.parent)for(const m of this.answered(t))if(m.state==='pending')recipients.add(m.actor);
     for(const recipient of recipients){
       const key=`attention-notice:${run}:${call}:${recipient}`;if(this.store.get(key))continue;
-      this.store.put(row('message',key,this.core.record(recipient,'account').memoir,{kind:'execution-attention',information:'AI processing is paused for this memoir until an administrator repairs a problem. Reading and sending still work; accepted requests remain queued.',sources:[],reference:null,revision:1,sender:'engine',recipient,claim:null,reply:null,replyRequired:false,task,taskState:t.state,run,at:pause.at},'engine',task,'pending'));
+      this.store.put(row('message',key,this.core.record(recipient,'account').memoir,{kind:'execution-attention',information:scope==='report'?'This report is held for administrator review after an unrecognized provider response. Other reports can continue.':'AI processing is paused for this memoir until an administrator repairs a problem. Reading and sending still work; accepted requests remain queued.',sources:[],reference:null,revision:1,sender:'engine',recipient,claim:null,reply:null,replyRequired:false,task,taskState:t.state,run,at:pause.at},'engine',task,'pending'));
     }
   }
   clearProcessingPause(task:string,run:string) {

@@ -109,6 +109,7 @@ export function migrateAvailability(store:Store,at:string){
       WHERE t.kind='task' AND t.state NOT IN ('finished','failed','stopped')
       AND json_extract(t.data,'$.processingPause.next')='administrator_review'`).all()){
       const task=store.get(String(r.id))!,pause=task.data.processingPause;
+      if(pause.scope==='report')continue; // Explicit current hold, never a legacy memoir incident.
       // A converted cause is already authoritative. Reopening must neither
       // reclassify it from later evidence nor recreate a reviewed incident.
       if(store.list('incident',{parent:task.id}).some(i=>i.data.origin==='inference'&&i.data.run===pause.run))continue;
