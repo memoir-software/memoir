@@ -16,7 +16,7 @@ import {workshopOpening,markdown} from './helpers.ts';
 import {dirname} from 'node:path';
 import type {Dispatcher} from '../src/dispatcher.ts';
 import type {InferenceStream} from '../src/inference-attempt.ts';
-import {prepare,setup,attachFixtureResources,runWorker,sendReport,fixtureScribe,dispatcher} from './helpers.ts';
+import {confirmAll,prepare,setup,attachFixtureResources,runWorker,sendReport,fixtureScribe,dispatcher} from './helpers.ts';
 const models=createModels();models.setProvider(openaiProvider());
 const model=models.getModel('openai','gpt-5.5')!;
 const charge=(m:AssistantMessage)=>['error','aborted'].includes(m.stopReason)?null:1;
@@ -289,13 +289,18 @@ test('explicit exhausted quota, billing and identity failures override HTTP retr
 });
 
 for(const audience of ['ordinary','editor'] as const)
-test(`an interrupted subscription report in ${audience} memory can be settled once while retaining its drafts`,async()=>{
+test(`an interrupted subscription report in ${audience} memory can be settled once while retaining its drafts`,async tc=>{
  const {e,m,s,directory,unit}=setup();
  const destination=audience==='editor'?unit.editor:unit.ordinary;
  prepare(e,s.token,destination.root);
  e.unsent.add(s.token,destination.scope,{kind:'report',text:'Retain fictional workshop notes.',pages:['index']},'report');
  const batch=e.unsent.send(s.token,destination.scope,'send').batches[0].batch;
  const task=e.tasks.launchBatch(batch,'launch').task;
+ // Recreate the deployed predecessor's alarm transaction. Current reports
+ // with this evidence are held locally, but previously recorded faults remain repairable.
+ tc.mock.method(e.tasks,'pauseForInference',()=>{
+  e.tasks.alarm(task,'Unrecognized provider failure; administrator investigation required.');
+ });
  let calls=0;
  const inference=await connection();
  const result=await runWorker(e,task,{...options,stream:bind(inference,async()=>{
@@ -337,5 +342,60 @@ test(`an interrupted subscription report in ${audience} memory can be settled on
   assert.equal(e.store.list('runner').length,1);assert.equal(e.store.list('task').filter(t=>t.data.batch===batch).length,1);
   const next=sendReport(e,s.token,'A separate queued request.').batch;
   assert.ok(e.tasks.launchBatch(next,'fresh-report').task);
+ }finally{e.close();}
+});
+
+for(const audience of ['ordinary','editor'] as const)
+test(`a held ${audience} report survives restart while the next report finishes with one processing slot`,async()=>{
+ const f=setup();let e=f.e;
+ try{
+  const dest=f.unit[audience];
+  prepare(e,f.s.token,dest.root);
+  e.unsent.add(f.s.token,dest.scope,{kind:'report',text:'Fictional held report.'},'first-item');
+  const first=e.unsent.send(f.s.token,dest.scope,'first-send').batches[0].batch;
+  const second=sendReport(e,f.s.token,'Fictional independent report.').batch;
+  const task=e.tasks.launchBatch(first,'launch-first').task;
+  const inference=await connection();
+  const unknown=bind(inference,async()=>response([{type:'error',message:'Unclassified upstream response',code:null}]));
+  const held=await runWorker(e,task,{...options,stream:unknown});
+  assert.equal(held.state,'paused');
+  assert.equal(e.store.get(task)!.data.processingPause.scope,'report');
+  assert.equal(e.store.get(first)!.state,'pending');
+  e.close();e=openUnitEngine(dirname(f.path));attachFixtureResources(e,f.hostPath);
+  assert.equal(memoirAvailability(e.store,f.m.memoir),null);
+  assert.equal(e.store.get(held.run)!.data.inferenceAttention.toolDispatches,0);
+  await assert.rejects(runWorker(e,task,{...options,stream:unknown,resumeRun:held.run}),{code:'resource_pause'});
+  const ran:string[]=[],errors:unknown[]=[];
+  const d=dispatcher(e,f.m.memoir,async id=>{
+   ran.push(id);
+   const w=e.tasks.start(id,'run-second','start-second');
+   prepare(e,w.token,w.entry);
+   for(const page of w.required)prepare(e,w.token,page);
+   prepare(e,w.token,f.m.index);e.batches.read(w.token);
+   confirmAll(e,w.token);
+   e.tasks.finish(w.token,'success','Finished independent report.','finish-second');
+  },(_id,error)=>errors.push(error),{capacity:1,perMemoir:1,ordinary:[]});
+  try{await d.reconcile();await d.idle();}finally{d.dispose();}
+  assert.deepEqual(errors,[]);assert.deepEqual(ran,[e.store.get(second)!.data.task]);
+  assert.equal(e.store.get(second)!.state,'replied');assert.equal(e.store.get(first)!.state,'pending');
+  assert.equal(e.store.get(held.run)!.data.calls,1);
+  const preview=await localRecovery(['task-stop-preview','--unit',f.directory,task]);
+  assert.equal((preview as any).eligible,true);
+ }finally{e.close();}
+});
+
+test('three independent reports with the same unknown provider failure escalate within one minute',async()=>{
+ let now=Date.parse('2026-01-01T00:00:00Z');
+ const {e,s,m}=setup(()=>new Date(now).toISOString());
+ try{
+  const inference=await connection();
+  for(const [i,detail] of ['same','different','same','same','same'].entries()){
+   if(i===2)now+=61000;
+   const batch=sendReport(e,s.token,'Fictional request '+i).batch;
+   const task=e.tasks.launchBatch(batch,'launch-'+i).task;
+   const result=await runWorker(e,task,{...options,stream:bind(inference,async()=>response([{type:'error',message:detail,code:null}]))});
+   assert.equal(result.state,'paused');
+   assert.equal(memoirAvailability(e.store,m.memoir)?.state??null,i===4?'processing_paused':null);
+  }
  }finally{e.close();}
 });

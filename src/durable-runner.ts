@@ -37,7 +37,7 @@ import {ModelInputWriter} from './model-input.ts';
 import {MemoirError,SeriousAlarmError,fail,id,row,digest,type SeriousAlarmHold} from './store.ts';
 import {refusalText} from './refusals.ts';
 import {InferenceNotDispatched,type AttemptFact} from './inference-attempt.ts';
-import {temporaryProviderFailure,nextProviderRetry,retryExhausted,knownProviderFailure,PROVIDER_RECOVERY_MS,clusterFailures,overloadSignal,PROVIDER_CLUSTER_FAILURES} from './provider-retry.ts';
+import {temporaryProviderFailure,nextProviderRetry,retryExhausted,knownProviderFailure,PROVIDER_RECOVERY_MS,clusterFailures,overloadSignal,PROVIDER_CLUSTER_WINDOW_MS,PROVIDER_CLUSTER_FAILURES} from './provider-retry.ts';
 import {enrollDogfood,closeDogfood,dogfoodStatus} from './test-feedback.ts';
 import {presentResult,readerNames} from './presentation.ts';
 import {durableFile,durableStorageDirectory} from './durable-files.ts';
@@ -278,6 +278,7 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
   // session starts.
   const prior=options.resumeRun?e.store.get(options.resumeRun):e.store.list('runner',{parent:task}).find(r=>r.data.durable&&live.includes(r.state));
   if(prior&&(prior.kind!=='runner'||prior.data.task!==task||!prior.data.durable))fail('runner_unavailable');
+  if(t.data.processingPause?.scope==='report')fail('resource_pause','This report is held for administrator review.');
   const run=prior?.id??id('run');
   // Old absolute paths describe where the session was created. They never
   // authorize this host to open or remove a predecessor's runtime files.
@@ -662,7 +663,31 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
       else delete r.data.providerRetry;
       e.store.put(r);
       const known=knownProviderFailure(message,a.facts,a.notDispatched?.code);
-      if(!retry&&!known){e.tasks.alarm(task,'Unrecognized provider failure; administrator investigation required.');return;}
+      if(!retry&&!known){
+        // Pi reached model_error with an intact submission; it never dispatches a tool
+        // from this response. A local/aborted call or uncertain allocation is different.
+        const response=a.facts.find(f=>f.type==='http_response');
+        if(t.data.role!=='report'||!t.data.batch||t.parent||usage?.state!=='known'||!response||exhausted||
+           message.stopReason!=='error'||!existsSync(file)||a.notDispatched||options.interrupt?.aborted||
+           e.store.db.prepare("SELECT 1 FROM records WHERE kind='usage' AND parent=? AND state='unknown' LIMIT 1").get(task)){
+          e.tasks.alarm(task,'Unrecognized provider failure; administrator investigation required.');return;
+        }
+        const terminal=a.facts.find(f=>f.type==='terminal');
+        const fingerprint=digest(JSON.stringify([r.data.connection,r.data.provider,r.data.model,response.status,
+          terminal?.errorCode?['code',terminal.errorCode]:['message',message.errorMessage]]));
+        r.data.providerFailureFingerprint=fingerprint;e.store.put(r);
+        const since=new Date(Date.parse(e.now())-PROVIDER_CLUSTER_WINDOW_MS).toISOString();
+        const peers=e.store.db.prepare(`SELECT id FROM records INDEXED BY records_unfinished_tasks
+          WHERE kind='task' AND state NOT IN ('finished','failed','stopped') AND id<>?
+          AND json_extract(data,'$.resource')=? AND json_extract(data,'$.processingPause.next')='administrator_review'
+          AND json_extract(data,'$.processingPause.at')>=?`).all(task,t.data.resource,since);
+        const matching=peers.filter(peer=>{
+          const pause=e.store.get<Task>(String(peer.id))?.data.processingPause;
+          return pause?.scope==='report'&&e.store.get(pause.run)?.data.providerFailureFingerprint===fingerprint;
+        });
+        e.tasks.pauseForInference(task,run,a.call,undefined,matching.length+1>=PROVIDER_CLUSTER_FAILURES?undefined:'report');
+        return;
+      }
       e.tasks.pauseForInference(task,run,a.call,retry??undefined);
     });
   };

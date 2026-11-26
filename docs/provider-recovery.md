@@ -51,7 +51,7 @@ now. Please retry.”
 Generated text or tool proposals do not change these classifications. The
 safety boundary is the intact prior context, no tools dispatched from the failed
 response and settled internal charge; empty content is not an additional proof.
-An unrecognized inference failure raises a task incident and pauses processing. An unknown service failure makes the memoir unavailable. Known lasting provider rejections,
+An unrecognized error from a provider that returned an HTTP response holds the single assigned report for administrator review when its durable session is intact, the failed generation executed no tools, and all charges are settled. Its pending batch, evidence and drafts remain inspectable. Other reports can use the released slot, including after restart. Three independently held reports on the same resource with matching provider, model, connection, HTTP status and structured error code (or exact message when no code was retained) within one minute pause the memoir. Uncertain effects, missing context, unknown charges and failures outside this verified report boundary retain the serious incident path. An unknown service failure makes the memoir unavailable. Known lasting provider rejections,
 such as a revoked credential or exhausted quota, pause all AI processing for the
 memoir, including its auxiliary memories. Reading and durable intake remain
 available only when the service is known sound. The same rule applies before a
@@ -122,7 +122,7 @@ availability-resume and held-session continuation commands are retired; the
 candidate exposes no native general incident-release command. Repairing a setting
 or restarting the processor does not clear the hold.
 
-Existing unfinished administrator-held sessions are converted to active incidents
+Legacy unfinished administrator-held sessions without an explicit report-only scope are converted to active incidents
 when the engine opens; upgrading never releases them. Legacy unclassified active
 incidents conservatively mean unavailable. Integrity and restore holds remain
 fail-closed; inspection supplies no clearance. No backup is restored automatically.

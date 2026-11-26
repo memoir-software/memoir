@@ -94,7 +94,7 @@ export interface Task {
   draftOwner?:string;
   /** One object when retained before #765. */
   maintenanceWait?:MaintenanceWait|MaintenanceWait[];
-  processingPause?:{task:string;run:string;at:string;reason:'inference_attention';next:'administrator_review'|'automatic_retry';nextRetryAt?:string;attempt?:number};
+  processingPause?:{task:string;run:string;at:string;scope?:'report';reason:'inference_attention';next:'administrator_review'|'automatic_retry';nextRetryAt?:string;attempt?:number};
   /** Safe halt reason shown with the task and its failure notices. */
   stopCause?:AdmissionRefusal;
 }
