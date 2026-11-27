@@ -3,13 +3,14 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import type {AddressInfo} from 'node:net';
 import assert from 'node:assert/strict';
-import {createModels,type AssistantMessage} from '@earendil-works/pi-ai';
+import {createAssistantMessageEventStream,normalizeContext,createModels,type AssistantMessage} from '@earendil-works/pi-ai';
 import {openaiProvider} from '@earendil-works/pi-ai/providers/openai';
 import {chatgptSubscriptionConnection} from '../src/chatgpt-connection.ts';
 import {AuthUnavailable,ConnectionError} from '../src/connection-error.ts';
 import {Engine} from '../src/engine/core.ts';
 import {openUnitEngine} from '../src/unit-engine.ts';
 import {localRecovery} from '../src/local-recovery.ts';
+import {fixtureEditor} from '../tools/fixture-editor.ts';
 import {streamFaultPlan} from '../src/stream-fault-recovery.ts';
 import {memoirAvailability} from '../src/availability.ts';
 import {workshopOpening,markdown} from './helpers.ts';
@@ -397,5 +398,63 @@ test('three independent reports with the same unknown provider failure escalate 
    assert.equal(result.state,'paused');
    assert.equal(memoirAvailability(e.store,m.memoir)?.state??null,i===4?'processing_paused':null);
   }
+ }finally{e.close();}
+});
+
+test('a completed Responses tool call survives a later body reset without a second generation',async()=>{
+ const inference=await connection();let requests=0;
+ const output=await tool('read',{page:'index'},1).text();
+ const facts:any[]=[];
+ const stream=await inference.stream(model,normalizeContext({messages:[{role:'user',content:'Read the fictional index.',timestamp:0}]}),{
+  fetch:async()=>{
+   requests++;
+   return new Response(new ReadableStream({start(controller){
+    controller.enqueue(new TextEncoder().encode(output));
+    const timer=setTimeout(()=>controller.error(new TypeError('terminated',{cause:{code:'ECONNRESET'}})),35);
+    timer.unref();
+   }}),{headers:{'content-type':'text/event-stream'}});
+  }
+ },fact=>facts.push(fact));
+ const result=await stream.result();
+ assert.equal(result.stopReason,'toolUse');assert.equal(requests,1);
+ assert.deepEqual(result.content.filter(item=>item.type==='toolCall').map(item=>[item.name,item.arguments]),[['read',{page:'index'}]]);
+ assert.equal(facts.filter(f=>f.type==='terminal'&&f.event==='response.completed'&&f.usagePresent).length,1);
+});
+
+test('reviewed settlement of an editor fault after completion preserves usage and returns editorial responsibility',async()=>{
+ const {e,m,directory}=setup();
+ try{
+  const task=fixtureEditor(e,m.memoir).task;
+  // Replay the old adapter's observations into the normal runner. The new
+  // adapter no longer produces this error on a completed response.
+  const stream:InferenceStream=(selected,_context,_options,observe)=>{
+   observe?.({type:'subscription_route'});observe?.({type:'transport_invoked'});
+   observe?.({type:'http_response',status:200});observe?.({type:'stream_open'});
+   observe?.({type:'terminal',event:'response.completed',usagePresent:true,usage:{input:30,output:8,cacheRead:0,cacheWrite:0}});
+   observe?.({type:'stream_interrupted',code:'ECONNRESET'});
+   const error:AssistantMessage={role:'assistant',api:'openai-responses',provider:selected.provider,model:selected.id,
+    content:[{type:'toolCall',id:'fictional',name:'task_scratchpad',arguments:{text:'Undispatched proposal.'}}],
+    usage:{input:30,output:8,cacheRead:0,cacheWrite:0,totalTokens:38,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},
+    stopReason:'error',errorMessage:'terminated',timestamp:0};
+   const out=createAssistantMessageEventStream();out.push({type:'error',reason:'error',error});return out;
+  };
+  const failed=await runWorker(e,task,{...options,charge:()=>1,stream});
+  assert.equal(failed.state,'fault');
+  const incident=e.store.list('incident')[0].id;
+  const usage=e.store.list('usage')[0];assert.equal(usage.data.amount,1);
+  assert.equal(e.store.db.prepare("SELECT count(*) n FROM events WHERE subject=? AND type='tool_call'").get(task)!.n,0);
+  usage.state='unknown';e.store.put(usage);
+  assert.equal(streamFaultPlan(e.store.db,task,incident).eligible,false);
+  usage.state='known';e.store.put(usage);
+  const plan=streamFaultPlan(e.store.db,task,incident);assert.deepEqual(plan.blockers,[]);
+  const cmd=['stream-fault-apply','--unit',directory,task,incident,plan.review,'Fictional editor transport and effects reviewed.',
+   'editor-stream-settlement','--processes-stopped','--effects-reviewed','--cause-repaired'];
+  const receipt:any=await localRecovery(cmd);
+  assert.equal(receipt.status,'failed');assert.deepEqual(receipt.answered,[]);assert.equal(receipt.relaunched,false);
+  assert.deepEqual(await localRecovery(cmd),receipt);
+  assert.equal(e.store.get(usage.id)!.data.amount,1);
+  assert.equal(memoirAvailability(e.store,m.memoir),null);
+  assert.equal(e.store.get('editor-recovery:'+task)!.state,'pending');
+  assert.equal(e.store.list('publication').length,0);
  }finally{e.close();}
 });

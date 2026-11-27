@@ -29,29 +29,38 @@ type StreamOptions=NonNullable<Parameters<StreamFn>[2]>;
  * status, a trusted connection failure, the opened stream and its terminal
  * event. Provider retry classifies a failure from these alone. */
 export function observedTransport(options:StreamOptions|undefined,observe?:(fact:AttemptFact)=>void):Pick<StreamOptions,'fetch'|'onResponse'|'onProviderStreamEvent'> {
+  let finishBody:(()=>void)|undefined;
   return {
     fetch:async(...args:Parameters<typeof globalThis.fetch>)=>{
       observe?.({type:'transport_invoked'});
       try{
         const response=await (options?.fetch??globalThis.fetch)(...args);
         observe?.({type:'http_response',status:response.status,...(response.headers?.get('retry-after')?{retryAfter:true as const}:{})});
-        if(!observe || response.status!==200 || !response.body)return response;
+        if(response.status!==200 || !response.body)return response;
         const signal=args[1]?.signal ?? (args[0] instanceof Request ? args[0].signal : undefined);
         // A body read can fail long after fetch has returned its headers.
         // Record the cause before the SDK flattens it. Pull only on demand
         // and propagate cancellation to the same connection.
         const reader=response.body.getReader();
+        let completed=false;
+        finishBody=()=>{
+          completed=true;
+          // The parser has received the terminal response. Release the socket
+          // and any outstanding read; no later bytes belong to this generation.
+          void reader.cancel().catch(()=>{});
+        };
         const body=new ReadableStream<Uint8Array>({
           async pull(controller){
             try{
               const part=await reader.read();
-              if(part.done)controller.close();else controller.enqueue(part.value);
+              if(part.done||completed)controller.close();else controller.enqueue(part.value);
             }catch(error){
+              if(completed&&!signal?.aborted){controller.close();return;}
               // Node fetch can terminate the body with no usable socket code.
               // Only a rejection from this reader establishes the transport origin.
               const terminated=error instanceof TypeError && error.message==='terminated';
               const code=temporaryTransportCode(error) ?? (terminated?'body_terminated':null);
-              if(code && !signal?.aborted)observe({type:'stream_interrupted',code});
+              if(code && !signal?.aborted)observe?.({type:'stream_interrupted',code});
               controller.error(error);
             }
           },
@@ -82,6 +91,7 @@ export function observedTransport(options:StreamOptions|undefined,observe?:(fact
           :{type:'terminal',event:data.type,usagePresent,...metadata});
       }
       await options?.onProviderStreamEvent?.(event,model);
+      if(data?.type==='response.completed'&&data.response?.status==='completed'&&data.response.id)finishBody?.();
     }
   };
 }

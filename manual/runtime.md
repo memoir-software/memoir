@@ -356,7 +356,7 @@ Memoir does not automatically rerun a failed report or reviewer. It makes the fa
 the private administrator may review and settle the fault and its selected
 incident together. The system records failure, preserves all drafts and
 earlier effects, and starts no replacement. New verified transport failures
-before a terminal response use bounded same-task retry. A mechanical fault still halts affected work until its cause is repaired through the separate host repair route. Ordinary inability should instead finish with the actual unable or partial result.
+before a terminal response use bounded same-task retry. A parsed successful completion ends the response body. A socket reset after completion cannot revoke the result. A historical root editor cycle halted at this exact boundary can be settled through reviewed stream-fault recovery with the actual charge and prior work preserved. A mechanical fault still halts affected work until its cause is repaired through the separate host repair route. Ordinary inability should instead finish with the actual unable or partial result.
 
 Serious recovery remains administrator-controlled. Workers cannot remove locks, edit status records or invent completion to bypass it. An investigation by a new assistant records that assistant's contribution rather than impersonating the lost worker. Exact restoration, claim reassignment and authority for a recovery actor to finish replies after editing has closed remain implementation work.
 
