@@ -90,6 +90,8 @@ settlement, follow the [native update procedure](local-update.md), point the
 services at the repaired release, and verify the original batch reply and
 progress of queued work.
 
+The same stream-fault preview and apply commands can settle a root editor cycle when the recorded subscription response completed with usage, its body then reset with ECONNRESET, and the failed generation dispatched no tools. This path requires a known charge, an active cycle, no retained drafts, no child or structural responsibility and the exact fault evidence. Settling marks the cycle failed and returns unfinished editorial work through normal editor recovery. It preserves the recorded charge and never executes the old proposal.
+
 ## Release a reviewer halted by an unreadable stage review
 
 A reviewer task halted (`fault`) because its stage review could not be read whole

@@ -1,5 +1,4 @@
-/** Read-only evidence for settling a report whose stream fault was recorded
- * without a trusted transport cause. This authorizes no replay. */
+/** Reviewed stream-fault settlement. This authorizes no replay. */
 import type {DatabaseSync} from 'node:sqlite';
 import {digest,fail} from './store.ts';
 import {storedRow,resolveJson} from './content.ts';
@@ -16,9 +15,11 @@ export function streamFaultPlan(db:DatabaseSync,task:string,incident:string){
   const base=failurePlan(db,task), blockers:string[]=[];
   const batch=base.requests[0];
   const memoirKind=record(t.memoir,'memoir')?.data.kind;
-  if(t.parent||t.state!=='fault'||t.data.role!=='report'||!['ordinary','editor'].includes(memoirKind)||
-     !batch||batch.task!==task||batch.state!=='pending'||batch.reply||batch.executionFailure?.state!=='fault'||
-     batch.executionFailure.task!==task)blockers.push('stream_fault_scope');
+  const cycle=t.data.role==='editor'?record('cycle:'+task,'editor-cycle'):undefined;
+  const editor=memoirKind==='ordinary'&&!batch&&cycle?.state==='active'&&cycle.parent===task&&cycle.memoir===t.memoir;
+  const report=t.data.role==='report'&&['ordinary','editor'].includes(memoirKind)&&
+    batch?.task===task&&batch.state==='pending'&&!batch.reply&&batch.executionFailure?.state==='fault'&&batch.executionFailure.task===task;
+  if(t.parent||t.state!=='fault'||(!editor&&!report))blockers.push('stream_fault_scope');
   if(i.parent!==task||i.memoir!==t.memoir||i.data.task!==task||i.state!=='active'||
      i.data.reason!=='Unrecognized provider failure; administrator investigation required.')blockers.push('stream_fault_incident');
   const holds=operationalHolds(db);
@@ -36,21 +37,31 @@ export function streamFaultPlan(db:DatabaseSync,task:string,incident:string){
     ('model_input','model_message','tool_call','tool_result','inference_failure','alarm') ORDER BY seq DESC LIMIT 3`).all(task);
   const [alarm,failure,message]=events.map(r=>resolveJson(db,r));
   const facts=failure?.facts;
-  // The old socket code is irretrievable. Require the exact ordered request
-  // boundary and settle without reissuing the generation or any proposed tool.
+  // Require the exact ordered request boundary for each supported disposition.
+  // Settlement never reissues the generation or its proposed tool.
   const call=run && run.id+':'+run.data.calls;
   const usage=call && record('usage:'+task+':'+call,'usage');
+  const types=Array.isArray(facts)?facts.map(f=>f?.type).join():'';
+  const opened='subscription_route,transport_invoked,http_response,stream_open';
+  const legacyReport=report&&types===opened&&usage?.data.amount===0&&usage.data.allocation?.basis==='failed-subscription-zero-v1';
+  // The editor received a completed, metered response, then its body reset.
+  // Preserve that actual charge and return the failed cycle's work normally.
+  const completedEditor=editor&&types===opened+',terminal,stream_interrupted'&&
+    facts[4].event==='response.completed'&&facts[4].usagePresent===true&&
+    ['input','output','cacheRead','cacheWrite'].every(k=>Number.isSafeInteger(facts[4].usage?.[k])&&facts[4].usage[k]>=0)&&
+    facts[5].code==='ECONNRESET'&&Number.isFinite(usage?.data.amount)&&usage.data.amount>=0;
   if(events.map(e=>e.type).join()!=='alarm,inference_failure,model_message'||alarm?.incident!==incident||
      !call||failure?.call!==call||JSON.stringify(run?.data.inferenceFailure)!==JSON.stringify(failure)||failure.notDispatched!==false||
      failure.code!==null||failure.toolDispatches!==0||!Array.isArray(facts)||
-     facts.map(f=>f?.type).join()!=='subscription_route,transport_invoked,http_response,stream_open'||facts[2].status!==200||
+     (!legacyReport&&!completedEditor)||facts[2]?.status!==200||
      message?.role!=='assistant'||message.api!=='openai-responses'||message.stopReason!=='error'||message.errorMessage!=='terminated'||
-     usage?.parent!==task||usage.data.call!==call||usage.state!=='known'||usage.data.amount!==0||usage.data.allocation?.basis!=='failed-subscription-zero-v1'||
+     usage?.parent!==task||usage.data.call!==call||usage.state!=='known'||
      db.prepare("SELECT 1 FROM records WHERE kind='usage' AND parent=? AND state='unknown' LIMIT 1").get(task))
     blockers.push('stream_fault_unverified_attempt');
   const drafts=db.prepare(`SELECT id,state,data,refs FROM records WHERE kind IN ('draft','retire-draft') AND
     (actor=? OR actor IN (SELECT id FROM records WHERE kind='session' AND parent=?)) ORDER BY id`).all(task,task);
+  if(editor&&drafts.length)blockers.push('stream_fault_editor_drafts');
   const review=digest(JSON.stringify({base:base.review,i,run,events,usage,drafts,sessions,holds,others}));
   return {task,incident,batch:batch?.id,review,eligible:!blockers.length,blockers,retainedDrafts:drafts.length,
-    effects:'End the report as failed, answer its batch with a system failure notice, and resolve the selected incident. Keep all drafts and prior effects. No publication, replay or replacement task.'};
+    effects:editor?'End the editor cycle as failed, release its unfinished assignments through editor recovery, retain prior effects and charges, and resolve the selected incident. No tool replay.':'End the report as failed, answer its batch with a system failure notice, and resolve the selected incident. Keep all drafts and prior effects. No publication, replay or replacement task.'};
 }

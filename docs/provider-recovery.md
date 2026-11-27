@@ -37,6 +37,8 @@ any event, leaving no terminal event or code (here `code` is null) and only the
 provider's message. That form qualifies only when the message begins exactly
 “An error occurred while processing your request. You can retry your request”.
 
+After the parser delivers a successful `response.completed` with a response ID, the adapter releases the remaining response body. A later socket reset cannot turn that completed generation into a failure. The worker still interprets the parsed response and applies its usual tool and accounting checks.
+
 A socket failure while reading the response body can occur after fetch has
 already returned HTTP 200. The transport also observes body reads and retains
 the allowlisted network error code or Node's typed body termination before the SDK reduces it to a message. It observes the body even when the streaming endpoint omits its event-stream content type.
