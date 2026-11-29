@@ -2348,8 +2348,13 @@ export class Engine {
       for(const credit of this.store.db.prepare('SELECT page FROM credits WHERE session=? OR session=?').all(session.id,`${session.id}:published`))
         if(this.store.get(String(credit.page))?.memoir===this.store.unit?.editor.scope)pages.add(String(credit.page));
     const frozen=review&&t.data.editorialReview?.review===review?t.data.editorialReview.dependencies:undefined;
-    const changed=[...pages].filter(page=>observed[page]!==this.editorialFingerprint(page)||review&&frozen?.pages[page]!==this.editorialFingerprint(page));
-    const rules=t.data.editorialRuleReads??{},changedRules=Object.keys(rules).filter(page=>rules[page]!==this.editorialRuleFingerprint(page)||review&&frozen?.rules[page]!==this.editorialRuleFingerprint(page));
+    // A page or rule first consulted after the review has no review-time
+    // identity: the reviewed candidate never depended on it, so only its
+    // change since this task read it counts. One consulted before the review
+    // must still match what the review froze; rereading does not revive it.
+    const since=(at:Record<string,string>|undefined,page:string,now:string)=>!!review&&at?.[page]!==undefined&&at[page]!==now;
+    const changed=[...pages].filter(page=>{const now=this.editorialFingerprint(page);return observed[page]!==now||since(frozen?.pages,page,now);});
+    const rules=t.data.editorialRuleReads??{},changedRules=Object.keys(rules).filter(page=>{const now=this.editorialRuleFingerprint(page);return rules[page]!==now||since(frozen?.rules,page,now);});
     const nextRead=(page:string,document?:'editorial-rules')=>{
       const p=this.record<Page>(page,'page');
       return p.state==='retired'?{operation:'history_read',arguments:{memoir:p.memoir,page:p.data.name,snapshot:this.retiredReference(s,page).snapshot}}:

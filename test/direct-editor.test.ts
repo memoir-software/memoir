@@ -185,6 +185,26 @@ test('private companion-only changes invalidate a reviewed ordinary edit',()=>{
  }finally{e.close();}
 });
 
+for(const changedBefore of [false,true])test(`a first read of ${changedBefore?'changed':'unchanged'} private context after review does not refuse publication`,()=>{
+ const f=setupUnit(),{e}=f;try{
+  const child=privatePath(f),w=ordinaryEdit(f),r=e.review(w.token,'Clarify','Clarify the ordinary introduction.',[],key());approve(e,r);
+  // The reviewed candidate never depended on this conclusion, whatever happened to it before its first read.
+  if(changedBefore)privateUpdate(f,'A detail recorded before its first consultation.',child);
+  prepare(e,w.token,child);e.readDocument(w.token,child,'editorial-rules');
+  const task=e.store.get(w.task)!;assert.ok(task.data.editorialReads[child]);assert.equal(task.data.editorialReview.dependencies.pages[child],undefined);
+  assert.equal(e.publish(w.token,r.token,key()).status,'published');assert.equal(e.store.list('review',{actor:w.task}).length,1);
+ }finally{e.close();}
+});
+test('private context first consulted after review must still be current at publication',()=>{
+ const f=setupUnit(),{e}=f;try{
+  const child=privatePath(f),w=ordinaryEdit(f),r=e.review(w.token,'Clarify','Clarify the ordinary introduction.',[],key());approve(e,r);
+  prepare(e,w.token,child);privateUpdate(f,'The newly consulted conclusion then changed.',child);
+  const refusal:any=(()=>{try{e.publish(w.token,r.token,key());}catch(error){return error;}})();
+  assert.equal(refusal?.code,'editor_memory_changed');assert.deepEqual(JSON.parse(refusal.message).changed.map((c:any)=>c.page),[child]);
+  // Its current text read, the unchanged review publishes: only context consulted before review binds that review.
+  prepare(e,w.token,child);assert.equal(e.publish(w.token,r.token,key()).status,'published');
+ }finally{e.close();}
+});
 test('retired private conclusions reconcile through history and unrelated private changes leave review usable',()=>{
  const f=setupUnit(),{e,m}=f;try{
   const child=privatePath(f),w=ordinaryEdit(f),r=e.review(w.token,'Clarify','Ordinary clarification.',[],key());
