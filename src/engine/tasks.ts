@@ -287,8 +287,11 @@ export class Tasks {
       steps.push({step:'Save conclusions, reasons and reopening conditions in shared editor memory. Report anything that made that memory difficult to use.',operation:'contribute'});
       const saving=this.editorSavingState(s);
       if(saving.unsent)steps.push({step:'Send your unsent memory items.',operation:'send',count:saving.unsent});
-      const batches=[...new Set([...saving.unfinished,...saving.failed,...saving.unread])];
-      if(batches.length)steps.push({step:'Wait for each memory batch you sent to be saved and receive its reply; resend what a failed batch missed.',operation:'wait',...listed(batches)});
+      const batches=[...new Set([...saving.unfinished,...saving.failed.filter(id=>!saving.received.includes(id)),...saving.unread])];
+      if(batches.length)steps.push({step:'Wait for each memory batch you sent to be saved and receive its reply.',operation:'wait',...listed(batches)});
+      const missed=saving.failed.filter(id=>saving.received.includes(id));
+      if(missed.length)steps.push({step:'A memory batch whose reply you received was not saved in full. Check the current pages, add what is missing again as memory items with its support, send them and wait for that batch.',operation:'contribute',...listed(missed)});
+      if(saving.omitted.length)steps.push({step:'A memory batch was saved except for claims its scribe left out on purpose; its reply lists them. Add again, with the support asked for, each claim later editors still need, and send; or accept the omissions of that batch with your reason.',operation:'omissions_accept',...listed(saving.omitted)});
     }
     const running=this.store.list<Task>('task',{parent:t.id}).filter(c=>!terminal(c.state)).map(c=>c.id);
     if(running.length)steps.push({step:'Wait for each reviewer task to end.',operation:'task_wait',...listed(running)});
@@ -317,24 +320,32 @@ export class Tasks {
    * saving barrier): no memory item unsent, and every memory batch its task
    * sent answered, saved and its reply received with wait. A batch not
    * fully saved still blocks until a later batch to the same memory, sent
-   * after its reply was received, carries what was missing. */
+   * after its reply was received, carries what was missing. Claims a scribe
+   * deliberately left out of a batch it otherwise saved block until the
+   * editor resends them or accepts that batch's omissions with its reason. */
   private editorSaving(s:RecordRow<Context>) {
     const state=this.editorSavingState(s);
     if(state.unsent)fail('editor_saving_unsent',{operation:'send'});
     if(state.unfinished.length)fail('editor_saving_unfinished',{batches:state.unfinished,operation:'wait'});
-    if(state.failed.length)fail('editor_saving_failed',{batches:state.failed,operation:'wait'});
+    if(state.failed.length)fail('editor_saving_failed',{batches:state.failed,operation:state.failed.every(id=>state.received.includes(id))?'contribute':'wait'});
     if(state.unread.length)fail('editor_saving_result_unread',{batches:state.unread,operation:'wait'});
+    if(state.omitted.length)fail('editor_saving_omitted',{batches:state.omitted,operation:'omissions_accept'});
   }
-  /** What the saving barrier still waits for: unsent memory items, then sent memory batches unfinished, failed and unreplaced, or with replies unread. */
+  /** What the saving barrier still waits for: unsent memory items, then sent
+   * memory batches unfinished, failed and unreplaced, with replies unread, or
+   * received with deliberate omissions neither resent nor accepted. */
   private editorSavingState(s:RecordRow<Context>) {
     const unsent=this.store.list<import('./messages.ts').UnsentList>('unsent_items',{parent:s.id}).filter(box=>this.core.memoir(box.memoir).data.kind==='editor').flatMap(box=>box.data.items).filter(m=>m.kind==='report').length;
     const sent=this.store.list('session',{parent:s.data.task!}).flatMap(x=>this.store.list<Batch>('batch',{parent:x.id})).filter(p=>this.core.memoir(p.memoir).data.kind==='editor');
     const unfinished=sent.filter(p=>p.state==='pending').map(p=>p.id);
+    const deliberate=(p:RecordRow<Batch>)=>this.core.batches.omissions(p).length>0;
     const saved=(p:RecordRow<Batch>)=>p.data.reply?.outcome==='success'&&!p.data.reply.failed&&p.data.items.every(i=>p.data.confirmations[i.item]&&p.data.confirmations[i.item].result!=='not_saved'&&!p.data.confirmations[i.item].omitted.length);
     const replaced=(p:RecordRow<Batch>)=>!!p.data.received&&sent.some(q=>q.memoir===p.memoir&&q.data.sent>p.data.received!);
-    const failed=sent.filter(p=>p.state!=='pending'&&!saved(p)&&!replaced(p)).map(p=>p.id);
+    const failed=sent.filter(p=>p.state!=='pending'&&!saved(p)&&!deliberate(p)&&!replaced(p)).map(p=>p.id);
     const unread=sent.filter(p=>p.state!=='pending'&&!p.data.received).map(p=>p.id);
-    return {unsent,unfinished,failed,unread};
+    const omitted=sent.filter(p=>!!p.data.received&&deliberate(p)&&!p.data.omissionsAccepted&&!replaced(p)).map(p=>p.id);
+    const received=sent.filter(p=>!!p.data.received).map(p=>p.id);
+    return {unsent,unfinished,failed,unread,omitted,received};
   }
   handoff(token:string,text:string,key:string,waitForMaintenance?:MaintenanceWait|MaintenanceWait[]) {
     const s=this.core.session(token,false);return this.store.effect(s.id,key,waitForMaintenance?['handoff',text,waitForMaintenance]:['handoff',text],()=>{

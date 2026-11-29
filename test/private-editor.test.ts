@@ -90,29 +90,80 @@ test('dispatcher runs private care with ordinary routing, synchronized private s
 });
 
 // Confirmation outcomes and omitted claims feed the real private-saving barrier.
-for(const mode of ['already_saved','unchanged','not_saved','omitted'] as const)test(`private saving preserves ${mode} confirmation semantics`,async()=>{
- const f=setupUnit(),{e,m,unit}=f;try{
+// A whole item not saved must be resent. Claims a scribe deliberately left out
+// of a batch it otherwise saved can be resent or accepted by the editor.
+for(const mode of ['already_saved','unchanged','not_saved','omitted','omitted_accepted','omitted_partial'] as const)test(`private saving preserves ${mode} confirmation semantics`,async()=>{
+ const f=setupUnit(),{e,m,s,unit}=f;try{
   three(f,m.editor);const editor=start(e,e.editor.launch(m.memoir,{},key()).task!);
   for(const id of e.editor.attention(editor.token).work!.issues!)e.batches.issueRead(editor.token,id,0,16000);
   e.editor.consider(editor.token,'The observations are understood; retain the supported conclusion.',key());
   e.unsent.add(editor.token,m.editor,{kind:'report',text:'Retain the supported editorial conclusion.'},key());
   const batch=(e.unsent.sendNow(editor.token,key()) as any).batches[0].batch;
-  const answer=(id:string,omitted:boolean,result:'already_saved'|'unchanged'|'not_saved')=>{
+  const omission={claim:'A reader requested a full rewrite.',reason:'No retained reader account supports that assertion.'};
+  const answer=(id:string,omitted:boolean,result:'already_saved'|'unchanged'|'not_saved',outcome:'success'|'partial'='success')=>{
    const w=start(e,e.tasks.launchBatch(id,key()).task);prepare(e,w.token,unit.editor.root);e.batches.read(w.token);
    const item=e.store.get(id)!.data.items[0].item;
    e.batches.confirm(w.token,{item,result,pages:[unit.editor.root],reason:'The current memory holds the supported conclusion.',
-    ...(omitted?{omitted:[{claim:'A reader requested a full rewrite.',reason:'No retained reader account supports that assertion.'}]}:{})},key());
-   e.tasks.finish(w.token,'success','Processed the supported part.',key());
+    ...(omitted?{omitted:[omission]}:{})},key());
+   e.tasks.finish(w.token,outcome,'Processed the supported part.',key());
   };
-  answer(batch,mode==='omitted',mode==='omitted'?'already_saved':mode);
+  const deliberate=mode.startsWith('omitted'),item=e.store.get(batch)!.data.items[0].item;
+  const refused=(call:()=>unknown,code:string)=>{try{call();}catch(error:any){assert.equal(error.code,code);return JSON.parse(error.message);}assert.fail(`expected ${code}`);};
+  const steps=()=>e.editor.status(editor.token).closing!.filter(step=>['wait','omissions_accept'].includes(step.operation)||step.ids).map(step=>[step.operation,step.ids]);
+  // Nothing can be accepted before the reply exists and has been received.
+  assert.throws(()=>e.batches.acceptOmissions(editor.token,batch,'Too early.',key()),{code:'editor_saving_unfinished'});
+  answer(batch,deliberate,deliberate?'already_saved':mode as any,mode==='omitted_partial'?'partial':'success');
+  if(deliberate){
+   assert.throws(()=>e.batches.acceptOmissions(editor.token,batch,'Unread.',key()),{code:'editor_saving_result_unread'});
+   // A saved batch with deliberate omissions is first an unread reply, unless its scribe did not report success.
+   assert.equal(refused(()=>e.tasks.finish(editor.token,'success','Premature.',key()),mode==='omitted_partial'?'editor_saving_failed':'editor_saving_result_unread').operation,'wait');
+  }
   const reply=await e.tasks.childWait(editor.token,batch);assert.equal(reply.progress,'completed');
-  if(mode==='omitted'||mode==='not_saved'){
-   assert.throws(()=>e.tasks.handoff(editor.token,'Premature.',key()),{code:'editor_saving_failed'});
-   assert.throws(()=>e.tasks.finish(editor.token,'success','Premature.',key()),{code:'editor_saving_failed'});
-   if(mode==='omitted')assert.match(reply.reply!,/Claims not saved:[\s\S]*A reader requested a full rewrite/);
+  if(mode==='omitted'||mode==='omitted_accepted'){
+   // The reply names each omitted claim and the editor's two ways forward.
+   assert.match(reply.reply!,/Claims not saved:[\s\S]*A reader requested a full rewrite/);
+   assert.deepEqual(reply.omitted,[{item,...omission}]);assert.match(reply.choice,/omissions_accept\(\{batch,reason\}\)/);
+   for(const close of [()=>e.tasks.handoff(editor.token,'Premature.',key()),()=>e.tasks.finish(editor.token,'success','Premature.',key())]){
+    const refusal=refused(close,'editor_saving_omitted');assert.deepEqual(refusal.batches,[batch]);assert.equal(refusal.operation,'omissions_accept');
+   }
+   assert.deepEqual(steps(),[['omissions_accept',[batch]]]);
+  }else assert.equal(reply.omitted,undefined);
+  if(mode==='not_saved'||mode==='omitted_partial'){
+   // Not a deliberate omission from a saved batch: nothing to accept, and the received reply is no longer waited for.
+   const refusal=refused(()=>e.batches.acceptOmissions(editor.token,batch,'The page already says enough.',key()),'omissions_unacceptable');assert.equal(refusal.operation,'contribute');
+   assert.equal(e.store.get(batch)!.data.omissionsAccepted,undefined);
+   assert.equal(refused(()=>e.tasks.handoff(editor.token,'Premature.',key()),'editor_saving_failed').operation,'contribute');
+   assert.equal(refused(()=>e.tasks.finish(editor.token,'success','Premature.',key()),'editor_saving_failed').operation,'contribute');
+   assert.deepEqual(steps(),[['contribute',[batch]]]);
+  }
+  if(mode==='already_saved'||mode==='unchanged')assert.throws(()=>e.batches.acceptOmissions(editor.token,batch,'Nothing was omitted.',key()),{code:'omissions_unacceptable'});
+  if(mode==='omitted'||mode==='not_saved'||mode==='omitted_partial'){
    e.unsent.add(editor.token,m.editor,{kind:'report',text:'Retain only the supported editorial conclusion; omit the unestablished assertion.'},key());
    const replacement=(e.unsent.sendNow(editor.token,key()) as any).batches[0].batch;answer(replacement,false,'already_saved');
    await e.tasks.childWait(editor.token,replacement);
+   assert.equal(e.store.get(batch)!.data.omissionsAccepted,undefined);
+  }
+  if(mode==='omitted_accepted'){
+   // Only the sending editor decides, with a reason; the decision is recorded and the reply stays as written.
+   assert.throws(()=>e.batches.acceptOmissions(s.token,batch,'Not mine to accept.',key()),{code:'unavailable'});
+   assert.throws(()=>e.batches.acceptOmissions(editor.token,batch,'  ',key()),{code:'omissions_reason'});
+   assert.throws(()=>e.batches.acceptOmissions(editor.token,batch,'x'.repeat(1001),key()),{code:'omissions_reason'});
+   const reason='The rewrite request was my inference, not a reader account; later editors do not need it.';
+   const accepted=e.batches.acceptOmissions(editor.token,batch,reason,key());
+   assert.deepEqual(accepted.accepted,[{item,claim:omission.claim}]);assert.deepEqual(steps(),[]);
+   const record=e.store.get(batch)!.data;assert.equal(record.omissionsAccepted.reason,reason);assert.equal(record.omissionsAccepted.claims,1);
+   assert.match(record.reply.text,/Claims not saved/);assert.equal(record.confirmations[item].omitted.length,1);
+   // A repeated acceptance changes nothing, and a later wait no longer asks for the choice.
+   e.batches.acceptOmissions(editor.token,batch,'A second reason.',key());assert.equal(e.store.get(batch)!.data.omissionsAccepted.reason,reason);
+   const events=e.store.db.prepare("SELECT data,refs FROM events WHERE type='omissions_accepted'").all().map(r=>resolveJson(e.store.db,r as any));
+   assert.equal(events.length,1);assert.deepEqual(events[0],{batch,reason,omitted:[{item,claim:omission.claim}]});
+   assert.equal((await e.tasks.childWait(editor.token,batch)).omitted,undefined);
+   // A reply Memoir wrote for a failed scribe, a stopped one, or an unconfirmed item is never a deliberate omission.
+   const saved=e.store.get(batch)!,altered=(change:(data:any)=>void)=>{const copy=structuredClone(saved);change(copy.data);return e.batches.omissions(copy as any).length;};
+   assert.equal(altered(()=>{}),1);
+   assert.equal(altered(d=>{d.reply.failed=true;}),0);assert.equal(altered(d=>{d.reply.author='engine';}),0);
+   assert.equal(altered(d=>{d.reply.stopped=true;}),0);assert.equal(altered(d=>{d.reply.outcome='unable';}),0);
+   assert.equal(altered(d=>{d.confirmations[item].result='not_saved';}),0);assert.equal(altered(d=>{delete d.confirmations[item];}),0);
   }
   assert.equal(e.tasks.finish(editor.token,'success','Saved and received the supported conclusion.',key()).status,'finished');
   assert.equal(e.store.list('publication').length,0);assert.equal(e.work.pending([m.memoir,m.editor],[]).pending.length,0);

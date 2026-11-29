@@ -35,10 +35,16 @@ export interface Batch {
   executionFailure?:{task:string;state:string;at:string};
   /** When the sending editor's task_wait first returned the reply. */
   received?:string;
+  /** The sending editor's recorded decision to close without the claims this
+   * batch's scribe deliberately left out (Editor: saving barrier). The reply
+   * and confirmations stay as written: accepted is never saved. */
+  omissionsAccepted?:{at:string;context:string;reason:string;claims:number};
   processingPause?:Task['processingPause'];
   /** The held batch whose send dispatched it (#713). */
   held?:string;
 }
+/** What an editor may do with a received reply that left claims out. */
+export const omissionChoice='This batch was saved except for the claims in omitted, which its scribe left out on purpose. For each claim that later editors still need, add it again as a memory item with the support its reason asks for, and send. If none is needed, record that with omissions_accept({batch,reason}). One or the other is required before you hand off or finish.';
 export class Batches {
   readonly core:Engine;
   readonly store:Store;
@@ -80,7 +86,8 @@ export class Batches {
     if(s.data.role!=='editor')fail('unavailable');
     if(p.data.reply)return deliver(()=>this.store.transaction(()=>{
       const r=this.store.get<Batch>(batch)!;if(!r.data.received){r.data.received=this.core.now();this.store.put(r);}
-      return this.wait(token,batch);
+      const omitted=r.data.omissionsAccepted?[]:this.omissions(r);
+      return {...this.wait(token,batch),...(omitted.length?{omitted,choice:omissionChoice}:{})};
     }));
     const result=this.wait(token,batch);
     if(!['queued','processing','waiting'].includes(result.progress))return result;
@@ -89,6 +96,39 @@ export class Batches {
     try{if(this.core.processingPaused)fail('resource_pause');this.core.funding.checkTaskResources(own.id);}
     catch(error){const code=(error as any).code;if(code!=='usage_unknown')return {...result,processing:'attention_or_resource_pause',...this.core.tasks.waitRelease(own,code)};}
     return null;
+  }
+  /** The claims a scribe deliberately left out of a batch it otherwise
+   * handled: its own successful reply, every item confirmed and none
+   * not_saved. Only these can be accepted. A failed, stopped, partial or
+   * unable reply, an unconfirmed item and a whole item not saved are not a
+   * scribe's reasoned omission and keep the resend path. */
+  omissions(p:RecordRow<Batch>):({item:number}&OmittedClaim)[] {
+    const r=p.data.reply;
+    if(p.state==='pending'||r?.outcome!=='success'||r.failed||r.stopped||r.author==='engine')return [];
+    if(p.data.items.some(({item})=>!p.data.confirmations[item]||p.data.confirmations[item].result==='not_saved'))return [];
+    return p.data.items.flatMap(({item})=>p.data.confirmations[item].omitted.map(({claim,reason})=>({item,claim,reason})));
+  }
+  /** The sending editor closes without the claims its scribe deliberately
+   * left out of one batch of its task: after receiving the reply, per batch,
+   * with its own reason (Editor: saving barrier). Recorded on the batch and
+   * as a private event, so a successor and the owner can see what was
+   * accepted and why. */
+  acceptOmissions(token:string,batch:string,reason:string,key:string) {
+    const s=this.core.session(token);
+    return this.store.effect(s.id,key,['omissions_accept',batch,reason],()=>{
+      const p=this.sent(s,batch);
+      if(s.data.role!=='editor'||this.store.get(p.parent)?.parent!==s.data.task)fail('unavailable');
+      if(p.state==='pending')fail('editor_saving_unfinished',{batches:[p.id],operation:'wait'});
+      if(!p.data.received)fail('editor_saving_result_unread',{batches:[p.id],operation:'wait'});
+      const omitted=this.omissions(p);
+      if(!omitted.length)fail('omissions_unacceptable',{batch:p.id,operation:'contribute'});
+      if(typeof reason!=='string'||!reason.trim()||reason.length>1000)fail('omissions_reason');
+      if(!p.data.omissionsAccepted){
+        p.data.omissionsAccepted={at:this.core.now(),context:s.id,reason,claims:omitted.length};this.store.put(p);
+        this.core.event(p.memoir,s.actor,'private',s.data.task!,'omissions_accepted',{batch:p.id,reason,omitted:omitted.map(({item,claim})=>({item,claim}))});
+      }
+      return {batch:p.id,accepted:omitted.map(({item,claim})=>({item,claim})),closing:this.core.tasks.closingSteps(s)};
+    });
   }
   /** This account's batches, newest first. */
   list(token:string,after?:string) {
