@@ -98,7 +98,9 @@ export interface Task {
   /** Safe halt reason shown with the task and its failure notices. */
   stopCause?:AdmissionRefusal;
 }
-export type EditorWork={id:string;memoir?:string;kind:'issues'|'size'|'rules'|'message';page?:string;issues?:string[];maximum?:number;fingerprint?:string;considered?:boolean};
+export type EditorWork={id:string;memoir?:string;kind:'issues'|'size'|'rules'|'message';page?:string;issues?:string[];maximum?:number;fingerprint?:string;considered?:boolean;
+  /** The task's own publication that left its size target within the maximum. */
+  reduced?:{publication:string;at:string}};
 export interface EditorCycle { incoming:string[]; delivered:string[]; from:string; cutoff:string; fromSeq:number; cutoffSeq:number; maintenance:string[]; editorWork?:EditorWork; }
 export interface Launch {
   /** Engine-created publication review; never exposed on task-launch tools. */
@@ -2659,6 +2661,7 @@ export class Engine {
         while(parent&&retired.some(q=>q.id===parent))parent=retired.find(q=>q.id===parent)!.parent;
         if(parent)for(const issue of this.store.list('curation-issue',{parent:p.id})){issue.parent=parent;this.store.put(issue);}
       }
+      if(s.data.role==='editor'&&s.data.task)this.editor.recordReduction(s.data.task,publication,[...(r.data.candidate as Page[]),...retired].map(p=>p.id));
       this.companions.publish(s,r.data.companions,publication);
       publishReviews(this.store,s.memoir,beforeReviews,r.data.candidate.map((p:Page)=>this.page(p.id)),this.now());
       for(const d of [...ds,...retirements]){d.state='published';this.store.put(d);}

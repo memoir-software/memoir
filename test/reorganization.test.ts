@@ -299,6 +299,22 @@ test('mandatory review and already admitted scribe work share funds without inve
  }finally{e.close();}
 });
 
+// A reduction the task published is not undone by what other writers add
+// before it finishes, such as the scribe filing its closing memory save.
+for(const growth of ['within the room it made','past the size trigger'] as const)test(`a published size reduction stays met when later additions grow the target ${growth}`,()=>{
+ const f=setupLegacy(),{e,m}=f;try{grow(f);const w=auto(f);plan(e,w,m.index);split(f,w);const r=review(e,w);reviewers(e,r);const publication=e.publish(w.token,r.token,key()).publication;
+ for(const task of r.reviewers??[])e.tasks.inspectResult(w.token,task);
+ assert.ok(proseLength(e.page(m.index).body)<=4000);assert.equal((e.store.get(`cycle:${w.task}`) as any).data.editorWork.reduced.publication,publication);
+ const reduced=e.page(m.index);extendPage(e,m.memoir,m.index,markdown(reduced.title,reduced.body+'\n\n'+'A later fictional observation arrives after the reduction. '.repeat(growth==='past the size trigger'?140:70),reduced.requires));
+ const prose=proseLength(e.page(m.index).body);assert.ok(growth==='past the size trigger'?prose>8000:prose>4000&&prose<=8000);
+ prepare(e,w.token,m.index);assert.ok(!e.tasks.closingSteps(e.session(w.token))!.some((step:any)=>step.prose!==undefined));
+ assert.equal(e.tasks.finish(w.token,'success','Published the reviewed split; later additions used the room it made.',key()).status,'finished');
+ const size=e.store.list('maintenance',{memoir:m.memoir}).filter(r=>r.data.reason==='size'&&r.data.page===m.index);assert.equal(size.length,1);
+ assert.equal(size[0].state,growth==='past the size trigger'?'pending':'finished');
+ assert.equal(e.editor.candidates(e.budgetMemoir(m.memoir)).some(c=>c.kind==='size'&&c.page===m.index),growth==='past the size trigger');
+ }finally{e.close();}
+});
+
 test('a published partial stage may retain an oversized target and continue with new protection',()=>{
  const f=setupLegacy(),{e,m}=f;try{grow(f);const w=auto(f);plan(e,w,m.index);const original=e.store.get(m.index)!.data.body;
  const partialBody=original+'\n\nThe observations remain collected here.';

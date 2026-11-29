@@ -282,7 +282,7 @@ export class Tasks {
       const owed=cycle.data.incoming.filter(id=>{const m=this.core.record(id,'message');return m.data.claim===t.id&&m.data.replyRequired===true&&m.state!=='replied';});
       if(owed.length)steps.push({step:'Conclude each message that needs a reply.',operation:'editor_conclude',...listed(owed)});
       const work=cycle.data.editorWork;
-      if(work?.kind==='size'&&work.page){const target=this.store.get<Page>(work.page),prose=target?.state==='active'?proseLength(target.data.body):0;if(prose>(work.maximum??4000))steps.push({step:`A successful finish requires the assigned target at most ${work.maximum??4000} prose characters. Split by subject; never make sentences denser to fit.`,operation:'publication_commit',...listed([work.page]),prose});}
+      if(work?.kind==='size'&&work.page&&!this.core.editor.sizeSatisfied(work)){const target=this.store.get<Page>(work.page),prose=target?.state==='active'?proseLength(target.data.body):0;steps.push({step:`A successful finish requires the assigned target at most ${work.maximum??4000} prose characters. Split by subject; never make sentences denser to fit.`,operation:'publication_commit',...listed([work.page]),prose});}
       if(work&&!work.considered)steps.push({step:'Read the assigned issues and their available evidence, then record consideration. Unconsidered work remains eligible after this task.',operation:'editor_consider'});
       steps.push({step:'Save conclusions, reasons and reopening conditions in shared editor memory. Report anything that made that memory difficult to use.',operation:'contribute'});
       const saving=this.editorSavingState(s);
