@@ -753,6 +753,57 @@ for(const verdict of ['confirm','withdraw'] as const)test(`an unrelated index ed
  }finally{e.close();}
 });
 
+// Nothing the reviewer examined changed: its approval stands for the new review record.
+test('an identical candidate reviewed again with nothing changed keeps its approval without a reviewer or a round',()=>{
+ const f=setupLegacy(),{e}=f;try{const connected=connectedFixture(f),{w,r}=approvedSplit(f,[connected.index]),reviewer=r.reviewers![0];
+  assert.equal(e.tasks.status(reviewer).state,'approved');assert.equal(e.store.get(r.token)!.data.reviewRound,1);
+  // The writer reads a further unchanged page, as after a private-context refusal, then asks again.
+  prepare(e,w.token,connected.child);
+  const next=review(e,w);assert.notEqual(next.token,r.token);assert.deepEqual(next.reviewers,[reviewer]);
+  assert.deepEqual({review:next.approvalCarried!.review,reviewer:next.approvalCarried!.reviewer},{review:r.token,reviewer});assert.equal(next.reviewerWaits,undefined);
+  assert.equal(next.reviewRound,1);assert.equal(next.lastReview,false);assert.equal(e.tasks.status(reviewer).state,'approved');
+  assert.equal(e.store.get(r.token)!.state,'superseded');assert.equal(e.store.get(next.token)!.data.dependencyDelta,undefined);
+  const carried=e.store.get(`verdict:${reviewer}:${next.token}`)!.data;assert.equal(carried.approved,true);assert.equal(carried.carriedFrom,r.token);assert.equal(carried.review,next.token);
+  assert.equal(e.store.db.prepare("SELECT COUNT(*) AS n FROM events WHERE subject=? AND type='approval_carried'").get(reviewer)!.n,1);
+  assert.equal(e.store.db.prepare("SELECT COUNT(*) AS n FROM events WHERE subject=? AND type='dependency_delta'").get(reviewer)!.n,0);
+  assert.equal(e.store.list('task',{parent:w.task}).length,1);assert.throws(()=>e.publish(w.token,r.token,key()),/stale_review/);
+  // A second identical request carries again; the one round used so far is still the only one.
+  const again=review(e,w);assert.equal(again.approvalCarried!.review,next.token);assert.equal(e.tasks.owned(e.session(w.token)).data.publicationReview!.round,1);
+  // A real dependency change afterwards still gets the same reviewer's recheck, as round two.
+  indexEdit(e,connected,'A new unrelated status line.');assert.equal(staleRefusal(e,w,again.token,connected).error,'stale_review');
+  const changed=review(e,w);assert.equal(changed.approvalCarried,undefined);assert.deepEqual(changed.reviewers,[reviewer]);assert.equal(e.tasks.status(reviewer).state,'running');
+  assert.throws(()=>e.publish(w.token,changed.token,key()),/independent_review_required/);
+  const packet=assess(e,changed);assert.equal(packet.reviewRound,2);assert.equal(packet.dependencyDelta.previousReview,again.token);
+  assert.deepEqual(packet.dependencyDelta.changed.filter((c:any)=>c.change!=='included').map((c:any)=>[c.page,c.change]),[[connected.index,'edited']]);
+  assert.equal(e.publish(w.token,changed.token,key()).status,'published');assert.equal(e.tasks.status(reviewer).state,'finished');
+ }finally{e.close();}
+});
+test('a carried approval publishes the identical candidate',()=>{
+ const f=setupLegacy(),{e}=f;try{const {w,r}=approvedSplit(f),reviewer=r.reviewers![0];
+  const next=review(e,w);assert.equal(next.approvalCarried!.review,r.token);
+  const candidate=structuredClone(e.store.get(next.token)!.data.candidate) as Page[];
+  assert.equal(e.publish(w.token,next.token,key()).status,'published');assert.equal(e.tasks.status(reviewer).state,'finished');
+  for(const page of candidate)assert.equal(e.page(page.id).body,page.body);
+  assert.equal(e.store.list('verdict',{parent:reviewer}).length,2);
+ }finally{e.close();}
+});
+// The reviewer checked the candidate against its stated intent: new words need its eyes.
+for(const change of ['explanation','summary'] as const)test(`an identical candidate with a changed ${change} goes back to its reviewer`,()=>{
+ const f=setupLegacy(),{e}=f;try{const {w,r}=approvedSplit(f),reviewer=r.reviewers![0];
+  const next=e.review(w.token,change==='summary'?'Regroup records':'Organize records',change==='explanation'?'Make each group easier to scan.':'Preserve observations under useful group introductions.',[],key());
+  assert.equal(next.approvalCarried,undefined);assert.deepEqual(next.reviewers,[reviewer]);assert.equal(e.tasks.status(reviewer).state,'running');
+  assert.equal(e.store.get(`verdict:${reviewer}:${next.token}`),undefined);assert.throws(()=>e.publish(w.token,next.token,key()),/independent_review_required/);
+  assert.ok(e.store.get(next.token)!.data.dependencyDelta);assert.equal(e.store.get(next.token)!.data.reviewRound,2);
+ }finally{e.close();}
+});
+// A rejected candidate is never carried: only an approving verdict stands.
+test('an identical candidate after a rejection is not carried',()=>{
+ const f=setupLegacy(),{e,m}=f;try{grow(f);const w=auto(f);plan(e,w,m.index);split(f,w);const r=review(e,w);reviewers(e,r,false);
+  const reviewer=r.reviewers![0];assert.equal(e.tasks.status(reviewer).state,'waiting_revision');
+  const next=review(e,w);assert.equal(next.approvalCarried,undefined);assert.deepEqual(next.reviewers,[reviewer]);assert.equal(e.store.get(`verdict:${reviewer}:${next.token}`),undefined);
+ }finally{e.close();}
+});
+
 test('a changed candidate after approval still needs a fresh reviewer of the whole stage (#528)',()=>{
  const f=setupLegacy(),{e,m}=f;try{const connected=connectedFixture(f),{w,r}=approvedSplit(f,[connected.index]),reviewer=r.reviewers![0];
   indexEdit(e,connected,'A new unrelated status line.');
