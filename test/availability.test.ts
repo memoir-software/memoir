@@ -124,16 +124,31 @@ test('permanent pre-session connection failure leaves the task pending and pause
  }finally{e.close();}
 });
 
-test('pre-session temporary recovery stays quiet and expires despite no successful requests',async()=>{
- let now=Date.parse('2026-01-01T00:00:00Z');const {e,m}=setup(()=>new Date(now).toISOString());try{
-  const task=fixtureScribe(e,m.memoir,{assignment:'Fictional task.'});
+for(const withSleep of [false,true])test(`catalog recovery spends thirty minutes of scheduled waits (missed deadlines: ${withSleep})`,async()=>{
+ const start=Date.parse('2026-01-01T00:00:00Z');let now=start;
+ const f=setup(()=>new Date(now).toISOString());let e=f.e;
+ try{
+  const task=fixtureScribe(e,f.m.memoir,{assignment:'Fictional task.'}).task;
   const connections=new Map([['fictional',{resolve:async()=>{throw new CatalogUnavailable(503);}}]]);
-  const run=()=>runConfiguredWorker(e,task.task,config,connections,()=>{throw Error('must not start');});
-  await assert.rejects(run(),code('resource_pause'));
-  assert.equal(memoirAvailability(e.store,m.memoir),null);assert.equal(e.store.list('message').length,0);
-  now+=PROVIDER_RECOVERY_MS;
+  const run=()=>runConfiguredWorker(e,task,config,connections,()=>{throw Error('must not start');});
+  let scheduled=0,attempt=0;
+  while(scheduled<PROVIDER_RECOVERY_MS){
+   await assert.rejects(run(),code('resource_pause'));
+   assert.equal(memoirAvailability(e.store,f.m.memoir),null);assert.equal(e.store.list('message').length,0);
+   const retry=e.resource('simulation')!.data.providerRetry;
+   assert.equal(retry.catalogWaitMs,scheduled);assert.equal(retry.attempt,++attempt);
+   const deadline=Date.parse(retry.nextRetryAt);assert.ok(deadline>now);
+   scheduled+=deadline-now;now=deadline;
+   if(withSleep&&attempt===1){
+    now+=16*60000;
+    e.close();e=openUnitEngine(dirname(f.path),{now:()=>new Date(now).toISOString()});attachFixtureResources(e,f.hostPath);
+   }
+   if(withSleep&&attempt===2)now+=65*60000;
+  }
+  assert.equal(scheduled,PROVIDER_RECOVERY_MS);
   await assert.rejects(run(),code('processing_paused'));
-  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'processing_paused');
+  assert.equal(memoirAvailability(e.store,f.m.memoir)?.state,'processing_paused');
+  assert.equal(e.store.list('runner').length,0);assert.equal(e.store.list('usage').length,0);
  }finally{e.close();}
 });
 

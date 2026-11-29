@@ -249,7 +249,7 @@ work with delayed backoff. An isolated failure delays its request; an explicit
 overload or clustered failures delay the shared resource. These internal delays
 are normal processing and do not raise user alerts or unhealthy banners.
 
-The recovery window is thirty minutes from the first failure of that request.
+An inference request has a thirty-minute recovery window from its first failure. For a pre-inference model-catalog lookup, thirty minutes of scheduled retry waits consume the budget. A missed deadline during sleep or while the processor is stopped contributes only its scheduled wait.
 Persist its start across restarts; another request's success cannot reset it.
 Retry delays, including provider hints, cannot extend the window. Exhausting it
 pauses all processing for the affected memoir and requires administrator repair.

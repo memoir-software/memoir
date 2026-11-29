@@ -78,11 +78,31 @@ export function overloadSignal(message:AssistantMessage,facts:AttemptFact[]):boo
   return /overloaded|temporarily unavailable|^service unavailable/i.test(message.errorMessage?.trim()??'');
 }
 export const PROVIDER_RECOVERY_MS=30*60*1000;
-export interface ProviderRetry {attempt:number;at:string;startedAt?:string;nextRetryAt:string;scope?:'task';}
+export interface ProviderRetry {attempt:number;at:string;startedAt?:string;nextRetryAt:string;scope?:'task';catalogWaitMs?:number;}
+const retryDelay=(attempt:number)=>Math.min(300000,30000*2**Math.min(attempt-1,4));
 export function nextProviderRetry(now:string,previous?:ProviderRetry):ProviderRetry {
   const attempt=Math.min((previous?.attempt??0)+1,1000000);
   const startedAt=previous?.startedAt??previous?.at??now;
-  return {attempt,at:now,startedAt,nextRetryAt:new Date(Math.min(Date.parse(startedAt)+PROVIDER_RECOVERY_MS,Date.parse(now)+Math.min(300000,30000*2**Math.min(attempt-1,4)))).toISOString()};
+  return {attempt,at:now,startedAt,nextRetryAt:new Date(Math.min(Date.parse(startedAt)+PROVIDER_RECOVERY_MS,Date.parse(now)+retryDelay(attempt))).toISOString()};
+}
+/**
+ * Pre-inference catalog lookups spend their budget on scheduled waits. A late
+ * wake cannot consume time after the processor was due to probe again.
+ * An unmarked prior backoff contributes its elapsed time at the transition.
+ */
+export function nextCatalogRetry(now:string,previous:ProviderRetry|undefined,retryAfterMs:number):ProviderRetry|null {
+  const time=Date.parse(now);
+  let spent=0;
+  if(previous){
+    const last=Date.parse(previous.at);
+    spent=previous.catalogWaitMs===undefined
+      ?Math.max(0,time-Date.parse(previous.startedAt??previous.at))
+      :previous.catalogWaitMs+Math.max(0,Math.min(time,Date.parse(previous.nextRetryAt))-last);
+  }
+  if(spent>=PROVIDER_RECOVERY_MS)return null;
+  const retry=nextProviderRetry(now,previous);
+  const delay=Math.min(PROVIDER_RECOVERY_MS-spent,Math.max(retryDelay(retry.attempt),retryAfterMs));
+  return {...retry,catalogWaitMs:spent,nextRetryAt:new Date(time+delay).toISOString()};
 }
 /** Whether a recorded retry time is still ahead. Once it passes, the work only
  * waits for a free slot, possibly behind other work on its resource (#377), so
