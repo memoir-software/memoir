@@ -98,7 +98,9 @@ export interface Task {
   /** Safe halt reason shown with the task and its failure notices. */
   stopCause?:AdmissionRefusal;
 }
-export type EditorWork={id:string;memoir?:string;kind:'issues'|'size'|'rules'|'message';page?:string;issues?:string[];maximum?:number;fingerprint?:string;considered?:boolean};
+export type EditorWork={id:string;memoir?:string;kind:'issues'|'size'|'rules'|'message';page?:string;issues?:string[];maximum?:number;fingerprint?:string;considered?:boolean;
+  /** The task's own publication that left its size target within the maximum. */
+  reduced?:{publication:string;at:string}};
 export interface EditorCycle { incoming:string[]; delivered:string[]; from:string; cutoff:string; fromSeq:number; cutoffSeq:number; maintenance:string[]; editorWork?:EditorWork; }
 export interface Launch {
   /** Engine-created publication review; never exposed on task-launch tools. */
@@ -2248,9 +2250,10 @@ export class Engine {
     const format=r.data.writerOverviewVersion??1,structure=this.reviewDelivery.structure(s,r,!!plans);
     const guidance=format>=2&&plans?{
       requiredFullPages:Object.values(plans).filter(plan=>plan.inspect).length,
-      ...(reviewers?.length?{reviewerWaits:reviewers.map(task=>({operation:'task_wait',arguments:{task}}))}:{})
+      ...(reviewers?.length&&!r.data.approvalCarried?{reviewerWaits:reviewers.map(task=>({operation:'task_wait',arguments:{task}}))}:{})
     }:undefined;
-    return {token:r.id as string,...(!sameContext&&plans?{summary:r.data.summary,explanation:r.data.explanation,sources:r.data.sources}:{}),...(r.data.reviewScope?{reviewScope:r.data.reviewScope,reviewRound:r.data.reviewRound,lastReview:r.data.reviewRound===2,...(r.data.finalJudgment?{finalJudgment:{...r.data.finalJudgment,message:'The two review rounds are complete. Apply their findings using your final judgment, then publish this mechanically valid candidate. No third reviewer will run.'}}:{})}:{}),...(r.data.companions?{companions:this.companions.delivery(r.data.companions)}:{}),...(reviewers?{reviewers}:{}),...guidance,
+    return {token:r.id as string,...(!sameContext&&plans?{summary:r.data.summary,explanation:r.data.explanation,sources:r.data.sources}:{}),...(r.data.reviewScope?{reviewScope:r.data.reviewScope,reviewRound:r.data.reviewRound,lastReview:r.data.reviewRound===2,...(r.data.finalJudgment?{finalJudgment:{...r.data.finalJudgment,message:'The two review rounds are complete. Apply their findings using your final judgment, then publish this mechanically valid candidate. No third reviewer will run.'}}:{})}:{}),...(r.data.companions?{companions:this.companions.delivery(r.data.companions)}:{}),...(reviewers?{reviewers}:{}),
+      ...(r.data.approvalCarried?{approvalCarried:{...r.data.approvalCarried,message:'This candidate, its stated intent and evidence, and everything its reviewer examined are identical to the review that reviewer approved. That approval stands for this token: no reviewer runs, nothing needs waiting for, and no review round was used. Commit with this token.'}}:{}),...guidance,
       ...(comparisonBase?{comparedWithReview:comparisonBase as string}:{}),
       candidate:(r.data.candidate as Page[]).map((p):WriterPageView=>{
         const currentName=r.data.writerPages&&this.store.get<Page>(p.id)?.data.name;
@@ -2348,8 +2351,13 @@ export class Engine {
       for(const credit of this.store.db.prepare('SELECT page FROM credits WHERE session=? OR session=?').all(session.id,`${session.id}:published`))
         if(this.store.get(String(credit.page))?.memoir===this.store.unit?.editor.scope)pages.add(String(credit.page));
     const frozen=review&&t.data.editorialReview?.review===review?t.data.editorialReview.dependencies:undefined;
-    const changed=[...pages].filter(page=>observed[page]!==this.editorialFingerprint(page)||review&&frozen?.pages[page]!==this.editorialFingerprint(page));
-    const rules=t.data.editorialRuleReads??{},changedRules=Object.keys(rules).filter(page=>rules[page]!==this.editorialRuleFingerprint(page)||review&&frozen?.rules[page]!==this.editorialRuleFingerprint(page));
+    // A page or rule first consulted after the review has no review-time
+    // identity: the reviewed candidate never depended on it, so only its
+    // change since this task read it counts. One consulted before the review
+    // must still match what the review froze; rereading does not revive it.
+    const since=(at:Record<string,string>|undefined,page:string,now:string)=>!!review&&at?.[page]!==undefined&&at[page]!==now;
+    const changed=[...pages].filter(page=>{const now=this.editorialFingerprint(page);return observed[page]!==now||since(frozen?.pages,page,now);});
+    const rules=t.data.editorialRuleReads??{},changedRules=Object.keys(rules).filter(page=>{const now=this.editorialRuleFingerprint(page);return rules[page]!==now||since(frozen?.rules,page,now);});
     const nextRead=(page:string,document?:'editorial-rules')=>{
       const p=this.record<Page>(page,'page');
       return p.state==='retired'?{operation:'history_read',arguments:{memoir:p.memoir,page:p.data.name,snapshot:this.retiredReference(s,page).snapshot}}:
@@ -2359,7 +2367,7 @@ export class Engine {
       publicationCreated:false,reviewCreated:false,...(review?{review}:{}),
       changed:[...changed.map(page=>({page,title:this.record<Page>(page,'page').data.title,nextRead:nextRead(page)})),
         ...changedRules.filter(page=>!changed.includes(page)).map(page=>({page,document:'editorial-rules',nextRead:nextRead(page,'editorial-rules')}))],
-      message:'Shared editorial context changed or was not yet checked for this review. Read the listed current pages (or retained history for a retirement), reconcile your plan and draft, then call publication_review again. No publication occurred. Private context stays outside the public review; any remaining independent review uses the same two-round limit.'});
+      message:'Shared editorial context changed or was not yet checked for this review. Read the listed current pages (or retained history for a retirement), reconcile your plan and draft, then call publication_review again. No publication occurred. Private context stays outside the public review. If your draft, summary, explanation and sources stay exactly the same and no public dependency changed, an existing approval carries over to the new review without another round; otherwise any remaining independent review uses the same two-round limit.'});
     return {pages:{...observed},rules:{...rules}};
   }
   private requireConsultedReviewCurrent(s:RecordRow<Context>,r:RecordRow) {
@@ -2654,6 +2662,7 @@ export class Engine {
         while(parent&&retired.some(q=>q.id===parent))parent=retired.find(q=>q.id===parent)!.parent;
         if(parent)for(const issue of this.store.list('curation-issue',{parent:p.id})){issue.parent=parent;this.store.put(issue);}
       }
+      if(s.data.role==='editor'&&s.data.task)this.editor.recordReduction(s.data.task,publication,[...(r.data.candidate as Page[]),...retired].map(p=>p.id));
       this.companions.publish(s,r.data.companions,publication);
       publishReviews(this.store,s.memoir,beforeReviews,r.data.candidate.map((p:Page)=>this.page(p.id)),this.now());
       for(const d of [...ds,...retirements]){d.state='published';this.store.put(d);}
@@ -2950,13 +2959,29 @@ export class Engine {
     // An approving reviewer waits for publication. When only dependencies
     // changed under its exact candidate and its context is intact, it
     // rechecks just those changes (#528); otherwise it ends and a fresh
-    // reviewer examines the whole stage.
+    // reviewer examines the whole stage. When nothing it examined or could
+    // be shown changed at all, its approval stands for the new review
+    // record: no reviewer runs and no round is used.
     const approved=unfinished.find(t=>t.state==='approved');
     if(approved){
       const previous=this.record(approved.data.stage!,'review'),session=approved.data.activeSession?this.store.get(approved.data.activeSession):undefined;
-      if(previous.state==='active'&&session?.state==='active'&&this.sameStage(previous,r)&&previous.data.reviewScope===r.data.reviewScope){
+      const same=previous.state==='active'&&this.sameStage(previous,r)&&previous.data.reviewScope===r.data.reviewScope;
+      const delta=same?this.dependencyDelta(s,previous,r,approved,reasons):undefined,verdict=this.store.get(`verdict:${approved.id}:${previous.id}`);
+      // included marks a dependency unchanged since the earlier review and only newly in scope.
+      const nothing=!!delta&&delta.changed.every(c=>c.change==='included')&&!delta.connections&&!delta.outsideAccess&&!delta.companions?.affected.length;
+      if(nothing&&verdict?.data.approved===true&&approved.data.outcome==='success'&&this.sameIntent(previous,r)){
+        r.data.previousReview=previous.id;r.data.reviewers=[approved.id];r.data.reviewRound=previous.data.reviewRound;r.data.approvalCarried={review:previous.id,reviewer:approved.id};
+        if(session?.state==='active')this.reviewDelivery.carryCredits(session.id,s,previous,r);
+        previous.state='superseded';this.store.put(previous);
+        this.store.put(row('verdict',`verdict:${approved.id}:${review}`,verdict.memoir,{...verdict.data,review,carriedFrom:previous.id},verdict.actor,approved.id));
+        approved.data.stage=review;this.store.put(approved);this.store.put(r);
+        parent.data.publicationReview={review,round:Math.max(1,count)};this.store.put(parent);
+        this.event(s.memoir,s.actor,'memoir',approved.id,'approval_carried',{review,previousReview:previous.id});
+        return r.data.reviewers as string[];
+      }
+      if(delta&&session?.state==='active'){
         r.data.previousReview=previous.id;r.data.reviewers=[approved.id];
-        r.data.dependencyDelta=this.dependencyDelta(s,previous,r,approved,reasons);
+        r.data.dependencyDelta=delta;
         this.reviewDelivery.carryCredits(session.id,s,previous,r);
         previous.state='superseded';this.store.put(previous);
         approved.data.stage=review;approved.data.outcome=null;approved.data.completion=null;approved.state='running';this.store.put(approved);this.store.put(r);
@@ -2996,6 +3021,13 @@ export class Engine {
       const t=this.record<Task>(child.task,'task');t.data.stage=review;this.store.put(t);r.data.reviewers.push(child.task);
     }
     this.store.put(r);return r.data.reviewers as string[];
+  }
+  /** Whether two stage reviews state the same public intent and evidence
+   * over the same published versions: what a reviewer checks the candidate
+   * against. */
+  private sameIntent(a:RecordRow,b:RecordRow) {
+    const stated=(r:RecordRow)=>JSON.stringify([r.data.summary,r.data.explanation,[...(r.data.sources as string[])].sort(),r.data.evidencePassages??[],r.data.checks??null,(r.data.old as (Page|null)[]).map(p=>p&&[p.id,p.revision])]);
+    return stated(a)===stated(b);
   }
   /** Whether two stage reviews propose the identical candidate and retirements. */
   private sameStage(a:RecordRow,b:RecordRow) {

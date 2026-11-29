@@ -299,6 +299,22 @@ test('mandatory review and already admitted scribe work share funds without inve
  }finally{e.close();}
 });
 
+// A reduction the task published is not undone by what other writers add
+// before it finishes, such as the scribe filing its closing memory save.
+for(const growth of ['within the room it made','past the size trigger'] as const)test(`a published size reduction stays met when later additions grow the target ${growth}`,()=>{
+ const f=setupLegacy(),{e,m}=f;try{grow(f);const w=auto(f);plan(e,w,m.index);split(f,w);const r=review(e,w);reviewers(e,r);const publication=e.publish(w.token,r.token,key()).publication;
+ for(const task of r.reviewers??[])e.tasks.inspectResult(w.token,task);
+ assert.ok(proseLength(e.page(m.index).body)<=4000);assert.equal((e.store.get(`cycle:${w.task}`) as any).data.editorWork.reduced.publication,publication);
+ const reduced=e.page(m.index);extendPage(e,m.memoir,m.index,markdown(reduced.title,reduced.body+'\n\n'+'A later fictional observation arrives after the reduction. '.repeat(growth==='past the size trigger'?140:70),reduced.requires));
+ const prose=proseLength(e.page(m.index).body);assert.ok(growth==='past the size trigger'?prose>8000:prose>4000&&prose<=8000);
+ prepare(e,w.token,m.index);assert.ok(!e.tasks.closingSteps(e.session(w.token))!.some((step:any)=>step.prose!==undefined));
+ assert.equal(e.tasks.finish(w.token,'success','Published the reviewed split; later additions used the room it made.',key()).status,'finished');
+ const size=e.store.list('maintenance',{memoir:m.memoir}).filter(r=>r.data.reason==='size'&&r.data.page===m.index);assert.equal(size.length,1);
+ assert.equal(size[0].state,growth==='past the size trigger'?'pending':'finished');
+ assert.equal(e.editor.candidates(e.budgetMemoir(m.memoir)).some(c=>c.kind==='size'&&c.page===m.index),growth==='past the size trigger');
+ }finally{e.close();}
+});
+
 test('a published partial stage may retain an oversized target and continue with new protection',()=>{
  const f=setupLegacy(),{e,m}=f;try{grow(f);const w=auto(f);plan(e,w,m.index);const original=e.store.get(m.index)!.data.body;
  const partialBody=original+'\n\nThe observations remain collected here.';
@@ -734,6 +750,57 @@ for(const verdict of ['confirm','withdraw'] as const)test(`an unrelated index ed
    for(const page of candidate){assert.equal(e.page(page.id).body,page.body);assert.equal(e.page(page.id).revision,page.revision);assert.equal(e.page(page.id).parent,page.parent);}
   }
   assert.equal(e.store.list('task',{parent:w.task}).length,1);
+ }finally{e.close();}
+});
+
+// Nothing the reviewer examined changed: its approval stands for the new review record.
+test('an identical candidate reviewed again with nothing changed keeps its approval without a reviewer or a round',()=>{
+ const f=setupLegacy(),{e}=f;try{const connected=connectedFixture(f),{w,r}=approvedSplit(f,[connected.index]),reviewer=r.reviewers![0];
+  assert.equal(e.tasks.status(reviewer).state,'approved');assert.equal(e.store.get(r.token)!.data.reviewRound,1);
+  // The writer reads a further unchanged page, as after a private-context refusal, then asks again.
+  prepare(e,w.token,connected.child);
+  const next=review(e,w);assert.notEqual(next.token,r.token);assert.deepEqual(next.reviewers,[reviewer]);
+  assert.deepEqual({review:next.approvalCarried!.review,reviewer:next.approvalCarried!.reviewer},{review:r.token,reviewer});assert.equal(next.reviewerWaits,undefined);
+  assert.equal(next.reviewRound,1);assert.equal(next.lastReview,false);assert.equal(e.tasks.status(reviewer).state,'approved');
+  assert.equal(e.store.get(r.token)!.state,'superseded');assert.equal(e.store.get(next.token)!.data.dependencyDelta,undefined);
+  const carried=e.store.get(`verdict:${reviewer}:${next.token}`)!.data;assert.equal(carried.approved,true);assert.equal(carried.carriedFrom,r.token);assert.equal(carried.review,next.token);
+  assert.equal(e.store.db.prepare("SELECT COUNT(*) AS n FROM events WHERE subject=? AND type='approval_carried'").get(reviewer)!.n,1);
+  assert.equal(e.store.db.prepare("SELECT COUNT(*) AS n FROM events WHERE subject=? AND type='dependency_delta'").get(reviewer)!.n,0);
+  assert.equal(e.store.list('task',{parent:w.task}).length,1);assert.throws(()=>e.publish(w.token,r.token,key()),/stale_review/);
+  // A second identical request carries again; the one round used so far is still the only one.
+  const again=review(e,w);assert.equal(again.approvalCarried!.review,next.token);assert.equal(e.tasks.owned(e.session(w.token)).data.publicationReview!.round,1);
+  // A real dependency change afterwards still gets the same reviewer's recheck, as round two.
+  indexEdit(e,connected,'A new unrelated status line.');assert.equal(staleRefusal(e,w,again.token,connected).error,'stale_review');
+  const changed=review(e,w);assert.equal(changed.approvalCarried,undefined);assert.deepEqual(changed.reviewers,[reviewer]);assert.equal(e.tasks.status(reviewer).state,'running');
+  assert.throws(()=>e.publish(w.token,changed.token,key()),/independent_review_required/);
+  const packet=assess(e,changed);assert.equal(packet.reviewRound,2);assert.equal(packet.dependencyDelta.previousReview,again.token);
+  assert.deepEqual(packet.dependencyDelta.changed.filter((c:any)=>c.change!=='included').map((c:any)=>[c.page,c.change]),[[connected.index,'edited']]);
+  assert.equal(e.publish(w.token,changed.token,key()).status,'published');assert.equal(e.tasks.status(reviewer).state,'finished');
+ }finally{e.close();}
+});
+test('a carried approval publishes the identical candidate',()=>{
+ const f=setupLegacy(),{e}=f;try{const {w,r}=approvedSplit(f),reviewer=r.reviewers![0];
+  const next=review(e,w);assert.equal(next.approvalCarried!.review,r.token);
+  const candidate=structuredClone(e.store.get(next.token)!.data.candidate) as Page[];
+  assert.equal(e.publish(w.token,next.token,key()).status,'published');assert.equal(e.tasks.status(reviewer).state,'finished');
+  for(const page of candidate)assert.equal(e.page(page.id).body,page.body);
+  assert.equal(e.store.list('verdict',{parent:reviewer}).length,2);
+ }finally{e.close();}
+});
+// The reviewer checked the candidate against its stated intent: new words need its eyes.
+for(const change of ['explanation','summary'] as const)test(`an identical candidate with a changed ${change} goes back to its reviewer`,()=>{
+ const f=setupLegacy(),{e}=f;try{const {w,r}=approvedSplit(f),reviewer=r.reviewers![0];
+  const next=e.review(w.token,change==='summary'?'Regroup records':'Organize records',change==='explanation'?'Make each group easier to scan.':'Preserve observations under useful group introductions.',[],key());
+  assert.equal(next.approvalCarried,undefined);assert.deepEqual(next.reviewers,[reviewer]);assert.equal(e.tasks.status(reviewer).state,'running');
+  assert.equal(e.store.get(`verdict:${reviewer}:${next.token}`),undefined);assert.throws(()=>e.publish(w.token,next.token,key()),/independent_review_required/);
+  assert.ok(e.store.get(next.token)!.data.dependencyDelta);assert.equal(e.store.get(next.token)!.data.reviewRound,2);
+ }finally{e.close();}
+});
+// A rejected candidate is never carried: only an approving verdict stands.
+test('an identical candidate after a rejection is not carried',()=>{
+ const f=setupLegacy(),{e,m}=f;try{grow(f);const w=auto(f);plan(e,w,m.index);split(f,w);const r=review(e,w);reviewers(e,r,false);
+  const reviewer=r.reviewers![0];assert.equal(e.tasks.status(reviewer).state,'waiting_revision');
+  const next=review(e,w);assert.equal(next.approvalCarried,undefined);assert.deepEqual(next.reviewers,[reviewer]);assert.equal(e.store.get(`verdict:${reviewer}:${next.token}`),undefined);
  }finally{e.close();}
 });
 

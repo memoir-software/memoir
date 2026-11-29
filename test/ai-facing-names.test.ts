@@ -159,7 +159,7 @@ test('every result an AI receives names pages and memoirs, never by internal ID,
     await writer.call('source',{title:'Fictional note',excerpt:'Shipping changed days.',memoir:memory});
     await writer.call('contribute',{text:'Fictional report.'});await writer.call('message',{text:'Fictional message.',to:message.sender});
     await writer.call('feedback',{text:'Fictional feedback.'});await writer.call('unsent');await writer.call('send');
-    await writer.call('wait',{batch:'b-none00'});
+    await writer.call('wait',{batch:'b-none00'});await writer.call('omissions_accept',{batch:'b-none00',reason:'Fictional.'});
 
     // The reviewer reads the stage by name.
     const reviewerTask=stage.reviewers?.[0]&&resolveHandle(e.store,stage.reviewers[0]) as string;assert.ok(reviewerTask,JSON.stringify(stage));

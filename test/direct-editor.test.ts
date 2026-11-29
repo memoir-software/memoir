@@ -125,8 +125,16 @@ test('an editor refreshes named shared memory after a scribe saves without expos
   prepare(e,w.token,index);const child=e.draft(w.token,null,md().replace('# Index','# Equipment decisions'),key()).page;
   e.prepareEdit(w.token,index);e.draft(w.token,index,md(lead+'\n\n[['+child+']] preserves the equipment decision.'),key());e.prepareEdit(w.token,index);e.prepareEdit(w.token,child);e.publish(w.token,e.review(w.token,'Save learning','Preserve decision context.',[],key()).token,key());e.tasks.finish(w.token,'success','Saved learning.',key());
   assert.throws(()=>e.editor.attention(editor.token),{code:'task_preparation'});
+  // Status still answers: it names the changed required page as the first closing step. Closing keeps the gate.
+  const first=e.editor.status(editor.token).closing![0] as any;assert.equal(first.operation,'read');assert.equal(first.count,1);
+  assert.deepEqual(first.pages,[{id:index,title:'Index',changed:true}]);assert.deepEqual(first.nextRead,{operation:'read',arguments:{page:index}});
+  assert.throws(()=>e.tasks.finish(editor.token,'success','Premature.',key()),{code:'task_preparation'});assert.throws(()=>e.tasks.handoff(editor.token,'Premature.',key()),{code:'task_preparation'});
   const name=e.memoirLabel(m.memoir,m.editor);
   assert.equal(e.read(editor.token,`${name}:index`).status,'delivered');
+  assert.notEqual((e.editor.status(editor.token).closing![0] as any).operation,'read');
+  // A fresh context that never read its required pages is still refused.
+  e.tasks.scratchpad(editor.token,'Retain useful learning; no public writing planned.',key());e.tasks.handoff(editor.token,'Continue with refreshed memory.',key());const fresh=e.tasks.start(editor.task,key(),key());prepare(e,fresh.token,fresh.entry);
+  assert.throws(()=>e.editor.status(fresh.token),{code:'task_preparation'});for(const p of fresh.required)prepare(e,fresh.token,p);Object.assign(editor,fresh);
   assert.equal(e.read(editor.token,e.memoirPage(editor.token,name,'equipment-decisions')).status,'delivered');
   assert.throws(()=>e.read(editor.token,'unknown-scope:index'),{code:'unavailable'});
   const ordinary=start(e,fixtureScribe(e,m.memoir,{assignment:'Ordinary writer.'}).task);
@@ -185,6 +193,26 @@ test('private companion-only changes invalidate a reviewed ordinary edit',()=>{
  }finally{e.close();}
 });
 
+for(const changedBefore of [false,true])test(`a first read of ${changedBefore?'changed':'unchanged'} private context after review does not refuse publication`,()=>{
+ const f=setupUnit(),{e}=f;try{
+  const child=privatePath(f),w=ordinaryEdit(f),r=e.review(w.token,'Clarify','Clarify the ordinary introduction.',[],key());approve(e,r);
+  // The reviewed candidate never depended on this conclusion, whatever happened to it before its first read.
+  if(changedBefore)privateUpdate(f,'A detail recorded before its first consultation.',child);
+  prepare(e,w.token,child);e.readDocument(w.token,child,'editorial-rules');
+  const task=e.store.get(w.task)!;assert.ok(task.data.editorialReads[child]);assert.equal(task.data.editorialReview.dependencies.pages[child],undefined);
+  assert.equal(e.publish(w.token,r.token,key()).status,'published');assert.equal(e.store.list('review',{actor:w.task}).length,1);
+ }finally{e.close();}
+});
+test('private context first consulted after review must still be current at publication',()=>{
+ const f=setupUnit(),{e}=f;try{
+  const child=privatePath(f),w=ordinaryEdit(f),r=e.review(w.token,'Clarify','Clarify the ordinary introduction.',[],key());approve(e,r);
+  prepare(e,w.token,child);privateUpdate(f,'The newly consulted conclusion then changed.',child);
+  const refusal:any=(()=>{try{e.publish(w.token,r.token,key());}catch(error){return error;}})();
+  assert.equal(refusal?.code,'editor_memory_changed');assert.deepEqual(JSON.parse(refusal.message).changed.map((c:any)=>c.page),[child]);
+  // Its current text read, the unchanged review publishes: only context consulted before review binds that review.
+  prepare(e,w.token,child);assert.equal(e.publish(w.token,r.token,key()).status,'published');
+ }finally{e.close();}
+});
 test('retired private conclusions reconcile through history and unrelated private changes leave review usable',()=>{
  const f=setupUnit(),{e,m}=f;try{
   const child=privatePath(f),w=ordinaryEdit(f),r=e.review(w.token,'Clarify','Ordinary clarification.',[],key());

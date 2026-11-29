@@ -256,6 +256,7 @@ export function workerTools(engine:Engine|undefined,token:string,role:Role='repo
     })),
     tool('send',contributionCommands.send.description+' Omit memoir to send all your destinations.',{memoir:Type.Optional(str())},(a,k)=>e.unsent.sendNow(token,k,a.memoir===undefined?undefined:destination(a.memoir))),
     tool('wait',contributionCommands.wait.description,{...contributionCommands.wait.fields},a=>e.tasks.childWait(token,a.batch)),
+    tool('omissions_accept','After wait returned a saved memory batch whose scribe left claims out on purpose, record that later editors do not need them and why. For a claim they do need, add it again with its support and send instead. Never for a batch that was not saved.',{batch:str(),reason:str()},(a,k)=>e.batches.acceptOmissions(token,a.batch,a.reason,k)),
     tool('task_wait','Wait for your reviewer or another task you may inspect to finish or need attention, then receive its result. For a sent batch use wait. Waiting does not launch it again.',{task:str()},a=>e.tasks.childWait(token,a.task))
   ];
 }

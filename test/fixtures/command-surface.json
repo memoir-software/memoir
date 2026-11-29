@@ -1500,6 +1500,7 @@
     "editor_activity",
     "send",
     "wait",
+    "omissions_accept",
     "task_wait#1"
    ],
    "editor+test": [
@@ -1556,6 +1557,7 @@
     "editor_activity",
     "send",
     "wait",
+    "omissions_accept",
     "task_wait#1"
    ],
    "reviewer": [
@@ -3700,6 +3702,28 @@
        "batch": {
         "type": "string",
         "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "omissions_accept": [
+    {
+     "name": "omissions_accept",
+     "description": "After wait returned a saved memory batch whose scribe left claims out on purpose, record that later editors do not need them and why. For a claim they do need, add it again with its support and send instead. Never for a batch that was not saved.",
+     "parameters": {
+      "type": "object",
+      "required": [
+       "batch",
+       "reason"
+      ],
+      "properties": {
+       "batch": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
        }
       },
       "additionalProperties": false

@@ -24,6 +24,12 @@ published-page fingerprints cover:
   match the final review's retained published snapshot when the writer commits. These dependency
   identities do not transfer reading credit to another context.
 
+A fresh review of a candidate whose reviewer already approved it keeps that
+approval, without a reviewer run or a review round, when the candidate, its
+stated intent and evidence, the published versions it replaces and all of these
+dependencies are identical (`approvalCarried`). Any visible or hidden dependency
+change still goes to the reviewer as a delta recheck.
+
 To compare a reviewed page with its numerical size objective, use the
 [`proseCharacters` count on its whole-page read](prose-counts.md). Old and proposed
 review counts belong to their frozen bodies; current-page counts belong to the
