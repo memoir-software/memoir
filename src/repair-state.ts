@@ -88,8 +88,26 @@ export function incidentReleasePlan(db:DatabaseSync,incident:string) {
     .map(o=>storedRow(db,o) as RecordRow)).map(o=>({id:o.id,memoir:o.memoir,code:o.data.code??null,task:o.data.task??o.parent??null}));
   const blockers:string[]=[];
   if(row.state!=='active')blockers.push('release_incident_inactive');
-  if(row.data.task||row.parent)blockers.push('release_task_incident');
-  const review=digest(JSON.stringify({row,others}));
+  let admission:unknown;
+  if(row.data.task||row.parent){
+    // Catalog exhaustion can name the report waiting to start. Releasing
+    // that availability incident leaves its original assignment untouched.
+    if(row.actor==='host'&&row.data.origin==='connection'&&row.data.code==='provider_recovery_exhausted'&&
+       row.data.availability==='processing_paused'&&row.data.scope==='memoir'&&row.parent===row.data.task&&!row.data.run){
+      const rawTask=db.prepare("SELECT * FROM records WHERE id=? AND kind='task' AND state='pending' AND parent='' AND memoir=?").get(row.parent,row.memoir);
+      if(rawTask){
+        const task=storedRow(db,rawTask);
+        const rawBatch=task.data.batch&&db.prepare("SELECT * FROM records WHERE kind='batch' AND id=? AND memoir=? AND state='pending'").get(task.data.batch,task.memoir);
+        const batch=rawBatch&&storedRow(db,rawBatch);
+        const started=db.prepare("SELECT 1 FROM records WHERE parent=? AND kind IN ('session','runner','usage','task') LIMIT 1").get(task.id);
+        const retry=db.prepare("SELECT seq FROM events WHERE subject=? AND type='catalog_retry_scheduled' LIMIT 1").get(task.id);
+        if(task.data.role==='report'&&!task.data.activeSession&&!started&&batch?.data.task===task.id&&!batch.data.reply&&retry)
+          admission={task:rawTask,batch:rawBatch,retry};
+      }
+    }
+    if(!admission)blockers.push('release_task_incident');
+  }
+  const review=digest(JSON.stringify({row,others,admission}));
   return {boundary:'private-incident-release-review',incident:row.id,review,eligible:blockers.length===0,blockers,
     state:row.state,memoir:row.memoir,code:row.data.code??null,origin:row.data.origin??null,scope:row.data.scope??null,
     availability:row.data.availability??null,at:row.data.at??null,otherActiveIncidents:others,
