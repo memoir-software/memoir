@@ -50,8 +50,12 @@ node src/local-recovery.ts incident-release-apply --unit UNIT_DIR INCIDENT REVIE
   --processes-stopped --cause-repaired
 ```
 
-Stop the unit's processor first; apply takes local ownership and refuses a stale
-review, an inactive incident or a task's incident (use task repair for those).
+A catalog-exhaustion incident can also identify an assigned report that never
+started. Verify that the same configured workload now resolves its authenticated
+catalog. Preview admits this case only for the original pending batch and task
+with a recorded catalog retry and no sessions, runners, charges or child tasks.
+Stop the unit's processor first. Apply checks current ownership and the review,
+preserves the pending assignment, and clears only the selected incident.
 It resolves only that incident, keeps the evidence on it and starts no work.
 There is still no general emergency-stop-clearance command. Preserve the selected causes, affected work, operator findings and any
 emergency marker for separately reviewed engineering recovery; do not remove a

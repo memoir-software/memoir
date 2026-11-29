@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {recordUnexpectedFailure,memoirAvailability} from '../src/availability.ts';
+import {recordAvailabilityIncident,recordUnexpectedFailure,memoirAvailability} from '../src/availability.ts';
 import {incidentReleasePlan} from '../src/repair-state.ts';
-import {setup,worker} from './helpers.ts';
+import {sendReport,setup,worker} from './helpers.ts';
 const key=()=>crypto.randomUUID();
 const ok={processesStopped:true,causeRepaired:true,evidence:'PRIVATE: fixture configuration corrected before restart.'};
 
@@ -38,4 +38,26 @@ test('incident release is reachable only from the server administrator CLI',()=>
  const files=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(d=>d.isDirectory()?files(join(dir,d.name)):d.name.endsWith('.ts')?[join(dir,d.name)]:[]);
  const users=files(src).filter(f=>/releaseIncident|incidentReleasePlan/.test(readFileSync(f,'utf8'))).map(f=>f.slice(src.length)).sort();
  assert.deepEqual(users,['engine/tasks.ts','local-recovery.ts','repair-state.ts']);
+});
+
+
+test('reviewed catalog recovery keeps the unstarted report and its exact batch',()=>{
+ const {e,m,s}=setup();
+ try{
+  const batch=sendReport(e,s.token,'Fictional report.').batch;
+  const task=e.tasks.launchBatch(batch,key()).task;
+  e.store.event(m.memoir,'runner',m.memoir,task,'catalog_retry_scheduled',{resource:'simulation'},e.now());
+  const incident=recordAvailabilityIncident(e.store,{memoir:m.memoir,state:'processing_paused',origin:'connection',code:'provider_recovery_exhausted',task,at:e.now()});
+  const plan=incidentReleasePlan(e.store.db,incident);
+  assert.deepEqual(plan.blockers,[]);
+  assert.throws(()=>e.store.transaction(()=>{
+   const t=e.store.get(task)!;t.state='running';e.store.put(t);
+   assert.equal(incidentReleasePlan(e.store.db,incident).eligible,false);
+   throw Error('rollback');
+  }),/rollback/);
+  const receipt=e.tasks.releaseIncident(incident,plan.review,ok,key());
+  assert.equal(receipt.status,'resolved');assert.equal(e.store.get(task)!.state,'pending');
+  assert.equal(e.store.get(batch)!.state,'pending');assert.equal(e.store.get(batch)!.data.task,task);
+  assert.equal(e.store.list('session',{parent:task}).length,0);assert.equal(memoirAvailability(e.store,m.memoir),null);
+ }finally{e.close();}
 });

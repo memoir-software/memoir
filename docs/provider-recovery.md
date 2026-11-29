@@ -59,7 +59,7 @@ memoir, including its auxiliary memories. Reading and durable intake remain
 available only when the service is known sound. The same rule applies before a
 session starts; it does not create a processor restart loop.
 
-Automatic recovery has a thirty-minute elapsed window. Its persisted `startedAt`
+Inference recovery has a thirty-minute elapsed window. Its persisted `startedAt`
 begins at the first failure of the request, survives restart and is not reset by
 another request's success. Exhaustion creates a visible whole-memoir processing
 pause. A lone failing request therefore cannot retry indefinitely.
@@ -67,7 +67,12 @@ An arbitrary error string, user abort, unknown allocation, serious incident or
 uncertain tool boundary does not qualify for automatic retry.
 
 Authenticated read-only catalog GET failures use the shared resource delay before
-creating a runner, session or usage record. Concurrent catalog reads for the same
+creating a runner, session or usage record. This pre-run lookup has a thirty-minute
+budget of scheduled waits, including provider-requested delays. Each probe counts
+time up to its scheduled deadline. Extra time spent asleep or waiting for the
+processor to run does not consume the budget. The stored total survives restart.
+An older retry record without that total contributes its elapsed time at transition.
+An awake processor that probes on schedule still pauses after thirty minutes. Concurrent catalog reads for the same
 canonical credential directory share one active GET; completed results are not
 cached. Temporary identity-origin failures and a peer holding the refresh lock
 past the bounded wait retry too. Refused refreshes, invalid identity claims and
