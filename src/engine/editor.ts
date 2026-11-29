@@ -196,9 +196,22 @@ export class Editor {
     return {editorMemory:{memoir:home.data.editor,index:this.core.memoir(home.data.editor).data.index},
       backgroundEditor:state?{task:state.data.task,status:this.core.record(state.data.task,'task').state}:null,eligibility:this.eligibility(memoir),funding:this.core.funding.budgetAvailable(memoir)};
   }
+  /** Inspection is not refused because a required page changed after this
+   * context read it, as when the task's own memory save revises an index:
+   * it names those pages as the first closing step. A required page never
+   * read here still refuses; hand off and finish keep the gate. */
   status(token:string) {
-    const s=this.session(token),t=this.bound(s);
-    return {...this.opening(t.id),funding:{...this.core.funding.budgetAvailable(s.memoir),accountingBasis:t.data.accountingBasis??'legacy-configured-units',...(t.data.accountingBasis==='api-equivalent-usd-v1'?{unit:'microdollars',microdollarsPerUSD:1_000_000,priceReference:'Standard API-equivalent'}:{}),spent:t.data.spent},children:this.store.list<Task>('task',{parent:t.id}).map(c=>({task:c.id,role:c.data.role,memoir:this.core.memoirLabel(s.memoir,c.memoir),state:c.state,outcome:c.data.outcome})),closing:this.core.tasks.closingSteps(s)};
+    const s=this.core.session(token);let reread:Record<string,unknown>|undefined;
+    try{this.core.ready(s);}catch(error:any){
+      let detail:any;try{detail=JSON.parse(error.message);}catch{}
+      if(error.code!=='task_preparation'||!Array.isArray(detail?.missing)||!detail.missing.every((p:{changed?:boolean})=>p.changed))throw error;
+      reread={step:'Required pages changed after you read them. Read each again, starting with nextRead, before other task work; hand off and finish need them current.',operation:'read',count:detail.missing.length,pages:detail.missing,nextRead:detail.nextRead};
+    }
+    const t=this.bound(s),closing=this.core.tasks.closingSteps(s);
+    return this.statusResult(s,t,reread?[reread,...(closing??[])]:closing);
+  }
+  private statusResult(s:RecordRow<Context>,t:RecordRow<Task>,closing:unknown) {
+    return {...this.opening(t.id),funding:{...this.core.funding.budgetAvailable(s.memoir),accountingBasis:t.data.accountingBasis??'legacy-configured-units',...(t.data.accountingBasis==='api-equivalent-usd-v1'?{unit:'microdollars',microdollarsPerUSD:1_000_000,priceReference:'Standard API-equivalent'}:{}),spent:t.data.spent},children:this.store.list<Task>('task',{parent:t.id}).map(c=>({task:c.id,role:c.data.role,memoir:this.core.memoirLabel(s.memoir,c.memoir),state:c.state,outcome:c.data.outcome})),closing:closing as ReturnType<Engine['tasks']['closingSteps']>};
   }
   /** One message of this task's fixed intake in full, with any original
    * report; opening records its delivery to an actual editor context. */

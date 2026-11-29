@@ -87,6 +87,8 @@ Every editor publication receives broad independent verification, including smal
 
 ### Incoming Information and Useful Results
 
+`editor_status` lists the task's remaining messages, reviewer results, funds and open closing steps. Changed required preparation normally blocks dependent work, but this inspection is not refused because a required page changed after the context read it, as when the task's own memory save revises the editor-memory index: it names those pages, with the first read, as the first closing step. A context that never read a required page is still refused, and hand off and finish keep the gate.
+
 `editor_attention` supplies the current task's claimed condition. `curation_issue_read` supplies an issue, its public result and any accessible historical report or rule reference in bounded parts; complete delivery is required before consideration. `editor_consider` records consideration. It sends no message and clears no unmet size requirement.
 
 `editor_inbox` lists this task's assigned messages in bounded pages. Open each assigned message with `editor_message_read`; listing a preview records no delivery. A count or preview is not complete delivery. Use `editor_conclude` when a message requires a retained conclusion, explaining actual handling or grounded deferral. Every assigned message must be delivered before normal completion.
