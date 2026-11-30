@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
 import {existsSync,readFileSync,readdirSync,lstatSync,mkdtempSync,mkdirSync,readlinkSync,realpathSync,rmSync,symlinkSync,utimesSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
@@ -268,36 +269,41 @@ test('references.sh names every place on this Mac that still uses a path, never 
   const dir=mkdtempSync(join(tmpdir(),'memoir references-')),home=join(dir,'home'),support=join(home,'Library/Application Support');
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file=(path:string,text:string)=>{mkdirSync(dirname(path),{recursive:true});writeFileSync(path,text);};
-  const credentials=join(support,'Memoir/credentials');
+  // The check reads every process on this Mac, whatever its HOME, and counts a literal "~/…" in a
+  // command line. Another run of this test, or anything else on the machine, can name the same
+  // home-relative path. So every path asked about sits under a name that only this run uses.
+  const own=`run-${randomBytes(6).toString('hex')}`,base=join(home,own);
+  const credentials=join(base,'Application Support/Memoir/credentials');
   for(const f of ['admin-key','tunnel-key','known_hosts'])file(join(credentials,f),'fictional-secret-material\n');
   // deploy.json names the menu settings, which name an account file, which names a runtime: two hops.
-  file(join(support,'Memoir/deploy.json'),JSON.stringify({ssh:['ssh','-i','~/Library/Application Support/Memoir/credentials/admin-key','-o','UserKnownHostsFile=~/Library/Application Support/Memoir/credentials/known_hosts','admin@server.invalid'],
+  file(join(support,'Memoir/deploy.json'),JSON.stringify({ssh:['ssh','-i',`~/${own}/Application Support/Memoir/credentials/admin-key`,'-o',`UserKnownHostsFile=~/${own}/Application Support/Memoir/credentials/known_hosts`,'admin@server.invalid'],
     local:{menuSettings:'~/Library/Application Support/Memoir Menu/hosted-settings.json'}}));
   file(join(support,'Memoir Menu/hosted-settings.json'),JSON.stringify({token:'fictional-token',connection:join(home,'accounts/personal.json'),tunnel:{key:join(credentials,'tunnel-key'),known_hosts:join(credentials,'known_hosts')}}));
-  file(join(home,'accounts/personal.json'),JSON.stringify({token:'fictional-token',runtime:join(home,'old bundle/runtime')}));
-  file(join(home,'Library/LaunchAgents/fictional.plist'),`<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>ProgramArguments</key><array><string>${join(home,'agent-tools/run.sh')}</string></array></dict></plist>\n`);
-  file(join(home,'legacy client/Start.command'),'#!/bin/sh\n');mkdirSync(join(home,'.local/bin'),{recursive:true});symlinkSync(join(home,'legacy client/Start.command'),join(home,'.local/bin/tool'));
-  file(join(home,'.claude.json'),JSON.stringify({projects:{[join(home,'history-only')]:{history:[join(home,'history-only')],mcpServers:{memoir:{command:join(home,'mcp server/run')}}}}}));
-  file(join(home,'.ssh/config'),'Host fictional\n  IdentityFile ~/keys/id\n');
-  const running=spawn(process.execPath,['-e','setTimeout(()=>{},120000)','--',join(home,'running/thing.ts')],{stdio:'ignore'});
+  file(join(home,'accounts/personal.json'),JSON.stringify({token:'fictional-token',runtime:join(base,'old bundle/runtime')}));
+  file(join(home,'Library/LaunchAgents/fictional.plist'),`<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>ProgramArguments</key><array><string>${join(base,'agent-tools/run.sh')}</string></array></dict></plist>\n`);
+  file(join(base,'legacy client/Start.command'),'#!/bin/sh\n');mkdirSync(join(home,'.local/bin'),{recursive:true});symlinkSync(join(base,'legacy client/Start.command'),join(home,'.local/bin/tool'));
+  file(join(home,'.claude.json'),JSON.stringify({projects:{[join(base,'history-only')]:{history:[join(base,'history-only')],mcpServers:{memoir:{command:join(base,'mcp server/run')}}}}}));
+  file(join(home,'.ssh/config'),`Host fictional\n  IdentityFile ~/${own}/keys/id\n`);
+  const running=spawn(process.execPath,['-e','setTimeout(()=>{},120000)','--',join(base,'running/thing.ts')],{stdio:'ignore'});
   t.after(()=>running.kill());
   const env:Record<string,string|undefined>={...process.env,HOME:home};delete env.MEMOIR_DEPLOY_CONFIG;
   const check=(path:string)=>{const r=spawnSync('bash',[references,path],{encoding:'utf8',timeout:120_000,env});
     assert.ok(r.status===0||r.status===1,r.stderr);assert.doesNotMatch(r.stdout,/fictional-(secret|token)/,'no file contents are printed');
     return {status:r.status,lines:r.stdout.trim().split('\n').sort()};};
   assert.deepEqual(check(credentials),{status:1,lines:[
-    '~/Library/Application Support/Memoir Menu/hosted-settings.json\t~/Library/Application Support/Memoir/credentials/known_hosts',
-    '~/Library/Application Support/Memoir Menu/hosted-settings.json\t~/Library/Application Support/Memoir/credentials/tunnel-key',
-    '~/Library/Application Support/Memoir/deploy.json\t~/Library/Application Support/Memoir/credentials/admin-key',
-    '~/Library/Application Support/Memoir/deploy.json\t~/Library/Application Support/Memoir/credentials/known_hosts']},
+    `~/Library/Application Support/Memoir Menu/hosted-settings.json\t~/${own}/Application Support/Memoir/credentials/known_hosts`,
+    `~/Library/Application Support/Memoir Menu/hosted-settings.json\t~/${own}/Application Support/Memoir/credentials/tunnel-key`,
+    `~/Library/Application Support/Memoir/deploy.json\t~/${own}/Application Support/Memoir/credentials/admin-key`,
+    `~/Library/Application Support/Memoir/deploy.json\t~/${own}/Application Support/Memoir/credentials/known_hosts`]},
     'deploy.json, and the menu settings it names, use the credentials');
-  assert.deepEqual(check(join(home,'old bundle')),{status:1,lines:['~/accounts/personal.json\t~/old bundle/runtime']},'a file named two hops from deploy.json counts');
-  assert.deepEqual(check('~/agent-tools/'),{status:1,lines:['~/Library/LaunchAgents/fictional.plist\t~/agent-tools/run.sh']});
-  assert.deepEqual(check(join(home,'Library/LaunchAgents')).lines,['~/Library/LaunchAgents/fictional.plist\t~/Library/LaunchAgents/fictional.plist'],'a launch agent inside the path counts');
-  assert.deepEqual(check(join(home,'legacy client')).lines,['~/.local/bin/tool\t~/legacy client/Start.command'],'a command linked into ~/.local/bin counts');
-  assert.deepEqual(check(join(home,'mcp server')).lines,['~/.claude.json\t~/mcp server/run']);
-  assert.deepEqual(check(join(home,'keys')).lines,['~/.ssh/config\t~/keys/id']);
-  assert.deepEqual(check(join(home,'running')).lines,[`process ${running.pid} (node)\t~/running/thing.ts`]);
-  for(const unused of [join(home,'history-only'),join(home,'agent'),join(home,'old bundle/run')])
+  assert.deepEqual(check(join(base,'old bundle')),{status:1,lines:[`~/accounts/personal.json\t~/${own}/old bundle/runtime`]},'a file named two hops from deploy.json counts');
+  assert.deepEqual(check(`~/${own}/agent-tools/`),{status:1,lines:[`~/Library/LaunchAgents/fictional.plist\t~/${own}/agent-tools/run.sh`]});
+  // ~/Library/LaunchAgents has the same name in every home, so other processes may name it: only its files are compared.
+  assert.deepEqual(check(join(home,'Library/LaunchAgents')).lines.filter(line=>!line.startsWith('process ')),['~/Library/LaunchAgents/fictional.plist\t~/Library/LaunchAgents/fictional.plist'],'a launch agent inside the path counts');
+  assert.deepEqual(check(join(base,'legacy client')).lines,[`~/.local/bin/tool\t~/${own}/legacy client/Start.command`],'a command linked into ~/.local/bin counts');
+  assert.deepEqual(check(join(base,'mcp server')).lines,[`~/.claude.json\t~/${own}/mcp server/run`]);
+  assert.deepEqual(check(join(base,'keys')).lines,[`~/.ssh/config\t~/${own}/keys/id`]);
+  assert.deepEqual(check(join(base,'running')).lines,[`process ${running.pid} (node)\t~/${own}/running/thing.ts`]);
+  for(const unused of [join(base,'history-only'),join(base,'agent'),join(base,'old bundle/run')])
     assert.deepEqual(check(unused),{status:0,lines:['no references']},`${unused}: history and longer names that share a prefix are not references`);
 });
