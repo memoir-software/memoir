@@ -156,7 +156,7 @@ test('one argument name per concept; earlier spellings stay accepted (#262)',()=
   const b=new MemoryBridge(e,a.token);prepare(b,'main');call(b,'main','read',{page:m.index});
   const schema=(name:string)=>Object.keys(b.list().find(t=>t.name===name)!.inputSchema.properties).sort();
   // The owner's unsent items name an auxiliary memory as their memoir; a message, acting as editor, addresses an account.
-  assert.deepEqual(schema('contribute'),['memoir','pages','text']);assert.deepEqual(schema('message'),['memoir','pages','text','to']);assert.deepEqual(schema('source'),['excerpt','memoir','title']);
+  assert.deepEqual(schema('contribute'),['memoir','pages','sources','text']);assert.deepEqual(schema('message'),['memoir','pages','text','to']);assert.deepEqual(schema('source'),['excerpt','memoir','title']);
   assert.deepEqual(schema('unsent'),['memoir','remove']);assert.deepEqual(schema('send'),['memoir']);assert.deepEqual(schema('wait'),['batch','memoir']);
   assert.deepEqual(b.list().filter(t=>Object.hasOwn(t.inputSchema.properties,'memory')).map(t=>t.name),[]);
   // Current publication-token aliases remain supported independently of retired contribution names.

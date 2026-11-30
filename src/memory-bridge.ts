@@ -189,11 +189,11 @@ export class MemoryBridge {
       // One command per kind of unsent item, over one mechanism.
       ...([['report',''],...(owner?[['message','a message for the editor or, with to, for an account']]:[]),...(this.testMode?[['feedback','']]:[])]).map(([kind,what])=>
         tool(kind==='report'?'contribute':kind,kind==='report'?contributionCommands.contribute.description:kind==='feedback'?contributionCommands.feedback.description:`Add ${what} to this context\'s unsent items for the named memoir. pages: optional relevant page names for the recipient. A connected memoir\'s page uses [[memoir-name:page-name]]. Sent by send or, automatically once this context is idle.`,
-          {...contributionCommands.contribute.fields,...(kind==='message'?{to:optional(text())}:{})},(r,a,k,labels)=>{
+          {...contributionCommands.contribute.fields,...(kind==='report'?contributionCommands.contribute.sources:{}),...(kind==='message'?{to:optional(text())}:{})},(r,a,k,labels)=>{
             const memoir=this.destination(r,a);
-            return e.unsent.add(r.token,memoir,{kind:kind as MessageKind,text:a.text,...(a.pages?{pages:this.relevantPages(memoir,a.pages,labels)}:{}),...(a.to?{to:a.to}:{})},k);
+            return e.unsent.add(r.token,memoir,{kind:kind as MessageKind,text:a.text,...(a.pages?{pages:this.relevantPages(memoir,a.pages,labels)}:{}),...(a.to?{to:a.to}:{}),...(a.sources?.length?{sources:a.sources}:{})},k);
           })),
-      tool('source',contributionCommands.source.description,contributionCommands.source.fields,(r,a,k)=>e.unsent.source(r.token,this.destination(r,a),{title:a.title,content:a.excerpt},k)),
+      tool('source',contributionCommands.source.description+contributionCommands.source.naming,contributionCommands.source.fields,(r,a,k)=>e.unsent.source(r.token,this.destination(r,a),{title:a.title,content:a.excerpt},k)),
       tool('unsent',contributionCommands.unsent.description,contributionCommands.unsent.fields,
         (r,a,k)=>a.remove?e.unsent.remove(r.token,this.destination(r,a),a.remove,k):e.unsent.list(r.token,this.destination(r,a))),
       tool('send',contributionCommands.send.description,contributionCommands.send.fields,(r,a,k)=>e.unsent.send(r.token,this.destination(r,a),k)),

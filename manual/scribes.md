@@ -20,7 +20,7 @@ Scribes of ordinary memory prepare local guidance through the applicable compani
 
 #### Memory integration
 
-One batch is one scribe task. An ordinary task receives the report's numbered contributions, its sources, the relevant pages its items name and the sender's reading trail for the memoir: pages, revisions and times, without content. There is no pool from which batches are combined; related batches from different senders become separate tasks.
+One batch is one scribe task. An ordinary task receives the report's numbered contributions, its sources, the relevant pages its items name and the sender's reading trail for the memoir: pages, revisions and times, without content. An item may list the sources its sender named as its support; they include copies of sources that an earlier batch of the same context took ([Requests](requests.md#sources-stay-with-their-items)). There is no pool from which batches are combined; related batches from different senders become separate tasks.
 
 *Why: a batch is one author's coherent account with its own evidence, so one task can answer it whole, and no scheduler has to judge which contributions belong together.*
 

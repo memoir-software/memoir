@@ -997,6 +997,14 @@
          "minLength": 1
         }
        },
+       "sources": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "description": "Numbers of the sources this item relies on, as source returned them. A named source travels with this item even if an earlier send already took it."
+       },
        "memoir": {
         "type": "string",
         "minLength": 1
@@ -1009,7 +1017,7 @@
    "source": [
     {
      "name": "source",
-     "description": "Add an exact excerpt of at most 5,000 characters to this memoir’s next report. Identify the supporting original in each item that uses it. Keep relevant qualifications, omit unrelated material and join exact passages from one original with […]. The title identifies the original. Send only authorized material. Readers can inspect evidence selected for publication.",
+     "description": "Add an exact excerpt of at most 5,000 characters to this memoir’s next report. Identify the supporting original in each item that uses it. Keep relevant qualifications, omit unrelated material and join exact passages from one original with […]. The title identifies the original. Send only authorized material. Readers can inspect evidence selected for publication. It returns the source’s number: name it in the sources of each item that relies on it.",
      "inputSchema": {
       "type": "object",
       "required": [

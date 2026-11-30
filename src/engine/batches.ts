@@ -27,7 +27,8 @@ export interface Batch {
   restrictedIntake?:true;
   /** Keep pre-upgrade batch parts byte-compatible with their retained version. */
   pageContentRevisions?:true;
-  kind:BatchKind;context:string;items:{item:number;text:string;pages:RelevantPage[];kind?:'report'}[];sources:string[];trail:TrailEntry[];sent:string;
+  /** An item's `sources` are those of the batch its sender named as its support. */
+  kind:BatchKind;context:string;items:{item:number;text:string;pages:RelevantPage[];kind?:'report';sources?:string[]}[];sources:string[];trail:TrailEntry[];sent:string;
   /** The scribe task assigned once: a released task never makes the batch eligible again. */
   task?:string;
   confirmations:Record<string,Confirmation>;
@@ -49,8 +50,8 @@ export class Batches {
   readonly core:Engine;
   readonly store:Store;
   constructor(core:Engine){this.core=core;this.store=core.store;}
-  create(s:RecordRow<Context>,memoir:string,kind:BatchKind,messages:(Pick<Message,'item'|'text'|'pages'>&{kind?:'report'|Message['kind']})[],sources:string[],held?:string,submittedBatch?:string):string {
-    const batch=submittedBatch??shortId(this.store,'b'),items=messages.map(({item,text,pages,kind})=>({item,text,pages,...(kind==='report'?{kind}:{})})),trail=this.trail(s,memoir);
+  create(s:RecordRow<Context>,memoir:string,kind:BatchKind,messages:(Pick<Message,'item'|'text'|'pages'>&{kind?:'report'|Message['kind'];named?:string[]})[],sources:string[],held?:string,submittedBatch?:string):string {
+    const batch=submittedBatch??shortId(this.store,'b'),items=messages.map(({item,text,pages,kind,named})=>({item,text,pages,...(kind==='report'?{kind}:{}),...(named?.length?{sources:named}:{})})),trail=this.trail(s,memoir);
     this.store.put(row<Batch>('batch',batch,memoir,{kind,...(items.some(item=>item.pages.length)?{pageContentRevisions:true as const}:{}),...(submittedBatch?{restrictedIntake:true as const}:{}),context:s.id,items,sources,trail,sent:this.core.now(),confirmations:{},...(held?{held}:{})},s.actor,s.id,'pending'));
     this.core.event(memoir,s.actor,'private',s.id,'batch_sent',{batch:batch,kind,items:items.map(i=>i.item),sources,...(held?{held}:{})});
     return batch;
@@ -164,7 +165,7 @@ export class Batches {
       return {...result,contentRevisionAtSend:snapshot.data.page.revision};
     };
     const text=this.core.partText(s,{batch:p.id,kind:p.data.kind,sent:p.data.sent,...(p.data.restrictedIntake?{intake:'restricted'}:{}),
-      items:p.data.items.map(i=>({item:i.item,...(i.kind?{kind:i.kind}:{}),text:i.text,...(i.pages.length?{pages:i.pages.map(suggestedPage)}:{})})),
+      items:p.data.items.map(i=>({item:i.item,...(i.kind?{kind:i.kind}:{}),text:i.text,...(i.sources?.length?{sources:i.sources}:{}),...(i.pages.length?{pages:i.pages.map(suggestedPage)}:{})})),
       sources:p.data.sources.map(source=>{
         const record=this.store.get(source);
         if(!record||record.memoir!==p.memoir||(record.kind!=='source'&&!(record.kind==='report-source'&&record.parent===p.id)))fail('unavailable');

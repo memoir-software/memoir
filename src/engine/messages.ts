@@ -18,14 +18,19 @@ export interface RelevantPage {page:string;revision:string;name:string;draft?:tr
  * message from the editor, or the owner acting as editor, may name the
  * account `to` receive it instead of its default: the editor for the owner,
  * the owner for the editor. */
-export interface Message {item:number;kind:MessageKind;text:string;pages:RelevantPage[];added:string;to?:string;intakeRelease?:string;}
-export interface MessageInput {kind:MessageKind;text:string;pages?:string[];to?:string;}
+/** `sources`: the numbers of this context's sources a report item's sender
+ * named as its support. A named source travels with the item's batch even
+ * when an earlier send already took it (Requests: Sources stay with their items). */
+export interface Message {item:number;kind:MessageKind;text:string;pages:RelevantPage[];added:string;to?:string;intakeRelease?:string;sources?:number[];}
+export interface MessageInput {kind:MessageKind;text:string;pages?:string[];to?:string;sources?:number[];}
 /** An immutable copy of outside evidence, admitted to the memoir at send. */
 export interface UnsentSource {source:number;title:string;content:string;added:string;}
 /** `lastCall` is the context's latest Memoir call as this unsent items last saw it
  * (Requests: Automatic idle sending); `notice` tells that context
- * once what idle sending did with its unsent items. */
-export interface UnsentList {context:string;items:Message[];sources:UnsentSource[];next:{item:number;source:number};lastCall:string;notice?:string;}
+ * once what idle sending did with its unsent items. `sentSources` maps each
+ * source number a batch of this context took to its staged record, so a later
+ * item can still name it. */
+export interface UnsentList {context:string;items:Message[];sources:UnsentSource[];next:{item:number;source:number};lastCall:string;notice?:string;sentSources?:Record<string,string>;}
 /** Scribe kinds become batches; the batch kind names the scribe lane. */
 export type BatchKind='report';
 
