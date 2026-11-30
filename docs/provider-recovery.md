@@ -222,8 +222,9 @@ processor cannot perform a scheduled retry. No new service or heartbeat is added
 ## Visible stopping and reviewed recovery
 
 Startup and batch status show ordinary pending work while recovery is working.
-The human monitor does too for a first failure and its first retry, then shows
-the recovery while it lasts ([Human monitor contract](#human-monitor-contract)).
+The human monitor does too, and from the second consecutive failure also
+reports the recovery in a separate field while it lasts
+([Human monitor contract](#human-monitor-contract)).
 All three show the shared availability state once recovery fails: `processing_paused` permits reading and
 queued contributions; `unavailable` refuses ordinary reads and contributions.
 Neither response exposes private cause text, task IDs from private work or
@@ -249,28 +250,41 @@ In `processing_paused`, requests and retained replies remain readable.
 
 A recovery is quiet for its first failure and its first retry, about thirty
 seconds later: most recoveries end there. From the second consecutive failure
-(`VISIBLE_RECOVERY_ATTEMPT` in `src/provider-retry.ts`), in the `open` and
-`done` views, `processingHealth.state` is `retry_scheduled` and `problems`
-holds one entry with `scope: provider_recovery` and `state: retry_scheduled`.
-The entry carries `since`, when the oldest recovery under way began;
-`attempt`, the highest count of consecutive failures; and, while it is still
-ahead, `nextRetryAt`, the earliest pending retry time. A retry time that has
-passed is left out: that retry is being made or waits for a slot.
-`processingHealth.message` then says that Memoir could not reach the AI
-service, has been trying again by itself since that time, and pauses for a
-repair only if this lasts thirty minutes. The entry is one aggregate over the
-unfinished work the account may see, model calls and catalog reads alike. It
+(`VISIBLE_RECOVERY_ATTEMPT` in `src/provider-retry.ts`), the `open` and `done`
+views carry one optional field, `processingHealth.recovery`. It holds `since`,
+when the oldest recovery under way began; `attempt`, the highest count of
+consecutive failures; and, while it is still ahead, `nextRetryAt`, the
+earliest pending retry time. A retry time that has passed is left out: that
+retry is being made or waits for a slot. The field covers every automatic
+recovery that lasts past its first retry, not only unanswered requests: a rate
+limit or an overload that keeps failing, where the provider did answer, shows
+the same way, as do model calls and catalog reads alike.
+
+The field is not a problem. `state`, `problems` and their messages are exactly
+what they were before it existed, so a client that ignores the field behaves
+as before; no `retry_scheduled` problem is produced for a recovery. Only when
+`recovery` is present, the state is `no_recorded_problem` and the processor is
+not reported stopped does `message` change, to: “Memoir's requests to the AI
+service have been failing and it is trying again by itself. Nothing needs
+fixing yet: processing pauses for a repair only if this lasts thirty minutes.”
+The sentence names no time: a client renders `since` in its own time zone.
+With any other state the existing message stays and `recovery` is still
+present.
+
+The field is one aggregate over the unfinished work the account may see. It
 names no task, provider detail or cause. A member sees it only for work in
 their own audience; the owner also sees it for private work. It is cleared by
 a successful request and replaced by the availability pause when recovery is
 exhausted. Work held for an administrator, a paused memoir and a resource
-switched off show those conditions and no recovery, and a record whose window
-and retry time have both passed shows nothing. When other visible work needs
-attention, the state is `attention_required` and the entry stays in
-`problems`. Batch status, startup and the waits shown to AIs are unchanged:
-they show ordinary pending work. This is the visible half of the decision of
-November 30, 2026 stated above; until then temporary retries produced no
-health problem at all. Explicit resource
+switched off show those conditions and no recovery. A record stays reported
+until ten minutes after its retry time (`VISIBLE_RECOVERY_GRACE_MS`, the
+longest one request can stay in flight), so the last retry of a window is
+still shown while it is made; after that nothing has tried or succeeded since,
+and an idle memoir can show an old recovery for at most ten minutes after its
+last retry time. Batch status, startup and the waits shown to AIs are
+unchanged: they show ordinary pending work. This is the visible half of the
+decision of November 30, 2026 stated above; until then nothing reported a
+temporary retry. Explicit resource
 controls remain `resource_paused`. Terminal unanswered requests can still show
 `attention_required` with `reason: task_failed` or `task_stopped`; these are
 unfinished responsibility, not proof of an active service fault. A recorded
@@ -290,6 +304,6 @@ claiming installed acceptance.
 ## Verification limits
 
 Fictional provider and service tests check classification, delayed retry, elapsed
-exhaustion, the monitor's recovery entry, retained context/effects, availability scopes and reviewed recovery.
+exhaustion, the monitor's recovery field, retained context/effects, availability scopes and reviewed recovery.
 Scripted responses do not establish real-provider availability or live recovery.
 Use the exact tested revision and recorded test results for release acceptance.

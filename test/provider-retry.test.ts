@@ -6,7 +6,7 @@ import {openUnitEngine} from '../src/unit.ts';
 import {setupUnit} from './native-helpers.ts';
 import type {Dispatcher} from '../src/dispatcher.ts';
 import {accountMonitor} from '../src/account-monitor.ts';
-import {temporaryProviderFailure,knownProviderFailure,nextProviderRetry,visibleRecovery,TEMPORARY_HTTP_STATUSES,PROVIDER_RECOVERY_MS,VISIBLE_RECOVERY_ATTEMPT,type ProviderRetry} from '../src/provider-retry.ts';
+import {temporaryProviderFailure,knownProviderFailure,nextProviderRetry,retryExhausted,visibleRecovery,TEMPORARY_HTTP_STATUSES,PROVIDER_RECOVERY_MS,VISIBLE_RECOVERY_ATTEMPT,VISIBLE_RECOVERY_GRACE_MS,type ProviderRetry} from '../src/provider-retry.ts';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -90,9 +90,9 @@ test('a request the provider never answered is temporary whatever the network er
  }
 });
 
-test('a recovery is shown from its second failure as one aggregate, and a stale record shows nothing',()=>{
+test('a recovery is shown from its second failure as one aggregate, until ten minutes after its last retry time',()=>{
  const start=Date.parse('2026-01-01T00:00:00.000Z'),at=(ms:number)=>new Date(start+ms).toISOString(),minutes=(n:number)=>n*60000;
- assert.equal(VISIBLE_RECOVERY_ATTEMPT,2);
+ assert.equal(VISIBLE_RECOVERY_ATTEMPT,2);assert.equal(VISIBLE_RECOVERY_GRACE_MS,minutes(10));
  assert.equal(visibleRecovery([],at(0)),null);assert.equal(visibleRecovery([undefined,undefined],at(0)),null);
  // The first failure and the wait for its first retry stay quiet, and so does that retry while it is made.
  const first=nextProviderRetry(at(0));
@@ -102,20 +102,30 @@ test('a recovery is shown from its second failure as one aggregate, and a stale 
  assert.deepEqual(second,{attempt:2,at:at(30000),startedAt:at(0),nextRetryAt:at(90000)});
  assert.deepEqual(visibleRecovery([second],at(30000)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
  assert.deepEqual(visibleRecovery([second],at(89999)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
- // Its time has passed: the retry is being made or waits for a slot. Still shown, without a time, while the window is open.
+ // Its time has passed: the retry is being made or waits for a slot. Still
+ // shown, without a time, for as long as one request can stay in flight.
  assert.deepEqual(visibleRecovery([second],at(90000)),{since:at(0),attempt:2});
- assert.deepEqual(visibleRecovery([second],at(PROVIDER_RECOVERY_MS-1)),{since:at(0),attempt:2});
- // Past its window with its retry time passed, nothing is trying: an idle memoir shows no old recovery.
- assert.equal(visibleRecovery([second],at(PROVIDER_RECOVERY_MS)),null);assert.equal(visibleRecovery([second],at(minutes(600))),null);
- // The last retry of a window is scheduled at its end and shown until then.
+ assert.deepEqual(visibleRecovery([second],at(90000+VISIBLE_RECOVERY_GRACE_MS-1)),{since:at(0),attempt:2});
+ // After that nothing has tried or succeeded since: an idle memoir shows no old recovery.
+ assert.equal(visibleRecovery([second],at(90000+VISIBLE_RECOVERY_GRACE_MS)),null);
+ assert.equal(visibleRecovery([second],at(90000+minutes(11))),null);assert.equal(visibleRecovery([second],at(minutes(600))),null);
+ // The last retry of a window is scheduled at the window's end. It is still
+ // shown while it is in flight there, though the window is over.
  const last=nextProviderRetry(at(minutes(27.5)),{...second,attempt:8,at:at(minutes(22.5)),nextRetryAt:at(minutes(27.5))});
- assert.equal(last.nextRetryAt,at(PROVIDER_RECOVERY_MS));
+ assert.equal(last.nextRetryAt,at(PROVIDER_RECOVERY_MS));assert.equal(retryExhausted(last,at(PROVIDER_RECOVERY_MS)),true);
  assert.deepEqual(visibleRecovery([last],at(PROVIDER_RECOVERY_MS-1)),{since:at(0),attempt:9,nextRetryAt:at(PROVIDER_RECOVERY_MS)});
- assert.equal(visibleRecovery([last],at(PROVIDER_RECOVERY_MS)),null);
- // Suspended time extends the window, as it does for exhaustion.
- const slept:ProviderRetry={...second,suspendedMs:minutes(16)};
- assert.deepEqual(visibleRecovery([slept],at(PROVIDER_RECOVERY_MS+minutes(16)-1)),{since:at(0),attempt:2});
- assert.equal(visibleRecovery([slept],at(PROVIDER_RECOVERY_MS+minutes(16))),null);
+ assert.deepEqual(visibleRecovery([last],at(PROVIDER_RECOVERY_MS)),{since:at(0),attempt:9});
+ assert.deepEqual(visibleRecovery([last],at(PROVIDER_RECOVERY_MS+minutes(9))),{since:at(0),attempt:9});
+ assert.equal(visibleRecovery([last],at(PROVIDER_RECOVERY_MS+VISIBLE_RECOVERY_GRACE_MS)),null);
+ // A catalog recovery counts scheduled waits only, so it can be under way long
+ // after thirty elapsed minutes: forty minutes after its start, a retry time one minute ago.
+ const catalog:ProviderRetry={attempt:4,at:at(minutes(35)),startedAt:at(0),nextRetryAt:at(minutes(39)),catalogWaitMs:minutes(3.5)};
+ assert.deepEqual(visibleRecovery([catalog],at(minutes(38))),{since:at(0),attempt:4,nextRetryAt:at(minutes(39))});
+ assert.deepEqual(visibleRecovery([catalog],at(minutes(40))),{since:at(0),attempt:4});
+ assert.equal(visibleRecovery([catalog],at(minutes(50))),null);
+ // So can a recovery that slept: the window plays no part, only the last retry time.
+ const slept:ProviderRetry={...second,at:at(minutes(480)),nextRetryAt:at(minutes(481)),suspendedMs:minutes(479)};
+ assert.deepEqual(visibleRecovery([slept],at(minutes(482))),{since:at(0),attempt:2});
  // A record without `startedAt` began at its own failure.
  assert.deepEqual(visibleRecovery([{attempt:2,at:at(5000),nextRetryAt:at(65000)}],at(6000)),{since:at(5000),attempt:2,nextRetryAt:at(65000)});
  // Several recoveries are one entry: the earliest start, the highest attempt
@@ -123,13 +133,13 @@ test('a recovery is shown from its second failure as one aggregate, and a stale 
  const o1=nextProviderRetry(at(10000)),o2=nextProviderRetry(at(40000),o1),o3=nextProviderRetry(at(100000),o2);
  assert.deepEqual(o3,{attempt:3,at:at(100000),startedAt:at(10000),nextRetryAt:at(220000)});
  const earlier:ProviderRetry={attempt:1,at:at(-minutes(1)),startedAt:at(-minutes(1)),nextRetryAt:at(-30000)};
- const stale:ProviderRetry={attempt:7,at:at(-minutes(60)),startedAt:at(-minutes(80)),nextRetryAt:at(-minutes(55))};
+ const stale:ProviderRetry={attempt:7,at:at(-minutes(60)),startedAt:at(-minutes(80)),nextRetryAt:at(-minutes(11))};
  assert.deepEqual(visibleRecovery([undefined,o2,earlier,second,stale,o1],at(50000)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
  assert.deepEqual(visibleRecovery([o3,second],at(110000)),{since:at(0),attempt:3,nextRetryAt:at(220000)});
  assert.deepEqual(visibleRecovery([second,o3],at(220000)),{since:at(0),attempt:3});
  // The older recovery has gone stale; the younger one is still under way.
- assert.deepEqual(visibleRecovery([second,o3],at(PROVIDER_RECOVERY_MS)),{since:at(10000),attempt:3});
- assert.equal(visibleRecovery([second,o3],at(PROVIDER_RECOVERY_MS+10000)),null);
+ assert.deepEqual(visibleRecovery([second,o3],at(90000+VISIBLE_RECOVERY_GRACE_MS)),{since:at(10000),attempt:3});
+ assert.equal(visibleRecovery([second,o3],at(220000+VISIBLE_RECOVERY_GRACE_MS)),null);
 });
 
 test('an observed socket interruption retries only an open nonterminal Responses call',()=>{
@@ -201,7 +211,7 @@ test('durable same-run retry waits across restart, backs off shared resource, re
   const other=fixtureScribe(e,f.m.memoir,{assignment:'Another fictional worker.'},'other').task;
   assert.throws(()=>e.funding.checkTaskResources(other),{code:'resource_pause'});
   const monitor=accountMonitor(e,f.a.token,{view:'open'}) as any;
-  assert.equal(monitor.processingHealth.state,'no_recorded_problem');assert.equal(monitor.processingHealth.processor,'unobserved');
+  assert.equal(monitor.processingHealth.state,'no_recorded_problem');assert.equal(monitor.processingHealth.processor,'unobserved');assert.equal(monitor.processingHealth.recovery,undefined);
   assert.equal(monitor.workers.find((w:any)=>w.id===task).processing,null);
   e.close();e=openUnitEngine(f.directory);attachFixtureResources(e,f.hostPath);for(const memoir of [f.m.memoir,f.m.editor])e.configureInternalExecution(memoir,'simulation');
   // The other pending scribe exists only to show the shared resource back-off;
@@ -213,10 +223,12 @@ test('durable same-run retry waits across restart, backs off shared resource, re
   t.mock.timers.tick(1);await supervisor.idle();assert.equal(calls,2);
   assert.equal(e.store.get(run)!.data.providerRetry.attempt,2);
   assert.equal(e.store.get(run)!.data.providerRetry.nextRetryAt,'2026-01-01T00:01:30.000Z');
-  // The first retry failed too: from now on the monitor shows the recovery, once, for the run and its shared resource.
+  // The first retry failed too: from now on the monitor reports the recovery, once, for the run and its
+  // shared resource, beside a state and problems that stay as they were. An overload the provider did
+  // answer is reported like an unanswered request.
   const recovering=(accountMonitor(e,f.a.token,{view:'open'}) as any).processingHealth;
-  assert.equal(recovering.state,'retry_scheduled');
-  assert.deepEqual(recovering.problems,[{scope:'provider_recovery',state:'retry_scheduled',since:'2026-01-01T00:00:00.000Z',attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'}]);
+  assert.equal(recovering.state,'no_recorded_problem');assert.deepEqual(recovering.problems,[]);
+  assert.deepEqual(recovering.recovery,{since:'2026-01-01T00:00:00.000Z',attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'});
   const sent=e.store.db.prepare("SELECT * FROM events WHERE subject=? AND type='model_request' ORDER BY seq").all(task).map(ev=>modelInputEvent(e.store.db,{...ev,data:JSON.parse(String(ev.data))} as any).messages);
   assert.equal(sent.length,2);assert.deepEqual(sent[1]!.slice(0,sent[0]!.length),sent[0],'the retry continues the same conversation');
   supervisor.dispose();supervisor=undefined;

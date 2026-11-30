@@ -11,7 +11,7 @@ import {memoirAvailability} from './availability.ts';
 import {storageUsage} from './storage-usage.ts';
 import {contentUsage,resolveJson,storedRow} from './content.ts';
 import {contentMaintenance} from './content-packs.ts';
-import {visibleRecovery,type ProviderRetry} from './provider-retry.ts';
+import {visibleRecovery,type ProviderRetry,type VisibleRecovery} from './provider-retry.ts';
 import type {Engine} from './engine/core.ts';
 
 export interface MonitorQuery {view:'open'|'done'|'request'|'task'|'events'|'event';id?:string;before?:number;event?:number;offset?:number;raw?:boolean;}
@@ -21,6 +21,10 @@ const workerRoles=['report','reviewer'];
 const reportEvents = ['task_launched','batch_read','item_confirmed','reply','completed',
   'session_opened','publication','curation_issue','handoff','failed','cessation','alarm'];
 const ended=['finished','stopped','failed'];
+/** Shown with `processingHealth.recovery` when nothing else is recorded. Neutral
+ * on the cause: the field covers every automatic recovery that lasts, an
+ * unanswered request as much as a rate limit or overload that keeps failing. */
+export const RECOVERY_MESSAGE="Memoir's requests to the AI service have been failing and it is trying again by itself. Nothing needs fixing yet: processing pauses for a repair only if this lasts thirty minutes.";
 const title=(v:unknown)=>String(v??'').slice(0,240);
 
 /** `instance` is the reader's instance directory; with it, open and done report
@@ -73,8 +77,8 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       const pause=r.data.processingPause;
       if(pause?.next==='administrator_review'||['fault','stop_requested'].includes(r.state))return {state:'attention_required'};
       if(resourcePaused(r.data.resource))return {state:'resource_paused'};
-      // A recovery is not a problem of one task: processingHealth shows it
-      // once, as `provider_recovery`, when its first retry has also failed.
+      // Expected automatic recovery is not a user-facing problem; one that
+      // lasts is reported apart, in `processingHealth.recovery`.
 
       return null;
     };
@@ -151,7 +155,7 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
         WHERE kind='batch' AND actor=? AND memoir=? AND state='pending' AND rowid<? ORDER BY rowid DESC LIMIT 50`)
         .all(a.id,a.memoir,cursor) as any[]).map(r=>requests.find(v=>v.id===r.id)??requestSummary(storedRow(store.db,r)));
       const problems=[...problemRows.slice(0,50).map(r=>taskSummary(storedRow(store.db,r))),...own.flatMap(r=>r.task&&(!ended.includes(r.task.state)||r.status==='needs_attention')?[r.task]:[])].filter(t=>t.processing);
-      const unique:{task?:string;scope?:string;state:string;reason?:string;nextRetryAt?:string;attempt?:number;since?:string}[]=[...new Map(problems.map(t=>[t.id,{task:t.id,...t.processing!}])).values()];
+      const unique:{task?:string;scope?:string;state:string;reason?:string;nextRetryAt?:string;attempt?:number}[]=[...new Map(problems.map(t=>[t.id,{task:t.id,...t.processing!}])).values()];
       // An owner sees only safe aggregate conditions for private care. Do not
       // load its task identifiers, assignments, transcripts or provider bodies.
       if(owner){
@@ -169,29 +173,34 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       if(!pause&&!unique.some(p=>p.state==='attention_required'&&!p.reason)&&store.db.prepare("SELECT 1 FROM records WHERE kind='incident' AND memoir IN (?,?) AND state='active' LIMIT 1").get(a.memoir,owner?memoir.data.editor??'':''))
         unique.push({scope:'processing_incident',state:'attention_required'});
       if(pause)unique.push({scope:'memoir',state:'attention_required'});
-      // A recovery whose first retry has also failed is shown while it lasts,
-      // as one safe aggregate for this audience's unfinished work: when it
-      // began, the attempt count and the next retry time. No task, provider
-      // detail or cause. It clears when a request succeeds, and a pause that
-      // follows an exhausted recovery replaces it. Work held for an
-      // administrator, or on a resource someone switched off, is not being
-      // retried: a retry record it retains shows nothing, and the hold or
-      // `resource_paused` above says what is true.
+      // A recovery whose first retry has also failed is reported while it
+      // lasts, in the optional field `recovery`: one safe aggregate for this
+      // audience's unfinished work (when it began, the attempt count and the
+      // next retry time), with no task, provider detail or cause. It is not a
+      // problem: `state` and `problems` stay what they were before the field
+      // existed, so a client that ignores it behaves as before. It clears
+      // when a request succeeds, and a pause that follows an exhausted
+      // recovery replaces it. Work held for an administrator, or on a
+      // resource someone switched off, is not being retried: a retry record
+      // it retains reports nothing.
+      let recovery:VisibleRecovery|null=null;
       if(!pause){
         const retrying=unfinished.filter(r=>!r.held&&!(typeof r.id==='string'&&paused.has(r.id)));
         const runs=(store.db.prepare(`SELECT * FROM records WHERE kind='runner' AND state NOT IN ('finished','failed','stopped')
           AND parent IN (SELECT value FROM json_each(?))`).all(JSON.stringify(retrying.map(r=>r.task))) as any[]).map(r=>storedRow(store.db,r));
-        const recovering=visibleRecovery([...runs.map(r=>r.data.providerBackoff as ProviderRetry|undefined),
+        recovery=visibleRecovery([...runs.map(r=>r.data.providerBackoff as ProviderRetry|undefined),
           ...[...new Set(retrying.map(r=>r.id).filter((id):id is string=>typeof id==='string'))].map(id=>engine.resource(id)?.data.providerRetry as ProviderRetry|undefined)],now);
-        if(recovering)unique.push({scope:'provider_recovery',state:'retry_scheduled',...recovering});
       }
       const liveness=instance?processorLiveness(instance):{processor:'unobserved' as const};
       // A stopped processor is said plainly: recorded conditions alone would
       // report "no problem" while nothing is being processed at all.
       const processingHealth={state:unique.some(p=>p.state==='attention_required')?'attention_required':unique.some(p=>p.state==='retry_scheduled')?'retry_scheduled':unique.length?'resource_paused':'no_recorded_problem',
-        ...liveness,problems:unique,truncated:problemRows.length>50,
+        ...liveness,problems:unique,truncated:problemRows.length>50,...(recovery?{recovery}:{}),
         message:(liveness.processor==='stopped'?'The processor is not running on this server: nothing is processed until an administrator starts it. ':'')+
-          (pause?pause.message:unique.some(p=>p.state==='attention_required'&&!p.reason)?'Processing needs administrator attention.':unique.some(p=>p.state==='attention_required')?'Previous work ended without an answer and will not retry. Inspect the affected requests and recorded failures.':unique.some(p=>p.state==='retry_scheduled')?`Memoir could not reach the AI service and has been trying again by itself since ${unique.find(p=>p.state==='retry_scheduled')!.since}. Nothing needs fixing yet: processing pauses for a repair only if this lasts thirty minutes.`:unique.length?'Processing is waiting for an unavailable resource.':'No processing problem is recorded for visible work.')};
+          (pause?pause.message:unique.some(p=>p.state==='attention_required'&&!p.reason)?'Processing needs administrator attention.':unique.some(p=>p.state==='attention_required')?'Previous work ended without an answer and will not retry. Inspect the affected requests and recorded failures.':unique.some(p=>p.state==='retry_scheduled')?'Temporary provider problem; automatic retry is scheduled while the processor is running.':unique.length?'Processing is waiting for an unavailable resource.':
+            // No time in the sentence: a client renders `recovery.since` in its own
+            // time zone. A stopped processor retries nothing, so it keeps the plain message.
+            recovery&&liveness.processor!=='stopped'?RECOVERY_MESSAGE:'No processing problem is recorded for visible work.')};
       // Owner only: sizes of the whole server, which no member needs (#174).
       const storage=owner?{storage:{...storageUsage(store.db.location()??undefined,instance),content:contentUsage(store.db),contentMaintenance:contentMaintenance(store.db)}}:{};
       return {...base,processingHealth,...storage,inbox:inbox(store,a.id,a.memoir),requests,next:rows.length>50?rows[49].cursor:null,workers:workerSummaries,workersTruncated:workers.length>50};

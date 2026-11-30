@@ -218,7 +218,7 @@ must not define a second, narrower stopping policy.
 
 | Situation | Required behavior |
 |---|---|
-| Known temporary failure with safe recovery, including a request the provider did not answer at all | Recover within a bounded window, preserving the same work. Quiet at first; a recovery whose first retry also fails is shown in the human monitor while it lasts. |
+| Known temporary failure with safe recovery, including a request the provider did not answer at all | Recover within a bounded window, preserving the same work. Quiet at first; any recovery whose first retry also fails is reported in the human monitor while it lasts, without becoming a problem or an alarm. |
 | One unclassified provider response on an assigned report with intact context, settled charges and no tool dispatch | Hold the report for review. Its batch stays pending and independent work continues across restart. Matching failures across three independent reports on the same resource in one minute pause the memoir. |
 | Recovery exhausted, a known lasting failure with a sound service, or a serious alarm raised for one task | Pause all AI processing for the memoir. Keep reading and durable intake available, and visibly require administrator action. |
 | Unknown service error, or compromised stored or published integrity | Stop serving the affected memoir. Preserve evidence and visibly require administrator action. |
@@ -258,12 +258,14 @@ A model request, catalog read or sign-in renewal that got no answer at all from
 the provider has a known temporary cause, whatever the network error was:
 silence is not a verdict. An answer Memoir does not understand is not
 temporary and stops at once under the rules below. A recovery must not stay
-invisible either. Its first failure and first retry show nothing; once that
-retry has also failed, the human monitor shows that Memoir is trying to reach
-the AI service again, since when and when it next tries, and the notice clears
-by itself when a request succeeds. Startup, batch status and the waits shown
-to AIs stay ordinary pending work. Sébastien Martin decided both points on
-November 30, 2026.
+invisible either, whatever its temporary cause. Its first failure and first
+retry show nothing; once that retry has also failed, the human monitor reports
+that Memoir is trying the AI service again, since when and when it next tries,
+and the notice clears by itself when a request succeeds. The notice is
+separate from the monitor's problems and health state, which stay as they
+were, so a client that does not know it behaves as before. Startup, batch
+status and the waits shown to AIs stay ordinary pending work. Sébastien Martin
+decided both points on November 30, 2026.
 
 *Why: a request that got no answer carries no verdict of the provider's, so
 stopping the memoir for it demands a repair where nothing is known to be

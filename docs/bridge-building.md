@@ -468,8 +468,10 @@ evidence, intact context, no tools dispatched and settled internal charge,
 independent of generated content. The raw failure remains evidence; recognized
 temporary failures may retain partial text or tool proposals without executing
 them, and the same session keeps its prior Memoir results and reading record.
-Retries stay ordinary pending work in startup and batch status; the human monitor
-shows a recovery from its second consecutive failure
+Retries stay ordinary pending work in startup, batch status and the human monitor.
+From its second consecutive failure the monitor also reports any automatic
+recovery in the optional field `processingHealth.recovery`; a client that
+ignores the field behaves as before
 ([contract](provider-recovery.md#human-monitor-contract)).
 Recovery exhaustion or a known lasting failure pauses all AI processing for the
 memoir, including its auxiliary memories, while reading and durable intake

@@ -135,17 +135,25 @@ export function nextCatalogRetry(now:string,previous:ProviderRetry|undefined,ret
  * failed: the first failure and its retry about thirty seconds later stay
  * quiet, because most recoveries end there. */
 export const VISIBLE_RECOVERY_ATTEMPT=2;
+/** How long after its retry time a record still counts as a recovery under
+ * way: the longest one request can stay in flight (the provider SDK's
+ * ten-minute request deadline). */
+export const VISIBLE_RECOVERY_GRACE_MS=10*60*1000;
 export interface VisibleRecovery {since:string;attempt:number;nextRetryAt?:string}
 /** The one safe summary of recoveries still under way among `retries` (runs'
  * `providerBackoff` and resources' `providerRetry`): when the oldest began,
  * the highest attempt count and the earliest retry time still ahead. A retry
  * time that has passed is left out: that retry is being made or waits for a
- * slot. A record whose window has ended and whose retry time has passed is
- * stale (nothing has succeeded on it since, and nothing is trying): it shows
- * nothing, so an idle memoir cannot display an old recovery for ever. */
+ * slot. A record stays live until its retry time plus the grace above,
+ * whatever its window: the last retry of a window is scheduled at the
+ * window's end, and a catalog recovery can outlast thirty elapsed minutes
+ * (its budget counts scheduled waits only). After the grace nothing has tried
+ * or succeeded on the record since: it is stale and shows nothing, so an idle
+ * memoir can show an old recovery for at most ten minutes after its last
+ * retry time. */
 export function visibleRecovery(retries:readonly (ProviderRetry|undefined)[],now:string):VisibleRecovery|null {
   const time=Date.parse(now);
-  const live=retries.filter((r):r is ProviderRetry=>!!r&&r.attempt>=VISIBLE_RECOVERY_ATTEMPT&&(retryPending(r,now)||time<recoveryEnds(r)));
+  const live=retries.filter((r):r is ProviderRetry=>!!r&&r.attempt>=VISIBLE_RECOVERY_ATTEMPT&&time<Date.parse(r.nextRetryAt)+VISIBLE_RECOVERY_GRACE_MS);
   if(!live.length)return null;
   const ahead=live.filter(r=>retryPending(r,now)).map(r=>r.nextRetryAt).sort()[0];
   return {since:live.map(r=>r.startedAt??r.at).sort()[0],attempt:Math.max(...live.map(r=>r.attempt)),...(ahead?{nextRetryAt:ahead}:{})};

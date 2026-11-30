@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {hostname,tmpdir} from 'node:os';
 import {failurePlan} from '../src/failure-state.ts';
 import {Engine} from '../src/engine/core.ts';
-import {accountMonitor} from '../src/account-monitor.ts';
+import {accountMonitor,RECOVERY_MESSAGE} from '../src/account-monitor.ts';
 import {storageUsage} from '../src/storage-usage.ts';
 import {commandsClient} from './direct-client.ts';
 import {createMemoryService} from '../src/memory-service.ts';
@@ -321,6 +321,7 @@ test('explicit resource pause overrides retained retry in public and owner-priva
   const result=accountMonitor(e,a.token,{view:'open'}) as any;
   assert.equal(result.processingHealth.state,'resource_paused');
   assert.deepEqual(result.processingHealth.problems,[{task:w.task,state:'resource_paused'},{scope:'private_processing',state:'resource_paused'}]);
+  assert.ok(!('recovery' in result.processingHealth));
  }finally{e.close();}
 });
 
@@ -425,10 +426,12 @@ test('storage warns above the database threshold and tolerates a missing backup 
  rmSync(dir,{recursive:true,force:true});
 });
 
-// A recovery that lasts is shown to people (docs/provider-recovery.md, "Human
-// monitor contract"; decided by Sébastien Martin on November 30, 2026). These
-// cases drive real failures through the subscription adapter over a scripted
-// fetch, on one mocked clock for the engine and the monitor.
+// A recovery that lasts is reported to people in `processingHealth.recovery`
+// (docs/provider-recovery.md, "Human monitor contract"; decided by Sébastien
+// Martin on November 30, 2026), beside a state and problems that stay exactly
+// what they were before the field existed. These cases drive real failures
+// through the subscription adapter over a scripted fetch, on one mocked clock
+// for the engine and the monitor.
 const recoveryModels=createModels();recoveryModels.setProvider(openaiProvider());
 const recoveryModel=recoveryModels.getModel('openai','gpt-5.5')!;
 const recoveryOptions={model:recoveryModel,thinkingLevel:'medium' as const,maxCalls:20,contextCeiling:32000,charge:(m:AssistantMessage)=>['error','aborted'].includes(m.stopReason)?null:1};
@@ -447,10 +450,11 @@ function answeredRead(n:number){
   .map(data=>`event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`).join(''),{headers:{'content-type':'text/event-stream'}});
 }
 const recoveryStart='2026-01-01T00:00:00.000Z';
-const recoveryMessage=(since:string)=>`Memoir could not reach the AI service and has been trying again by itself since ${since}. Nothing needs fixing yet: processing pauses for a repair only if this lasts thirty minutes.`;
-const recoveries=(health:any)=>health.problems.filter((p:any)=>p.scope==='provider_recovery');
+const plainMessage='No processing problem is recorded for visible work.';
+/** What a client written before the field sees: nothing recorded, as on main. */
+const unchanged=(health:any)=>{assert.equal(health.state,'no_recorded_problem');assert.deepEqual(health.problems,[]);};
 
-test('a recovery shows from its second consecutive failure with its start, attempt and next retry time, and a successful request clears it',async t=>{
+test('a recovery is reported from its second consecutive failure with its start, attempt and next retry time, and a successful request clears it',async t=>{
  t.mock.timers.enable({apis:['Date'],now:Date.parse(recoveryStart)});
  const {e,m,a,s}=setup();try{
   prepare(e,s.token,m.index);
@@ -460,7 +464,7 @@ test('a recovery shows from its second consecutive failure with its start, attem
   const view=(name:'open'|'done'='open')=>accountMonitor(e,a.token,{view:name}) as any;
   const quiet=()=>{for(const name of ['open','done'] as const){
    const health=view(name).processingHealth;
-   assert.equal(health.state,'no_recorded_problem');assert.deepEqual(health.problems,[]);assert.equal(health.message,'No processing problem is recorded for visible work.');
+   unchanged(health);assert.equal(health.message,plainMessage);assert.ok(!('recovery' in health));
   }};
   quiet();
   // The first failure and its first retry, thirty seconds later, stay quiet.
@@ -469,26 +473,33 @@ test('a recovery shows from its second consecutive failure with its start, attem
   const card=view().requests[0];
   assert.equal(card.status,'processing');assert.equal(card.task.processing,null);assert.equal(card.task.paused,false);
   t.mock.timers.tick(30000);quiet();
-  // The first retry failed too: one aggregate entry, with no task in it.
+  // The first retry failed too: one aggregate field, with no task in it. State
+  // and problems are those of a memoir with nothing recorded.
   await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});
   for(const name of ['open','done'] as const){
    const health=view(name).processingHealth;
-   assert.equal(health.state,'retry_scheduled');
-   assert.deepEqual(health.problems,[{scope:'provider_recovery',state:'retry_scheduled',since:recoveryStart,attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'}]);
-   assert.equal(health.message,recoveryMessage(recoveryStart));
+   unchanged(health);
+   assert.deepEqual(health.recovery,{since:recoveryStart,attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'});
+   // No time in the sentence: a client renders `since` in its own time zone.
+   assert.equal(health.message,RECOVERY_MESSAGE);
+   assert.equal(RECOVERY_MESSAGE,"Memoir's requests to the AI service have been failing and it is trying again by itself. Nothing needs fixing yet: processing pauses for a repair only if this lasts thirty minutes.");
    assert.ok(!JSON.stringify(health).includes(task)&&!JSON.stringify(health).includes(run)&&!JSON.stringify(health).includes('EPIPE'));
   }
+  // A stopped processor retries nothing: its plain statement stands, and the field is still there.
+  const stopped=(accountMonitor(e,a.token,{view:'open'},mkdtempSync(join(tmpdir(),'monitor-recovery-'))) as any).processingHealth;
+  assert.equal(stopped.processor,'stopped');assert.deepEqual(stopped.recovery,view().processingHealth.recovery);
+  assert.equal(stopped.message,'The processor is not running on this server: nothing is processed until an administrator starts it. '+plainMessage);
   // The request card, which a batch's wait reports too, is unchanged: ordinary pending work.
   assert.deepEqual(view().requests[0],card);assert.equal(view().availability,undefined);
   // The retry time has passed and the retry is not yet made: shown without a time.
   t.mock.timers.tick(60000);
-  assert.deepEqual(view().processingHealth.problems,[{scope:'provider_recovery',state:'retry_scheduled',since:recoveryStart,attempt:2}]);
-  assert.equal(view().processingHealth.message,recoveryMessage(recoveryStart));
+  assert.deepEqual(view().processingHealth.recovery,{since:recoveryStart,attempt:2});
+  assert.equal(view().processingHealth.message,RECOVERY_MESSAGE);
   await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});
-  assert.deepEqual(view().processingHealth.problems,[{scope:'provider_recovery',state:'retry_scheduled',since:recoveryStart,attempt:3,nextRetryAt:'2026-01-01T00:03:30.000Z'}]);
+  assert.deepEqual(view().processingHealth.recovery,{since:recoveryStart,attempt:3,nextRetryAt:'2026-01-01T00:03:30.000Z'});unchanged(view().processingHealth);
   // Reading the monitor has no effect.
   const before=e.store.writes;for(let i=0;i<3;i++){view();view('done');}assert.equal(e.store.writes,before);
-  // A request succeeds: the entry clears by itself.
+  // A request succeeds: the field clears by itself.
   t.mock.timers.tick(120000);answer=true;
   await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});
   assert.equal(calls,4);assert.equal(e.store.get(run)!.data.providerBackoff,undefined);assert.equal(e.store.get(task)!.data.processingPause,undefined);
@@ -500,9 +511,9 @@ test('a paused memoir shows its pause and no recovery, and an exhausted recovery
  t.mock.timers.enable({apis:['Date'],now:Date.parse(recoveryStart)});
  const stream=await scriptedProvider(unanswered);
  const paused=(health:any)=>{
-  assert.equal(health.state,'attention_required');assert.deepEqual(recoveries(health),[]);
+  assert.equal(health.state,'attention_required');assert.ok(!('recovery' in health));
   assert.ok(health.problems.some((p:any)=>p.scope==='memoir'&&p.state==='attention_required'));
-  assert.equal(health.message,processingPausedMessage);assert.ok(!health.problems.some((p:any)=>p.state==='retry_scheduled'));
+  assert.equal(health.message,processingPausedMessage);
  };
  // Another cause pauses the memoir while a recovery is under way.
  {const {e,m,a}=setup();try{
@@ -510,7 +521,7 @@ test('a paused memoir shows its pause and no recovery, and an exhausted recovery
   const run=(await runWorker(e,task,{...recoveryOptions,stream})).run;
   t.mock.timers.tick(30000);await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});
   const health=()=>(accountMonitor(e,a.token,{view:'open'}) as any).processingHealth;
-  assert.equal(recoveries(health()).length,1);assert.equal(health().state,'retry_scheduled');
+  assert.equal(health().recovery.attempt,2);unchanged(health());
   e.tasks.alarm(worker(e,m.memoir).task,'Fictional private cause');
   assert.equal((accountMonitor(e,a.token,{view:'open'}) as any).availability.state,'processing_paused');
   // The run's retry record is still live; the pause is what people are told.
@@ -525,8 +536,12 @@ test('a paused memoir shows its pause and no recovery, and an exhausted recovery
   const run=(await runWorker(e,task,{...recoveryOptions,stream})).run;let attempts=1;
   for(let retry=e.store.get(run)!.data.providerRetry;retry;retry=e.store.get(run)!.data.providerRetry){
    assert.equal(retry.attempt,attempts);
-   // Shown at every step from the second failure, always from the first failure's time.
-   assert.deepEqual(health().problems,attempts<2?[]:[{scope:'provider_recovery',state:'retry_scheduled',since:recoveryStart,attempt:attempts,nextRetryAt:retry.nextRetryAt}]);
+   // Reported at every step from the second failure, always from the first failure's time.
+   unchanged(health());assert.deepEqual(health().recovery,attempts<2?undefined:{since:recoveryStart,attempt:attempts,nextRetryAt:retry.nextRetryAt});
+   // The last retry is scheduled at the end of the window and is still reported while it is in flight there.
+   if(Date.parse(retry.nextRetryAt)-Date.parse(recoveryStart)===PROVIDER_RECOVERY_MS){
+    t.mock.timers.tick(Date.parse(retry.nextRetryAt)-Date.now());assert.deepEqual(health().recovery,{since:recoveryStart,attempt:attempts});
+   }
    assert.ok(attempts<20);
    t.mock.timers.tick(Date.parse(retry.nextRetryAt)-Date.now());
    await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});attempts++;
@@ -539,9 +554,9 @@ test('a paused memoir shows its pause and no recovery, and an exhausted recovery
  }finally{e.close();}}
 });
 
-test('work that is not being retried shows no recovery: a report held for review, and a resource switched off',async t=>{
+test('work that is not being retried reports no recovery: a report held for review, and a resource switched off',async t=>{
  t.mock.timers.enable({apis:['Date'],now:Date.parse(recoveryStart)});
- const entry={scope:'provider_recovery',state:'retry_scheduled',since:recoveryStart,attempt:2};
+ const entry={since:recoveryStart,attempt:2};
  // Two unanswered requests, then an answer Memoir does not understand: the
  // report is held for an administrator and its run keeps the retry record.
  {const {e,m,a,s}=setup();try{
@@ -552,35 +567,44 @@ test('work that is not being retried shows no recovery: a report held for review
   const health=()=>(accountMonitor(e,a.token,{view:'open'}) as any).processingHealth;
   const run=(await runWorker(e,task,{...recoveryOptions,stream})).run;
   t.mock.timers.tick(30000);await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});
-  assert.deepEqual(health().problems,[{...entry,nextRetryAt:'2026-01-01T00:01:30.000Z'}]);
+  assert.deepEqual(health().recovery,{...entry,nextRetryAt:'2026-01-01T00:01:30.000Z'});
   t.mock.timers.tick(60000);await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});
   assert.equal(e.store.get(task)!.data.processingPause.next,'administrator_review');assert.equal(e.store.get(task)!.data.processingPause.scope,'report');
   assert.equal(e.store.get(run)!.data.providerBackoff.attempt,2);assert.equal((accountMonitor(e,a.token,{view:'open'}) as any).availability,undefined);
   for(const view of ['open','done'] as const){
    const held=(accountMonitor(e,a.token,{view}) as any).processingHealth;
    assert.equal(held.state,'attention_required');assert.deepEqual(held.problems,[{task,state:'attention_required'}]);
-   assert.equal(held.message,'Processing needs administrator attention.');
+   assert.equal(held.message,'Processing needs administrator attention.');assert.ok(!('recovery' in held));
   }
  }finally{e.close();}}
  // An operator switches the resource off during a recovery: nothing is retried
  // on it, so the explicit control is what is shown, until it is switched on again.
  t.mock.timers.setTime(Date.parse(recoveryStart));
- {const {e,m,a}=setup();try{
+ {const {e,m,a,s}=setup();try{
   const task=fixtureScribe(e,m.memoir,{assignment:'Fictional work during an outage.'},'launch').task,stream=await scriptedProvider(unanswered);
   const health=()=>(accountMonitor(e,a.token,{view:'open'}) as any).processingHealth;
   const run=(await runWorker(e,task,{...recoveryOptions,stream})).run;
   t.mock.timers.tick(30000);await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});
   t.mock.timers.tick(60000);
-  assert.equal(health().state,'retry_scheduled');assert.deepEqual(health().problems,[entry]);
+  unchanged(health());assert.deepEqual(health().recovery,entry);
   e.setResource('simulation',false);
   assert.equal(health().state,'resource_paused');assert.deepEqual(health().problems,[{task,state:'resource_paused'}]);
-  assert.equal(health().message,'Processing is waiting for an unavailable resource.');
+  assert.equal(health().message,'Processing is waiting for an unavailable resource.');assert.ok(!('recovery' in health()));
   e.setResource('simulation',true);
-  assert.equal(health().state,'retry_scheduled');assert.deepEqual(health().problems,[entry]);
+  unchanged(health());assert.deepEqual(health().recovery,entry);assert.equal(health().message,RECOVERY_MESSAGE);
+  // Another condition keeps its own state, problems and message; the recovery is still reported beside it.
+  prepare(e,s.token,m.index);
+  const failed=e.store.get(worker(e,m.memoir,sendReport(e,s.token,'Fictional report that failed earlier.').batch,'report').task)!;
+  failed.state='failed';failed.data.activeSession=null;e.store.put(failed);
+  assert.equal(health().state,'attention_required');assert.deepEqual(health().problems,[{task:failed.id,state:'attention_required',reason:'task_failed'}]);
+  assert.equal(health().message,'Previous work ended without an answer and will not retry. Inspect the affected requests and recorded failures.');
+  assert.deepEqual(health().recovery,entry);
+  // Ten minutes after its last retry time with nothing tried since, the record is stale.
+  t.mock.timers.tick(10*60000);assert.ok(!('recovery' in health()));
  }finally{e.close();}}
 });
 
-test('a catalog retry on the resource of unfinished work shows from its second failure, and nothing shows for a resource without such work',async t=>{
+test('a catalog retry on the resource of unfinished work is reported from its second failure, and nothing is reported for a resource without such work',async t=>{
  t.mock.timers.enable({apis:['Date'],now:Date.parse(recoveryStart)});
  const {e,m,a,dir}=setup();try{
   const config=parseRuntimeConfig({version:1,connections:{fictional:{adapter:'api-key',provider:'simulation',credentialRef:'fictional'}},workloads:Object.fromEntries(['scribe','editor','system-test'].map(role=>[role,{connection:'fictional',model:'catalog-fixture',thinkingLevel:'off'}]))});
@@ -598,29 +622,29 @@ test('a catalog retry on the resource of unfinished work shows from its second f
   const run=()=>runConfiguredWorker(e,task,config,connections,{maxCalls:5,contextCeiling:32000,charge:()=>1,durable:{storageDir:join(dir,'durable'),lostRequestCharge:1}});
   const health=()=>(accountMonitor(e,a.token,{view:'open'}) as any).processingHealth;
   await assert.rejects(run(),{code:'resource_pause'});
-  assert.equal(e.resource('simulation')!.data.providerRetry.attempt,1);assert.equal(health().state,'no_recorded_problem');assert.deepEqual(health().problems,[]);
+  assert.equal(e.resource('simulation')!.data.providerRetry.attempt,1);unchanged(health());assert.ok(!('recovery' in health()));
   t.mock.timers.tick(30000);
   await assert.rejects(run(),{code:'resource_pause'});
   const retry=e.resource('simulation')!.data.providerRetry;assert.equal(retry.attempt,2);assert.equal(e.store.list('runner').length,0);
-  assert.equal(health().state,'retry_scheduled');
-  assert.deepEqual(health().problems,[{scope:'provider_recovery',state:'retry_scheduled',since:recoveryStart,attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'}]);
-  assert.equal(health().message,recoveryMessage(recoveryStart));
+  unchanged(health());
+  assert.deepEqual(health().recovery,{since:recoveryStart,attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'});
+  assert.equal(health().message,RECOVERY_MESSAGE);
   // The same record is no one's concern while no unfinished work uses its resource.
   const held=e.store.get(task)!;held.state='finished';e.store.put(held);
-  assert.equal(health().state,'no_recorded_problem');assert.deepEqual(health().problems,[]);
-  held.state='pending';e.store.put(held);assert.equal(recoveries(health()).length,1);
-  // The catalog answers at the next probe; the entry clears when the model request that follows succeeds.
+  unchanged(health());assert.ok(!('recovery' in health()));assert.equal(health().message,plainMessage);
+  held.state='pending';e.store.put(held);assert.equal(health().recovery.attempt,2);
+  // The catalog answers at the next probe; the field clears when the model request that follows succeeds.
   t.mock.timers.tick(60000);catalog=true;
   assert.equal((await run()).state,'paused');
   assert.equal(e.resource('simulation')!.data.providerRetry,undefined);
-  assert.equal(health().state,'no_recorded_problem');assert.deepEqual(health().problems,[]);
+  unchanged(health());assert.ok(!('recovery' in health()));
  }finally{e.close();}
 });
 
-test('a recovery is shown only to the audience of the work it delays, and never names private work',async t=>{
+test('a recovery is reported only to the audience of the work it delays, and never names private work',async t=>{
  t.mock.timers.enable({apis:['Date'],now:Date.parse(recoveryStart)});
  const stream=await scriptedProvider(unanswered);
- const entry={scope:'provider_recovery',state:'retry_scheduled',since:recoveryStart,attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'};
+ const entry={since:recoveryStart,attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'};
  const twice=async(e:ReturnType<typeof setup>['e'],task:string)=>{
   const run=(await runWorker(e,task,{...recoveryOptions,stream})).run;
   t.mock.timers.tick(30000);await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});
@@ -634,8 +658,8 @@ test('a recovery is shown only to the audience of the work it delays, and never 
   const run=await twice(e,task);
   for(const [token,sees] of [[a.token,true],[member.token,true],[second.token,false]] as const)for(const view of ['open','done'] as const){
    const result=accountMonitor(e,token,{view}) as any,health=result.processingHealth;
-   assert.equal(health.state,sees?'retry_scheduled':'no_recorded_problem');assert.deepEqual(health.problems,sees?[entry]:[]);
-   assert.equal(health.message,sees?recoveryMessage(recoveryStart):'No processing problem is recorded for visible work.');
+   unchanged(health);assert.deepEqual(health.recovery,sees?entry:undefined);
+   assert.equal(health.message,sees?RECOVERY_MESSAGE:plainMessage);
    assert.ok(!JSON.stringify(health).includes(task)&&!JSON.stringify(health).includes(run));
    if(!sees)for(const hidden of [task,run,request,'Fictional member report'])assert.ok(!JSON.stringify(result).includes(hidden),hidden);
   }
@@ -647,9 +671,9 @@ test('a recovery is shown only to the audience of the work it delays, and never 
   prepare(e,s.token,m.index);
   const task=e.tasks.launchBatch(sendReport(e,s.token,'Fictional owner report sent during an outage.').batch,'launch').task;
   await twice(e,task);
-  assert.deepEqual((accountMonitor(e,a.token,{view:'open'}) as any).processingHealth.problems,[entry]);
+  assert.deepEqual((accountMonitor(e,a.token,{view:'open'}) as any).processingHealth.recovery,entry);
   const theirs=(accountMonitor(e,member.token,{view:'open'}) as any).processingHealth;
-  assert.equal(theirs.state,'no_recorded_problem');assert.deepEqual(theirs.problems,[]);
+  unchanged(theirs);assert.ok(!('recovery' in theirs));assert.equal(theirs.message,plainMessage);
  }finally{e.close();}}
  // Private editor work is delayed: the owner sees the one safe aggregate, with
  // no identifier of that work anywhere in the result; a member sees nothing.
@@ -661,10 +685,10 @@ test('a recovery is shown only to the audience of the work it delays, and never 
   const run=await twice(e,task);
   for(const view of ['open','done'] as const){
    const owner=accountMonitor(e,a.token,{view}) as any;
-   assert.equal(owner.processingHealth.state,'retry_scheduled');assert.deepEqual(owner.processingHealth.problems,[entry]);
+   unchanged(owner.processingHealth);assert.deepEqual(owner.processingHealth.recovery,entry);
    for(const hidden of [task,run,'PRIVATE',e.store.get(run)!.data.session])assert.ok(!JSON.stringify(owner).includes(hidden),hidden);
    const theirs=accountMonitor(e,member.token,{view}) as any;
-   assert.equal(theirs.processingHealth.state,'no_recorded_problem');assert.deepEqual(theirs.processingHealth.problems,[]);
+   unchanged(theirs.processingHealth);assert.ok(!('recovery' in theirs.processingHealth));
    for(const hidden of [task,run,'PRIVATE'])assert.ok(!JSON.stringify(theirs).includes(hidden),hidden);
   }
  }finally{e.close();}}
