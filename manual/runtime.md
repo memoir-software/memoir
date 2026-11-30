@@ -81,8 +81,13 @@ context ID issued at startup ([Reading](reading.md#ii3-reading-and-required-prep
 A server restart preserves reading, unsent items and the idle deadline.
 The coordinating client maps one AI context to separate backend contexts. Its
 command API retains complete responses for startup and commands whose durable effects need recovery, replaying
-an unresolved retained response before new work. If such a request is interrupted
-without a complete retained response, its effects remain uncertain and it is not executed again.
+an unresolved retained response before new work. A protected command's reservation,
+local effects and complete response commit in one transaction, as startup's do. An
+interruption before that commit leaves no effect and no reservation: the context is
+not left waiting for a result, and the same request runs for the first time when its
+client sends it again. A safety stop recorded while the command ran is recorded again
+after such a rollback. A request that an earlier release reserved without a complete
+response keeps uncertain effects and is not executed again.
 Ordinary reads retain no source response or acknowledgment proof: repeated requests
 check current permission and may return current contents. The requester can retain
 its outstanding input and any output actually received until its adapter accepts it.
@@ -725,8 +730,12 @@ Slow-operation observations and warnings are not a watchdog, a semantic-health c
   preparation and complete response in one transaction. A thrown error or process
   interruption before commit rolls back that new state. An exact retry after
   repair can execute the original request. Returned partial or refusal outcomes
-  retain their complete packets; committed responses replay in full. Existing packetless startup
-  records and other uncertain protected commands still require administrator
+  retain their complete packets; committed responses replay in full. Every other
+  protected local command commits the same way: reservation, effect and complete
+  response together, with nothing awaited inside the transaction. A stop that
+  refuses the command, a busy database or a process interruption therefore leaves
+  nothing behind, and a stop the command itself raised outlives its rollback.
+  Packetless records written by an earlier release still require administrator
   investigation. The client never discards them or invents a replacement context.
   Optional update-check metadata uses a separate host sidecar. Its check or notice
   suppression may survive a startup rollback; this transaction supplies no

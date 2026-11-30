@@ -71,6 +71,30 @@ test('a prepared native backend and its emergency stop preserve safe diagnosis a
   }finally{await stopped.close();await healthy.close();}
 });
 
+test('a contribution refused by a safety stop is saved once after the repair, and the session is told',async()=>{
+  // Report of November 17, 2026: after a save failed during a stop, the
+  // context answered "no complete result for the previous request yet" on a
+  // healthy server until a fresh startup.
+  const peer=await native('Stopped');
+  try{
+    const client=new MemoirClient([{name:'stopped',backend:peer.backend}]),c=context(await client.call({command:'startup'}));
+    const incident=stop(peer)!;
+    safeStop(await client.call({command:'contribute',context:c,arguments:{memoir:'stopped',text:'Fictional sent during the stop',sources:'own account'}}),'stopped');
+    safeStop(await client.call({command:'unsent',context:c,arguments:{memoir:'stopped'}}),'stopped');
+    assert.equal(peer.engine.store.list('client-call').filter(call=>!call.data.packet).length,0,'the stop leaves no request waiting for a result');
+    assert.equal(peer.engine.store.list('unsent_items',{memoir:peer.unit.memoir}).length,0);
+    assert.equal(memoirAvailability(peer.engine.store,peer.unit.memoir)?.state,'unavailable','no call from the session clears the stop');
+    const record=peer.engine.store.get(incident)!;record.state='resolved';peer.engine.store.put(record);
+    const recovered=await client.call({command:'unsent',context:c,arguments:{memoir:'stopped'}});
+    assert.equal(recovered.isError,undefined,text(recovered));
+    assert.match(text(recovered),/Recovered the earlier contribute result from stopped\. The newly requested operation has not run; read this result before deciding what to do next\./);
+    assert.equal(JSON.parse(recovered.content[0].text).item,1);
+    const unsent=text(await client.call({command:'unsent',context:c,arguments:{memoir:'stopped'}}));
+    assert.equal((unsent.match(/Fictional sent during the stop/g)??[]).length,1);assert.doesNotMatch(unsent,/Recovered|has not run/);
+    assert.equal(peer.engine.store.list('client-call').filter(call=>call.data.command==='contribute').length,1);
+  }finally{await peer.close();}
+});
+
 test('native processing pause still permits startup, reading and durable intake',async()=>{
   const peer=await native('Paused');
   try{
