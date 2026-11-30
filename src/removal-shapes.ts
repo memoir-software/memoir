@@ -69,7 +69,7 @@ export function validateRemovalRow(r:RecordRow,rows:RemovalLookup){
     if(!fields(d,['available'],['providerRetry','recentFailures','answers','answersUntil'])||typeof d.available!=='boolean'||
       d.answers!==undefined&&!count(d.answers)||d.answersUntil!==undefined&&!date(d.answersUntil)||
       d.recentFailures!==undefined&&(!Array.isArray(d.recentFailures)||!d.recentFailures.every(date)))bad(kind);
-    if(d.providerRetry!==undefined&&(!fields(d.providerRetry,['attempt','at','nextRetryAt'],['scope','startedAt'])||!count(d.providerRetry.attempt)||!date(d.providerRetry.at)||!date(d.providerRetry.nextRetryAt)||d.providerRetry.startedAt!==undefined&&!date(d.providerRetry.startedAt)||d.providerRetry.scope!==undefined&&d.providerRetry.scope!=='task'))bad(kind);
+    if(d.providerRetry!==undefined&&(!fields(d.providerRetry,['attempt','at','nextRetryAt'],['scope','startedAt','suspendedMs'])||d.providerRetry.suspendedMs!==undefined&&!count(d.providerRetry.suspendedMs)||!count(d.providerRetry.attempt)||!date(d.providerRetry.at)||!date(d.providerRetry.nextRetryAt)||d.providerRetry.startedAt!==undefined&&!date(d.providerRetry.startedAt)||d.providerRetry.scope!==undefined&&d.providerRetry.scope!=='task'))bad(kind);
   }
   if(kind==='incident'&&d.availability!==undefined){
     if(!fields(d,['availability','scope','code','origin','at'],['task','run','recovery','continuedAt'])||

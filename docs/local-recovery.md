@@ -66,7 +66,15 @@ settle a faulted task or establish that an earlier effect failed.
 
 A report in ordinary or private editor memory can fault after HTTP 200 and an opened stream
 when the adapter records `terminated` without a trusted interruption fact. The terminal runner can already have
-removed its conversation. This procedure settles the original as failed with
+removed its conversation. The same procedure admits one other recorded shape: a
+root report whose request ended by the provider SDK's own deadline before any
+response, as releases up to `8803ac7` recorded a call the host slept through
+(the SDK's exact text “Request timed out.”, the subscription route and an
+invoked transport as the only facts, a zero subscription charge, no tool
+dispatched). Later releases retry that failure and do not fault.
+`--cause-repaired` asserts that the condition which produced the fault no
+longer holds, for example that the host is awake and will stay awake until the
+repaired release is installed; say which in the evidence text. This procedure settles the original as failed with
 a system reply, preserves its drafts and earlier effects, and resolves the
 selected incident. Check the drafts locally before deciding whether a new
 report is needed.
