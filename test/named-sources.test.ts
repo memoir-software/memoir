@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Engine} from '../src/engine/core.ts';
 import {MemoryBridge} from '../src/memory-bridge.ts';
+import {MemoirTool} from '../src/memoir-tool.ts';
+import {workerTools} from '../src/runner.ts';
 import {batchLimit} from '../src/engine/unsent.ts';
 import {sourceLimit,unansweredMemoryLimit} from '../src/refusals.ts';
 import {longIds} from '../src/handles.ts';
@@ -178,6 +180,7 @@ test('through the outside tools: contribute offers sources, message and feedback
     assert.deepEqual(Object.keys(tools.contribute.inputSchema.properties).sort(),['memoir','pages','sources','text']);
     for(const name of ['message','feedback'])assert.equal(Object.hasOwn(tools[name].inputSchema.properties,'sources'),false,name);
     assert.match(tools.contribute.inputSchema.properties.sources.description,/travels with this item even if an earlier send already took it/);
+    assert.deepEqual([...(tools.contribute.inputSchema as any).required].sort(),['memoir','sources','text']);
     b.call('startup',{},'bridge',key());b.call('read',{memoir:'memoir',page:'index'},'bridge',key());
     assert.deepEqual(call('source',{title:'Fictional owner message, 2026-10-19',excerpt:'Yes, close at five.'}),{source:1});
     assert.deepEqual(call('contribute',{text:'The owner confirmed a change of hours.',sources:[1]}),{item:1});
@@ -213,5 +216,96 @@ test('the editor names sources for its private memory only, with the same field 
     assert.equal(e.store.get(second.data.sources[0])!.data.content,'Keep the tools page short.');assert.equal(e.store.get(second.data.sources[0])!.parent,second.id);assert.notEqual(second.id,first);
     // Ordinary contributions refer to evidence the memoir already retains.
     assert.throws(()=>e.unsent.add(mgr.token,m.memoir,{kind:'report',text:'A fictional observation.',sources:[1]},key()),refusal('item_source',/only where this context may add them with source/));
+  }finally{e.close();}
+});
+
+test('a contribution says what it rests on: source numbers or its own account, and neither is refused with both forms',()=>{
+  const f=fixture(),{e,m,s}=f;try{
+    const contribute=(sources:unknown,text='A fictional claim.')=>e.unsent.contribute(s.token,m.memoir,{text,sources},key());
+    const owed=(given:string,unsentSources?:number[])=>(error:any)=>{
+      const detail=JSON.parse(error.message);
+      assert.match(detail.message,/^Nothing was added\. A contribution says what it rests on, in sources\. If any of it comes from something you read.*give the numbers, such as sources:\[1,2\]; a number already sent stays valid\. If all of it is what you did, observed or concluded yourself, say sources:"own account"\./);
+      assert.deepEqual([error.code,detail.given,detail.unsentSources],['item_support',given,unsentSources]);return true;
+    };
+    assert.throws(()=>contribute(undefined),owed('nothing'));
+    e.unsent.source(s.token,m.memoir,{title:'Fictional venue email, 2026-10-18',content:'Deliveries end at 17:00.'},key());
+    assert.throws(()=>contribute(undefined),owed('nothing',[1]));
+    assert.throws(()=>contribute([]),owed('an empty list',[1]));
+    for(const other of ['none','mine',7,true,null,{own:true}])assert.throws(()=>contribute(other),owed('an unrecognized value',[1]));
+    assert.deepEqual(e.unsent.list(s.token,m.memoir).items,[],'a refused contribution adds nothing');
+    // Its own account, while a source waits that no item names: accepted, and told so once.
+    const mine=contribute('own account','I checked the loading bay at 16:40 and found it open.');
+    assert.equal(mine.item,1);
+    assert.equal(mine.note,'Item 1 is recorded as your own account. Source 1 waits unsent and no item names it: if item 1 relies on it, remove the item and add it again with the number in sources.');
+    // Naming the source: no note; then nothing waits unnamed, so a later own account has none either.
+    assert.deepEqual(contribute([1],'The venue email says deliveries end at 17:00.'),{item:2});
+    assert.deepEqual(contribute('Own_Account ','The hours page was easy to find.'),{item:3});
+    assert.deepEqual(e.unsent.list(s.token,m.memoir).items.map(i=>[i.item,i.sources]),[[1,'own account'],[2,[1]],[3,'own account']]);
+    const box=e.store.get(`unsent:${s.session}:${m.memoir}`)!;
+    assert.deepEqual(box.data.items.map((i:any)=>[i.own,i.sources]),[[true,undefined],[undefined,[1]],[true,undefined]]);
+    // The batch keeps the declaration, and its scribe reads it where a named item shows its sources.
+    const batch=e.store.get(e.unsent.send(s.token,m.memoir,key()).batches[0].batch)!;
+    assert.deepEqual(batch.data.items.map((i:any)=>[i.item,i.own,i.sources?.length]),[[1,true,undefined],[2,undefined,1],[3,true,undefined]]);
+    assert.equal(batch.data.sources.length,4,'one supplied source and each item as its sender\'s testimony');
+    const scribe=worker(e,m.memoir,batch.id);prepare(e,scribe.token,m.index);
+    const view=JSON.parse(e.batches.read(scribe.token).text);
+    assert.deepEqual(view.items.map((i:any)=>i.sources),['own account',view.items[1].sources,'own account']);assert.equal(view.items[1].sources.length,1);
+    // Two sources waiting, neither named.
+    e.unsent.source(s.token,m.memoir,{title:'Fictional rota',content:'Mara opens on Sundays.'},key());e.unsent.source(s.token,m.memoir,{title:'Fictional note',content:'The gate is locked.'},key());
+    assert.match(contribute('own account').note!,/^Item 4 is recorded as your own account\. Sources 2, 3 wait unsent and no item names them: if item 4 relies on one, remove the item and add it again with the number in sources\.$/);
+    // An already-sent number is still nameable, as before.
+    assert.deepEqual(contribute([1,3]),{item:5});
+  }finally{e.close();}
+});
+
+test('the low-level add owes no statement, so messages, feedback and internal reports are unchanged',()=>{
+  const f=fixture(),{e,m,s}=f;try{
+    assert.deepEqual(e.unsent.add(s.token,m.memoir,{kind:'report',text:'A fictional observation.'},key()),{item:1});
+    assert.deepEqual(Object.keys(e.store.get(`unsent:${s.session}:${m.memoir}`)!.data.items[0]).sort(),['added','item','kind','pages','text']);
+    // A scribe's own report cannot name sources and owes nothing; it may still say own account.
+    const scribe=worker(e,m.memoir);prepare(e,scribe.token,m.index);
+    assert.deepEqual(e.unsent.contribute(scribe.token,m.memoir,{text:'A fictional scribe observation.'},key()),{item:1});
+    assert.deepEqual(e.unsent.contribute(scribe.token,m.memoir,{text:'Another.',sources:'own account'},key()),{item:2});
+    assert.throws(()=>e.unsent.contribute(scribe.token,m.memoir,{text:'A third.',sources:'elsewhere'},key()),refusal('item_source',/Only a contribution names sources/));
+  }finally{e.close();}
+});
+
+test('through the outside tools: contribute without a readable sources is refused with the rule, the schema and the teaching page',async()=>{
+  const {e,a}=setup();try{
+    const b=new MemoryBridge(e,a.token,true),tool=new MemoirTool({list:async()=>({tools:b.list()}),call:async(name,args,context,k)=>b.call(name,args,context,k)});
+    const call=async(name:string,args:any)=>JSON.parse((await tool.call(name,{memoir:'memoir',...args},'bridge',key())).content[0].text);
+    b.call('startup',{},'bridge',key());b.call('read',{memoir:'memoir',page:'index'},'bridge',key());
+    for(const [args,fault] of [[{},' Missing argument: sources.'],[{sources:[]},' Invalid value for sources.'],[{sources:'own_account'},' Invalid value for sources.'],[{sources:[0]},' Invalid value for sources.']] as const){
+      const refused=await call('contribute',{text:'A fictional claim.',...args});
+      assert.equal(refused.error,'invalid_arguments');
+      assert.equal(refused.message,'Nothing was added. A contribution says what it rests on, in sources. If any of it comes from something you read, such as a person’s words, an email, a file or a page, add that original’s exact passage with source and give the numbers, such as sources:[1,2]; a number already sent stays valid. If all of it is what you did, observed or concluded yourself, say sources:"own account".'+fault);
+      assert.ok(refused.required.includes('sources'));assert.match(refused.arguments.sources.description,/"own account" when all of it is what you did, observed or concluded yourself/);
+      assert.deepEqual(refused.teaching,{memoir:'system',page:'report-help'});
+    }
+    assert.deepEqual((await call('unsent',{})).items,[]);
+    // Another fault of contribute keeps the general sentence.
+    assert.match((await call('contribute',{sources:'own account'})).message,/^These arguments do not match contribute\. Nothing was done\./);
+    assert.deepEqual(await call('contribute',{text:'I ran the fictional check; it passed.',sources:'own account'}),{item:1});
+    assert.deepEqual((await call('unsent',{})).items[0].sources,'own account');
+    const help=await call('help',{command:'contribute'});assert.ok(help.required.includes('sources'));
+  }finally{e.close();}
+});
+
+test('the editor owes the statement for its private memory, not for ordinary contributions',async()=>{
+  const {e,m,a}=setup();try{
+    const mgr=editor(e,m.memoir,a.token),tools=workerTools(e,mgr.token,'editor'),contributeTool=tools.find(t=>t.name==='contribute')!;
+    const call=async(args:any)=>JSON.parse((await contributeTool.execute(key(),await contributeTool.prepareArguments!(args)) as any).content[0].text);
+    assert.equal(((contributeTool.parameters as any).required??[]).includes('sources'),false,'optional in the schema: ordinary contributions name nothing');
+    const privateName=e.memoirLabel(m.memoir,m.editor);
+    await assert.rejects(call({memoir:privateName,text:'The owner wants the tools page kept short.'}),(error:any)=>{
+      const detail=JSON.parse(error.message);return error.code==='item_support'&&detail.given==='nothing'&&/say sources:"own account"\./.test(detail.message);});
+    assert.ok((await call({memoir:privateName,text:'I split the tools page because it had grown past one screen.',sources:'own account'})).item);
+    e.unsent.source(mgr.token,m.editor,{title:'Fictional owner message, 2026-10-19',content:'Keep the tools page short.'},key());
+    assert.ok((await call({memoir:privateName,text:'The owner wants the tools page kept short.',sources:[1]})).item);
+    assert.deepEqual(e.unsent.list(mgr.token,m.editor).items.map(i=>i.sources),['own account',[1]]);
+    // Ordinary contributions: nothing owed; own account accepted; a number refused as before.
+    assert.ok((await call({text:'A fictional observation about the ordinary index.'})).item);
+    assert.ok((await call({text:'Another fictional observation.',sources:'own account'})).item);
+    await assert.rejects(call({text:'A third.',sources:[1]}),{code:'item_source'});
   }finally{e.close();}
 });

@@ -18,6 +18,10 @@ export const unansweredMemoryLimit=10;
  * excerpt just large enough to support its item, never a whole collection.
  * Sources already retained keep their size and stay readable. */
 export const sourceLimit=5_000;
+/** The value of a contribution's `sources` that names no original: its sender's own account alone. */
+export const ownAccount='own account';
+/** What a contribution owes, said the same way wherever its `sources` is missing or unreadable. */
+export const supportRule=`Nothing was added. A contribution says what it rests on, in sources. If any of it comes from something you read, such as a person’s words, an email, a file or a page, add that original’s exact passage with source and give the numbers, such as sources:[1,2]; a number already sent stays valid. If all of it is what you did, observed or concluded yourself, say sources:"${ownAccount}".`;
 /** The prose limit every scribe's new page meets at publication, and its
  * rule as writers read it in draft_write and the review refusal. */
 export const NEW_PAGE_LIMIT=4000;
@@ -54,7 +58,8 @@ const explained:Record<string,Explanation> = {
   unsent_entry:{transient:false,message:'Name exactly one unsent item or source to remove by the number its command returned; unsent lists the current ones. Nothing was removed.'},
   message_kind:{transient:false,message:'This context cannot send that kind of message to that memoir. Nothing was added.'},
   relevant_page:{transient:false,message:'Nothing was added. Check reason for the rejected page hint. Use a current page the recipient can find, by name in this memoir or as [[memoir-name:page-name]] in a connected memoir. To propose a new page, describe it in your report and suggest a likely existing parent if you know one. You can also omit the hint.'},
-  item_source:{transient:false,message:'Nothing was added. Check reason for the rejected source number. An item names its support by the numbers source returned to this context for this memoir; a number stays valid after a send has taken that source. You can also omit sources and say in the item which original supports each claim.'},
+  item_source:{transient:false,message:'Nothing was added. Check reason for the rejected source number. An item names its support by the numbers source returned to this context for this memoir; a number stays valid after a send has taken that source. An item that rests on no original says sources:"own account" instead.'},
+  item_support:{transient:false,message:`${supportRule} given is what this call supplied; unsentSources lists the numbers waiting in this context.`},
   batch_size:{transient:false,message:'Nothing was added. A batch\'s sources and relevant pages must stay readable by one scribe, within limit characters. Send the unsent items already held and add the rest to the next batch; an item there that relies on a source already sent names its number in sources.'},
   source_too_large:{transient:false,message:`Nothing was added. A source holds at most ${sourceLimit.toLocaleString('en-US')} characters: an exact excerpt of its original with just the passages that support what its item asks to remember. Add only those passages, as several sources if needed, marking cuts with […] and titling each so the original can be found and saying it is an excerpt. The memory item says exactly what to remember from them and why.`},
   original_unavailable:{transient:false,message:'That ID is not an open message assigned to you for a reply: it may already be answered, assigned elsewhere or need no reply. Use the ID of the message you were assigned.'},

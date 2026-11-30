@@ -2,7 +2,7 @@
  * UnsentItems and Sending). Every message has one base; each kind adds its own
  * rules here. Sending batches the scribe kinds and delivers the others. */
 import {row,id,fail,type RecordRow} from '../store.ts';
-import {unansweredMemoryLimit} from '../refusals.ts';
+import {unansweredMemoryLimit,ownAccount} from '../refusals.ts';
 import {dogfoodStatus,recordFeedback} from '../test-feedback.ts';
 import {type Engine,type Context,internal} from './core.ts';
 import type {Batch} from './batches.ts';
@@ -20,9 +20,14 @@ export interface RelevantPage {page:string;revision:string;name:string;draft?:tr
  * the owner for the editor. */
 /** `sources`: the numbers of this context's sources a report item's sender
  * named as its support. A named source travels with the item's batch even
- * when an earlier send already took it (Requests: Sources stay with their items). */
-export interface Message {item:number;kind:MessageKind;text:string;pages:RelevantPage[];added:string;to?:string;intakeRelease?:string;sources?:number[];}
-export interface MessageInput {kind:MessageKind;text:string;pages?:string[];to?:string;sources?:number[];}
+ * when an earlier send already took it (Requests: Sources stay with their items).
+ * `own`: its sender declared that the item rests on no original, only on its
+ * own account (Requests: Every contribution says what it rests on). */
+export interface Message {item:number;kind:MessageKind;text:string;pages:RelevantPage[];added:string;to?:string;intakeRelease?:string;sources?:number[];own?:true;}
+/** What a contribution rests on, as its sender states it: source numbers, or its own account alone. */
+export {ownAccount};
+export type Support=number[]|typeof ownAccount;
+export interface MessageInput {kind:MessageKind;text:string;pages?:string[];to?:string;sources?:Support;}
 /** An immutable copy of outside evidence, admitted to the memoir at send. */
 export interface UnsentSource {source:number;title:string;content:string;added:string;}
 /** `lastCall` is the context's latest Memoir call as this unsent items last saw it

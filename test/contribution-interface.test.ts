@@ -46,7 +46,7 @@ test('outside contribution uses the same operation in ordinary and owner-private
   const reader=bridge.hostReader(context);prepare(e,reader.token,m.index);prepare(e,reader.token,e.memoir(m.editor).data.index);
   const privateName=e.contexts.hostEditorMemoryNames(reader.token,'memoir')[0].name;
   for(const memoir of ['memoir',privateName]){
-   const added=decode(call('contribute',{memoir,text:'I found the equipment comparison useful.',pages:['index']}));assert.ok(added.item);
+   const added=decode(call('contribute',{memoir,text:'I found the equipment comparison useful.',pages:['index'],sources:'own account'}));assert.ok(added.item);
    const source=decode(call('source',{memoir,title:'Fictional testimony',excerpt:'The comparison preserves dates and measured conditions.'}));assert.ok(source.source);
    assert.equal(decode(call('unsent',{memoir,remove:{source:source.source}})).removed.source,source.source);
    const sent=decode(call('send',{memoir}));assert.equal(sent.batches.length,1);assert.equal(sent.batches[0].kind,'report');
@@ -64,7 +64,10 @@ test('editor sends chosen destinations and waits with the shared batch command; 
  const {e,m}=setupUnit(undefined,{systemPages:loadSystem()});try{
   const w=start(e,fixtureEditor(e,m.memoir).task),call=workerCall(e,w),privateName=e.memoirLabel(m.memoir,m.editor);
   await call('editor_attention');await call('editor_consider',{text:'No current rule change needed.'});
-  for(const memoir of ['workshop',privateName])await call('contribute',{memoir,text:'The route and comparison worked.',pages:['index']});
+  // Private memory owes the statement; an ordinary contribution names nothing.
+  await assert.rejects(call('contribute',{memoir:privateName,text:'The route and comparison worked.',pages:['index']}),{code:'item_support'});
+  await call('contribute',{memoir:'workshop',text:'The route and comparison worked.',pages:['index']});
+  await call('contribute',{memoir:privateName,text:'The route and comparison worked.',pages:['index'],sources:'own account'});
   const source=await call('source',{memoir:privateName,title:'Observed review',excerpt:'I inspected the route and found the comparison useful.'});
   await call('unsent',{memoir:privateName,remove:{source:source.source}});
   await assert.rejects(call('source',{memoir:'workshop',title:'Not permitted',excerpt:'External evidence is unavailable to an editor.'}),{code:'unavailable'});

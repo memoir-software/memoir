@@ -4,6 +4,7 @@
  * operations behind this wrapper, which answers `help` from the bridge's own
  * argument schemas. The command API supplies the context ID and call key. */
 import {pageHeadroom} from './command-contract.ts';
+import {supportRule} from './refusals.ts';
 import {currentArguments,argumentFaults,boundedNames,retiredSentences} from './argument-names.ts';
 
 export const memoirToolName='memoir';
@@ -59,8 +60,11 @@ function argumentsOf(definition:any){
  * outside route: what is wrong by name, then the exact schema and teaching
  * to correct it. `message` replaces the first sentence when the command
  * gave a more specific one. */
-export function argumentRefusal(name:string,definition:any,args:unknown,message=`These arguments do not match ${name}. Nothing was done. Correct them using arguments and required below.`){
-  return refusal('invalid_arguments',{message:message+faultSentences(argumentFaults(definition.inputSchema,currentArguments(name,args))),command:name,...argumentsOf(definition),teaching:page(name)});
+export function argumentRefusal(name:string,definition:any,args:unknown,message?:string){
+  const faults=argumentFaults(definition.inputSchema,currentArguments(name,args));
+  // A contribution without a readable `sources` gets the rule itself, not only the schema.
+  const first=message??(name==='contribute'&&[...faults.missing,...faults.invalid].includes('sources')?supportRule:`These arguments do not match ${name}. Nothing was done. Correct them using arguments and required below.`);
+  return refusal('invalid_arguments',{message:first+faultSentences(faults),command:name,...argumentsOf(definition),teaching:page(name)});
 }
 export interface MemoirCommands {list():Promise<{tools:any[]}>;call(name:string,args:any,context:string,key:string):Promise<any>;}
 export class MemoirTool {
