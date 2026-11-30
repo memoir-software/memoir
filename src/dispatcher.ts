@@ -10,6 +10,7 @@ import {memoirAvailability} from './availability.ts';
 import type {Engine} from './engine/core.ts';
 import {MemoirError} from './store.ts';
 import {FifoScheduler,type Scheduler,type Work} from './scheduler.ts';
+import type {HostSuspension} from './host-suspension.ts';
 /** Default work of one ordinary memoir executing at once. */
 export const perMemoirLimit=8;
 
@@ -29,6 +30,10 @@ export interface DispatcherOptions {
   onError:(id:string,error:unknown)=>void;
   /** After each pass: the load may have changed. */
   onLoad?:()=>void;
+  /** The host's suspension monitor. While the process has not yet run for the
+   * settle period since a suspension, no work starts: a wake of a few seconds
+   * must not put a request in flight for the next sleep to cut. */
+  suspension?:HostSuspension;
 }
 /** Executing and waiting work, overall and by ordinary memoir. */
 export interface Load {capacity:number;perMemoirLimit:number;inUse:number;waiting:number;byMemoir:Record<string,{inUse:number;waiting:number}>;}
@@ -75,6 +80,9 @@ export class Dispatcher {
     return this.pending;
   }
   private pass(){
+    const settle=this.options.suspension?.settleRemainingMs()??0;
+    // The one timer: this pass, with its own deadlines, runs when it fires.
+    if(settle>0){this.wake(settle);return;}
     const usable=(memoir:string)=>memoirAvailability(this.engine.store,memoir)?.state!=='unavailable';
     const memoirs=this.options.memoirs.filter(usable),ordinary=this.options.ordinary.filter(usable),deadlines:string[]=[];
     try{this.engine.unsent.idleDue(memoirs);}catch(error){this.options.onError('',error);}
@@ -166,7 +174,10 @@ export class Dispatcher {
   private arm(deadlines:string[]){
     if(this.timer){clearTimeout(this.timer);this.timer=undefined;}
     if(!deadlines.length||this.disposed)return;
-    const delay=Math.min(...deadlines.map(Date.parse))-Date.parse(this.engine.now());
+    this.wake(Math.min(...deadlines.map(Date.parse))-Date.parse(this.engine.now()));
+  }
+  private wake(delay:number){
+    if(this.timer)clearTimeout(this.timer);
     // A passed deadline can end a shared provider retry delay without a
     // resource change, so work refused for that delay tries again then.
     this.timer=setTimeout(()=>{this.timer=undefined;for(const [id,reason] of this.blocked)if(reason==='resource')this.blocked.delete(id);void this.reconcile();},Math.min(Math.max(delay,1),maxDelay));

@@ -21,7 +21,11 @@ Recognized failures are HTTP 408, 429, 500, 502, 503, 504, 520–524 and 529
 reads); the pinned Pi
 adapter's explicit overload or temporary-unavailability error; and trusted fetch
 connection failures such as connection refusal/reset, DNS unavailability and
-connection timeout. An OpenAI Responses error with the pinned adapter's
+connection timeout. The provider SDK's own request deadline is one of these
+timeouts: the SDK enforces it by aborting the request's own controller, so at
+the fetch boundary it is an abort that the session's signal did not ask for,
+recorded as `client_deadline`. An abort the session did ask for (a stopping
+processor) stays an operator stop with no fact. An OpenAI Responses error with the pinned adapter's
 exact “stream ended before a terminal response event” diagnostic also qualifies
 when an HTTP-200 response and opened stream were observed and no terminal event
 was observed. It can retain partial text or tool-call proposals: Pi Durable
@@ -62,9 +66,72 @@ session starts; it does not create a processor restart loop.
 Inference recovery has a thirty-minute elapsed window. Its persisted `startedAt`
 begins at the first failure of the request, survives restart and is not reset by
 another request's success. Exhaustion creates a visible whole-memoir processing
-pause. A lone failing request therefore cannot retry indefinitely.
+pause. A lone failing request therefore cannot retry indefinitely. Time during
+which the processor observed its host suspended is not part of the window (next
+section); on a host that never sleeps the window is thirty minutes of elapsed
+time, as before.
 An arbitrary error string, user abort, unknown allocation, serious incident or
 uncertain tool boundary does not qualify for automatic retry.
+
+## A suspended host
+
+A laptop that sleeps, a paused virtual machine and a process stopped with
+SIGSTOP all freeze the processor while clocks keep running. At the thaw every
+timer is overdue at once, connections are dead and elapsed-time budgets are
+spent, so whatever was in flight fails in a shape that was collected on no
+awake host. Four pauses of one memoir in six days (November 25 to 30, 2026) had
+this one cause and four different shapes. The processor therefore observes the
+suspension itself instead of listing its symptoms (`src/host-suspension.ts`).
+
+A one-second heartbeat runs on the clock Node's timers use. A gap of more than
+ten seconds between two observations is recorded as a suspension. The check is
+also made synchronously whenever the dispatcher or a failing session asks, so a
+failure handled at the thaw, before the heartbeat's own overdue tick, still
+sees it. That clock counts a stopped or frozen process on every system and
+system sleep on macOS. It does not count Linux suspend-to-RAM, where timers do
+not come due during the suspension either. It is not the wall clock: setting
+the clock is never read as a suspension. The observation lives in the
+processor's memory; a suspension while the processor is not running is not
+seen, and that time counts as before.
+
+Three behaviours use it. Each is inert on a host that is never suspended.
+
+- **A request in flight across a suspension is resent.** When a model request
+  fails and a suspension lay between its admission and its failure, or ended
+  less than fifteen seconds before it was admitted (the network is still coming
+  up), the runner adds the trusted fact `host_suspended` to the attempt. That
+  fact makes the failure temporary whatever its shape, after the two checks
+  that always win: an HTTP 401 or 403, and an explicit quota, billing, identity,
+  permission or model diagnosis. The independent proofs are unchanged: a known
+  charge and no dispatched tool are still required before any retry, and the
+  retry resends the same input. A request that fails again on an awake host
+  takes the ordinary path.
+- **Suspended time does not count against the thirty-minute window.** Each
+  failure adds the suspended time observed since the previous failure of the
+  same recovery to `suspendedMs` on the retry record, and the window ends at
+  `startedAt` plus thirty minutes plus that total. A lid closed overnight no
+  longer exhausts a recovery that had thirty seconds of running time; a
+  processor that is awake and failing on schedule still pauses after thirty
+  minutes.
+- **Nothing starts until the process has run for fifteen seconds since the
+  last suspension.** The dispatcher starts and resumes no work during that
+  settle period. A two-second maintenance wake then puts no catalog read, token
+  refresh or model request in flight for the next sleep to cut. A session that
+  was already running continues: its next request can still start inside a
+  short wake, and is covered by the first rule.
+
+A fetch rejected before any response, without an abort by the session, with a
+failure on no list (for example `EPIPE` on a stale socket) now leaves the fact
+`transport_rejected` with the error's name and code when they are short
+identifiers. It is evidence for the administrator and classifies nothing: on
+an awake host such a failure still raises the alarm described above.
+
+Not covered: catalog reads and token refresh keep their own classification, so
+an unlisted failure of the first network call after a long wake can still stop
+the memoir; a connection that dies silently after response headers still waits
+for the body timeout; a processor that is not running observes nothing. Source
+tests freeze a real process (`test/host-suspension-drill.slow.test.ts`); they
+do not establish macOS sleep and wake, which remains installation acceptance.
 
 Authenticated read-only catalog GET failures use the shared resource delay before
 creating a runner, session or usage record. This pre-run lookup has a thirty-minute

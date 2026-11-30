@@ -1,4 +1,5 @@
 import {recordUnexpectedFailure,integrityFailure,unavailableMessage} from './availability.ts';
+import type {HostSuspension} from './host-suspension.ts';
 import type {DollarAccounting} from './dollar-accounting.ts';
 /** Memoir's worker tools, and the checks the runner (durable-runner.ts)
  * applies to their calls and results. */
@@ -332,4 +333,8 @@ export interface RunnerOptions {
    * off and settled as a failed request, and the session is left as a crash
    * leaves it, to resume at the next start. */
   interrupt?:AbortSignal;
+  /** The processor's observation of its own host being suspended. A failed
+   * request that overlapped a suspension is retried, and suspended time does
+   * not count against its recovery window. Absent: today's elapsed-time rule. */
+  suspension?:HostSuspension;
 }

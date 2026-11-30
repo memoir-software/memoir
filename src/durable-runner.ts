@@ -37,7 +37,7 @@ import {ModelInputWriter} from './model-input.ts';
 import {MemoirError,SeriousAlarmError,fail,id,row,digest,type SeriousAlarmHold} from './store.ts';
 import {refusalText} from './refusals.ts';
 import {InferenceNotDispatched,type AttemptFact} from './inference-attempt.ts';
-import {temporaryProviderFailure,nextProviderRetry,retryExhausted,knownProviderFailure,PROVIDER_RECOVERY_MS,clusterFailures,overloadSignal,PROVIDER_CLUSTER_WINDOW_MS,PROVIDER_CLUSTER_FAILURES} from './provider-retry.ts';
+import {temporaryProviderFailure,nextProviderRetry,retryExhausted,recoveryEnds,knownProviderFailure,clusterFailures,overloadSignal,PROVIDER_CLUSTER_WINDOW_MS,PROVIDER_CLUSTER_FAILURES} from './provider-retry.ts';
 import {enrollDogfood,closeDogfood,dogfoodStatus} from './test-feedback.ts';
 import {presentResult,readerNames} from './presentation.ts';
 import {durableFile,durableStorageDirectory} from './durable-files.ts';
@@ -345,7 +345,7 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
   let turn:(()=>void)|undefined;
   const releaseTurn=()=>{const done=turn;turn=undefined;done?.();};
   // The last request that reached the provider, for failure handling.
-  let attempt:{call:string;notDispatched:InferenceNotDispatched|null;facts:AttemptFact[];failed:AssistantMessage|null;admittedRetry:string}|undefined;
+  let attempt:{call:string;notDispatched:InferenceNotDispatched|null;facts:AttemptFact[];failed:AssistantMessage|null;admittedRetry:string;admittedAt:string;admittedOn?:number}|undefined;
   let reserved='';
   // The last refused admission's counts, for the safe halt reason.
   let refusedAdmission:unknown;
@@ -395,7 +395,7 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
     // Only an admitted request releases an inference-attention pause.
     if(r.data.inferenceAttention){delete r.data.inferenceAttention;delete r.data.providerRetry;r.data.pauseReason=null;e.store.put(r);e.tasks.clearProcessingPause(task,run);}
     else e.store.put(r);
-    const current={call,notDispatched:null as InferenceNotDispatched|null,facts:[] as AttemptFact[],failed:null as AssistantMessage|null,admittedRetry,admittedAt:e.now()};attempt=current;
+    const current={call,notDispatched:null as InferenceNotDispatched|null,facts:[] as AttemptFact[],failed:null as AssistantMessage|null,admittedRetry,admittedAt:e.now(),admittedOn:options.suspension?.clock()};attempt=current;
     const onPayload=async(payload:unknown,selected:Model<Api>)=>oneToolCallPayload(await streamOptions?.onPayload?.(payload,selected)??payload,selected.api);
     // A failed request with unknown usage on a subscription route costs zero
     // (D-447); otherwise it is priced from reported usage, or charged the
@@ -629,6 +629,9 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
     onReport:error=>record('durable_report',{message:error instanceof Error?error.message:String(error)})
   };
   const inferenceFailure=(a:NonNullable<typeof attempt>,message:AssistantMessage)=>{
+    // A trusted local observation, recorded with the adapter's facts: this
+    // process was frozen while the attempt was in flight or just before it.
+    if(a.admittedOn!==undefined&&options.suspension?.overlapped(a.admittedOn)&&!a.facts.some(f=>f.type==='host_suspended'))a.facts.push({type:'host_suspended'});
     const failure:Record<string,unknown>={call:a.call,notDispatched:!!a.notDispatched,code:a.notDispatched?.code??null,facts:a.facts,toolDispatches:0};
     e.store.transaction(()=>{
       const r=e.store.get(run)!;
@@ -636,7 +639,10 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
       // A token refresh the identity origin never answered, or a peer's refresh
       // of the shared credentials that outlasted the wait, dispatched nothing.
       const temporary=a.notDispatched?['connection_auth_unavailable','connection_auth_locked'].includes(a.notDispatched.code):temporaryProviderFailure(message,a.facts);
-      const exhausted=retryExhausted(r.data.providerBackoff,e.now());
+      // Time the host was suspended since the last failure of this recovery
+      // does not count against its window.
+      const asleep=r.data.providerBackoff&&options.suspension?options.suspension.suspendedMs(Date.parse(r.data.providerBackoff.at),Date.parse(e.now())):0;
+      const exhausted=retryExhausted(r.data.providerBackoff,e.now(),asleep);
       const recoverable=usage?.state==='known'&&temporary&&!exhausted;
       if(exhausted)failure.recoveryExhausted=true;
       // Only clustered failures delay the whole resource: an explicit overload
@@ -646,9 +652,9 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
         const resource=e.resource(t.data.resource);
       const failures=recoverable?clusterFailures(resource?.data.recentFailures,e.now()):undefined;
       const shared=!!failures&&(failures.length>=PROVIDER_CLUSTER_FAILURES||(a.notDispatched?a.notDispatched.retryAfterMs>0:overloadSignal(message,a.facts)));
-      const retry=recoverable?{...nextProviderRetry(e.now(),r.data.providerBackoff),...(!shared?{scope:'task' as const}:{})}:undefined;
+      const retry=recoverable?{...nextProviderRetry(e.now(),r.data.providerBackoff,asleep),...(!shared?{scope:'task' as const}:{})}:undefined;
       // The identity origin's Retry-After can only lengthen the delay.
-      if(retry&&a.notDispatched?.retryAfterMs)retry.nextRetryAt=new Date(Math.min(Date.parse(retry.startedAt!)+PROVIDER_RECOVERY_MS,Math.max(Date.parse(retry.nextRetryAt),Date.parse(retry.at)+a.notDispatched.retryAfterMs))).toISOString();
+      if(retry&&a.notDispatched?.retryAfterMs)retry.nextRetryAt=new Date(Math.min(recoveryEnds(retry),Math.max(Date.parse(retry.nextRetryAt),Date.parse(retry.at)+a.notDispatched.retryAfterMs))).toISOString();
       if(failures){
         const data:Record<string,unknown>={...resource?.data,available:resource?.data.available??true,recentFailures:failures};
         if(retry&&shared)data.providerRetry=retry;

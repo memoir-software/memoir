@@ -356,14 +356,15 @@ test('a report faulted by the client request deadline before any response can be
  const inference=await connection();
  // Releases up to 8803ac7 recorded no fact when the SDK's own request deadline
  // aborted the fetch (a call the host slept through), and raised the alarm.
- // Dropping the fact recreates that stored record for either release.
+ // Dropping the facts later releases record for a rejected fetch recreates
+ // that stored record.
  const stream:InferenceStream=(model,context,o,observe)=>inference.stream(model,context,{...o,fetch:async()=>{
    calls++;
    if(calls===1)return tool('read',{page:unit.ordinary.root},calls);
    if(calls<=4)return tool('draft_write',{page:null,markdown:markdown('Workshop '+calls,workshopOpening)},calls);
    if(deadline)throw new DOMException('This operation was aborted','AbortError');
    throw new TypeError('fetch failed',{cause:{code:'UNCLASSIFIED'}});
-  }},fact=>{if(fact.type!=='transport_unavailable')observe?.(fact);});
+  }},fact=>{if(!['transport_unavailable','transport_rejected'].includes(fact.type))observe?.(fact);});
  try{
   const result=await runWorker(e,task,{...options,stream});
   assert.equal(result.state,'fault');

@@ -4,8 +4,11 @@ Two per-user LaunchAgents keep the reader and processor independent of a termina
 or AI app. This is a logged-in user's service in `gui/UID`, not a root daemon.
 Logout stops it; enabled jobs return at login. While the Mac sleeps it cannot
 serve calls. On wake intact processes resume, using the existing durable work,
-deadlines and committed-change recovery. There is no wake watcher or keep-awake
-helper. Native sleep/wake, desktop closure and provider acceptance must be
+deadlines and committed-change recovery. The processor notices that it was
+suspended: a request the sleep interrupted is resent, the time asleep does not
+count against its recovery window, and nothing new starts in a wake of a few
+seconds ([a suspended host](provider-recovery.md#a-suspended-host)). There is
+no wake watcher or keep-awake helper. Native sleep/wake, desktop closure and provider acceptance must be
 observed on the actual installation; source tests do not establish them.
 
 The first supported policy is conservative: only a clean processor

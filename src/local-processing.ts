@@ -1,4 +1,5 @@
 import {validDollarAccounting,USD_BASIS,type DollarAccounting} from './dollar-accounting.ts';
+import {HostSuspension} from './host-suspension.ts';
 /** Foreground-only local composition. Durable records own work; filesystem
  * notifications are disposable hints checked against committed SQLite state. */
 import {existsSync,renameSync,watch,writeFileSync,type FSWatcher} from 'node:fs';
@@ -98,8 +99,12 @@ export class LocalProcessing {
   private closed=false;
   private initiallyReconciled=false;
   private readonly durable:DurableHost;
-  constructor(directory:string,config:ProcessingConfig,execute:ExecuteWorker,options:{unitHostState:string;onHold?:(held:HeldTask)=>void;testMode?:boolean;feedback?:unknown;feedbackTransport?:unknown}){
+  /** Sleep, a paused machine or SIGSTOP: observed here, used by the dispatcher
+   * and by each session's failure handling. */
+  readonly suspension:HostSuspension;private readonly ownsSuspension:boolean;
+  constructor(directory:string,config:ProcessingConfig,execute:ExecuteWorker,options:{unitHostState:string;onHold?:(held:HeldTask)=>void;testMode?:boolean;feedback?:unknown;feedbackTransport?:unknown;suspension?:HostSuspension}){
     this.config=parseProcessingConfig(config);this.execute=execute;this.onHold=options?.onHold;
+    this.ownsSuspension=!options?.suspension;this.suspension=options?.suspension??new HostSuspension();
     if(options?.feedback||options?.feedbackTransport)fail('unit_processing_feedback_unsupported');
     requireCallCeilings(this.config.limits);
     if(!options?.unitHostState)fail('host_state_missing');
@@ -147,7 +152,7 @@ export class LocalProcessing {
       this.stopped=new Promise(resolve=>{this.stoppedResolve=resolve;});
       this.dispatcher=new Dispatcher(engine,{memoirs:[...this.memoirs],ordinary:this.ordinaryMemoirs,
         capacity:this.parallelTurns,perMemoir:this.perMemoirLimit,orphans,run:(task,resumeRun)=>this.run(task,resumeRun),onError:(task,error)=>this.error(task,error),
-        onLoad:()=>this.loadChanged()});
+        onLoad:()=>this.loadChanged(),suspension:this.suspension});
       this.loadPath=join(status.directory,LOAD_FILE);
       this.loadBeat=setInterval(()=>this.writeLoad(),loadHeartbeat);this.loadBeat.unref?.();
       // Subscribe before the initial snapshot/reconciliation. A coalesced/lost
@@ -162,7 +167,7 @@ export class LocalProcessing {
       this.version=engine.store.db.prepare('PRAGMA data_version').get()!.data_version;
       this.recovery=setInterval(()=>{void this.checkChanges().catch(e=>this.error('',e));},config.limits.recoveryIntervalMs);
       if(config.limits.durationMs!==null)this.deadline=setTimeout(()=>this.stop('duration_limit'),config.limits.durationMs);
-    }catch(error){this.dispatcher?.dispose();if(this.loadBeat)clearInterval(this.loadBeat);this.watcher?.close();this.hostWatcher?.close();engine?.close();this.host?.close();this.releaseOwner();throw error;}
+    }catch(error){if(this.ownsSuspension)this.suspension.stop();this.dispatcher?.dispose();if(this.loadBeat)clearInterval(this.loadBeat);this.watcher?.close();this.hostWatcher?.close();engine?.close();this.host?.close();this.releaseOwner();throw error;}
   }
   /** Rewrites the load snapshot when it changed, at most every two seconds. */
   private loadChanged(){
@@ -234,7 +239,7 @@ export class LocalProcessing {
       // even if the operator stops enrolling newly created work.
       testMode:record.data.required.includes('sys_testing'),
       ...(this.config.accounting.kind==='api-equivalent'?{dollarAccounting:this.config.accounting}:this.parallelTurns>1?{callAllocationBound:this.config.accounting.microdollars}:{}),
-      durable:this.durable,interrupt:this.interruption.signal,
+      durable:this.durable,interrupt:this.interruption.signal,suspension:this.suspension,
       acquireStartup:()=>this.acquireTurn(false),acquireCall:async()=>{
         if(this.config.limits.maxCallsPerRun!==null&&admitted>=this.config.limits.maxCallsPerRun){this.stop('per_run_call_limit');throw new MemoirError('resource_pause','Configured per-run bound reached.');}
         const release=await this.acquireTurn(true);admitted++;return release;
@@ -318,6 +323,8 @@ export class LocalProcessing {
   stop(reason='operator_stop'){
     if(this.stopReason)return;this.stopReason=reason;
     this.dispatcher?.dispose();if(this.loadTimer)clearTimeout(this.loadTimer);if(this.loadBeat)clearInterval(this.loadBeat);
+    // The monitor keeps observing until close: a request cut off while the
+    // processor stops is still settled by its session.
     this.watcher?.close();this.hostWatcher?.close();if(this.recovery)clearInterval(this.recovery);if(this.deadline)clearTimeout(this.deadline);if(this.hint)clearTimeout(this.hint);
     this.engine.pauseProcessing();this.pump();this.stoppedResolve();
     this.interruptTimer=setTimeout(()=>this.interruption.abort(),stopLimits.interruptAfterMs);this.interruptTimer.unref?.();
@@ -347,5 +354,5 @@ export class LocalProcessing {
       accounting:this.config.accounting,elapsedMs:performance.now()-this.started,cpuMicros:process.cpuUsage(this.cpu),rssBytes:process.memoryUsage().rss,
       io:{reads:usage.fsRead-this.usage.fsRead,writes:usage.fsWrite-this.usage.fsWrite},store:{reads:this.engine.store.reads,writes:this.engine.store.writes}};
   }
-  async close(){if(this.closed)return;this.stop('closed');await this.settle();clearTimeout(this.interruptTimer);this.engine.close();this.host?.close();this.releaseOwner();this.closed=true;}
+  async close(){if(this.closed)return;this.stop('closed');await this.settle();clearTimeout(this.interruptTimer);if(this.ownsSuspension)this.suspension.stop();this.engine.close();this.host?.close();this.releaseOwner();this.closed=true;}
 }
