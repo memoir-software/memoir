@@ -1,6 +1,8 @@
-/** What a read costs an outside assistant (Manual, Reading: II.3): a
- * withheld read and a find match say how much is still to deliver. Workers
- * keep their results. */
+/** What a read costs an outside assistant, and a page with its required
+ * pages in one result when the assistant asks for that (Manual, Reading:
+ * II.3). A withheld read and a find match say how much is still to deliver;
+ * read_with_preparation delivers it in one protected call. Workers and plain
+ * read keep one page per call. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {Engine} from '../src/engine/core.ts';
@@ -93,6 +95,7 @@ test('workers keep their withheld result: sizes and a total, no reason, one page
   assert.deepEqual(direct,{status:'withheld',missing:[{id:m.index,title:'Index',proseCharacters:size(m.index)},{id:labels,title:'Labels',proseCharacters:size(labels)}],
     nextRead:{operation:'read',arguments:{page:m.index}},remainingDelivery:{pages:3,proseCharacters:size(m.index)+size(labels)+size(shipping)}});
   const tools=workerTools(e,w.token,'report');
+  assert.equal(tools.some(tool=>tool.name==='read_with_preparation'),false,'the bundle is not a worker tool');
   const out=JSON.parse(((await tools.find(tool=>tool.name==='read')!.execute(key(),{page:'shipping'} as any)).content[0] as {text:string}).text);
   assert.deepEqual(out.missing.map((p:any)=>Object.keys(p).sort()),[['page','proseCharacters','title'],['page','proseCharacters','title']]);
   const found=JSON.parse(((await tools.find(tool=>tool.name==='find')!.execute(key(),{query:'labelled crates'} as any)).content[0] as {text:string}).text);
@@ -134,7 +137,7 @@ test('a corrupt published parent edge among find matches omits that match\'s tot
   assert.equal(o.call('read',{page:'shipping'}).isError,true);assert.ok(halted());
 });
 
-test('find in the owner\'s private editor memory counts that memory\'s own index',async t=>{
+test('find in the owner\'s private editor memory counts that memory\'s own index, and its pages arrive together on request',async t=>{
   const f=fixture(t),{e,m}=f,editorIndex=e.store.get(m.editor)!.data.index;
   const alter=(id:string,change:any)=>{const p=e.store.get(id)!;Object.assign(p.data,change);p.data.revision=contentRevision(p.data);e.store.put(p);};
   const child='p_'+key().replaceAll('-',''),p:any={id:child,memoir:m.editor,parent:editorIndex,title:'Private reasoning',name:'private-reasoning',body:'Fictional private maintenance reasoning about kiln scheduling.',requires:[],links:[],revision:'',updated:'2026-11-30'};
@@ -149,4 +152,147 @@ test('find in the owner\'s private editor memory counts that memory\'s own index
   const withheld=json(await call('read',{memoir:aux,page:'private-reasoning'}));
   assert.deepEqual(withheld.remainingDelivery,match.remainingDelivery);
   assert.deepEqual(withheld.missing,[{memoir:aux,page:'index',proseCharacters:size(editorIndex),because:{relation:'parent',of:'private-reasoning'}}]);
+  const bundle=text(await call('read_with_preparation',{memoir:aux,page:'private-reasoning'}));
+  assert.deepEqual([...bundle.matchAll(/^(\w+) read: read\((.+)\)$/gm)].map(match=>[match[1],JSON.parse(match[2])]),
+    [['Preparation',{memoir:aux,page:'index'}],['Requested',{memoir:aux,page:'private-reasoning'}]]);
+  assert.ok(bundle.indexOf('Fictional editor context')<bundle.indexOf('kiln scheduling'));
+  assert.deepEqual(credits(e,[editorIndex,child]),[1,1]);
+});
+
+test('read_with_preparation delivers a page\'s unread required pages in order, then the page, each as its own read',t=>{
+  const f=fixture(t),{e,m,labels,shipping}=f,o=outside(e,f.reader.token);
+  const bundle=o.call('read_with_preparation',{page:'shipping'});assert.equal(bundle.isError,undefined,text(bundle));
+  const body=text(bundle),calls=[...body.matchAll(/^(\w+) read: read\((.+)\)$/gm)];
+  assert.deepEqual(calls.map(match=>[match[1],JSON.parse(match[2])]),[['Preparation',{memoir:'memoir',page:'index'}],['Preparation',{memoir:'memoir',page:'labels'}],['Requested',{memoir:'memoir',page:'shipping'}]]);
+  // Each page is whole and exactly what its own read delivers, in dependency order.
+  const alone=outside(e,f.reader.token),pages=['index','labels','shipping'].map(page=>text(alone.call('read',{page})));
+  assert.equal(body,pages.map((page,i)=>`${calls[i][0]}\n\n${page}`).join('\n\n'));
+  assert.equal(body.includes('deliveredPreparation'),false);assert.doesNotMatch(body,/\b[mp]_[0-9a-f]{32}\b/);
+  assert.deepEqual(json(o.call('preparation',{page:'shipping'})).map((p:any)=>[p.page,p.delivered]),[['index',true],['labels',true],['shipping',true]]);
+  // One credit, one usage row and one delivery event per page and context.
+  assert.deepEqual(credits(e,[m.index,labels,shipping]),[2,2,2]);
+  for(const page of [m.index,labels,shipping]){assert.equal(reads(e,page),2,'one counted read per page in each of the two contexts');assert.equal(delivered(e,page),2);}
+  // Asked again, nothing is missing: the page alone, still led by its call.
+  const again=text(o.call('read_with_preparation',{page:'shipping'}));
+  assert.equal(again,`${calls[2][0]}\n\n${pages[2]}`);assert.equal(reads(e,shipping),3);assert.equal(reads(e,labels),2);
+  // Plain read is unchanged: one page, no leading line.
+  assert.equal(text(o.call('read',{page:'shipping'})),pages[2]);
+});
+
+test('a parent changed since the target was read is delivered again before the target',t=>{
+  const f=fixture(t),{e,m,labels,shipping}=f,o=outside(e,f.reader.token);
+  for(const page of ['index','labels','shipping'])assert.equal(o.call('read',{page}).isError,undefined);
+  revise(e,m.memoir,labels,'shipping marks.','shipping marks and their colours.');
+  const withheld=json(o.call('read',{page:'shipping'}));
+  assert.deepEqual(withheld.missing.map((p:any)=>[p.page,p.changed,p.because.of]),[['labels',true,'shipping']]);
+  assert.equal(withheld.missing[0].proseCharacters,proseLength(e.store.get(labels)!.data.body));
+  const body=text(o.call('read_with_preparation',{page:'shipping'}));
+  assert.deepEqual([...body.matchAll(/^\w+ read: read\((.+)\)$/gm)].map(match=>JSON.parse(match[1]).page),['labels','shipping']);
+  assert.match(body,/shipping marks and their colours/);assert.doesNotMatch(body,/# memoir \/ index/);
+  assert.equal(json(o.call('preparation',{page:'shipping'})).every((p:any)=>p.delivered),true);
+});
+
+test('pages too large for one result deliver nothing: the plain read\'s list, its sizes and one sentence',t=>{
+  const f=fixture(t),{e,m,labels,shipping,size}=f,o=outside(e,f.reader.token);
+  // A retained oversized parent: larger than one result leaves room for.
+  const parent=e.store.get(labels)!;parent.data.body+='\n\n'+'Fictional retained detail. '.repeat(8000);parent.data.revision=contentRevision(parent.data);e.store.put(parent);
+  assert.ok(size(labels)>pageHeadroom-8192);
+  const before=[credits(e,[m.index,labels,shipping]),reads(e,m.index),delivered(e,m.index)];
+  const plain=json(o.call('read',{page:'shipping'})),answer=o.call('read_with_preparation',{page:'shipping'});
+  assert.equal(answer.isError,undefined);
+  const {message,...rest}=json(answer);
+  assert.deepEqual(rest,plain);assert.equal(rest.remainingDelivery.proseCharacters,size(m.index)+size(labels)+size(shipping));
+  assert.equal(message,'These pages together are too large for one result, so none was delivered; read them one at a time.');
+  assert.deepEqual([credits(e,[m.index,labels,shipping]),reads(e,m.index),delivered(e,m.index)],before,'no credit, usage row or event survives');
+  // One at a time still works, including the oversized page itself.
+  for(const page of ['index','labels','shipping'])assert.equal(o.call('read',{page}).isError,undefined);
+});
+
+test('read_with_preparation refuses system pages and offers its exact arguments and teaching page',async t=>{
+  const f=fixture(t),{e}=f,bridge=new ConnectionBridge(e,{name:'memoir',credential:f.reader.token}),context=key();
+  const tool=new MemoirTool({list:async()=>({tools:bridge.list()}),call:(name,args,context,key)=>bridge.callAsync(name,args,context,key)});
+  assert.equal((await tool.call('startup',{indexes:false},context,key())).isError,undefined);
+  const before=Number(e.store.db.prepare('SELECT COUNT(*) n FROM credits').get()!.n);
+  const refused=await tool.call('read_with_preparation',{memoir:'system',page:'commands'},context,key()),detail=json(refused);
+  assert.equal(refused.isError,true);assert.equal(detail.error,'invalid_arguments');assert.match(detail.message,/^read_with_preparation reads ordinary memoir pages\. Read a system page with read\. Nothing was done\./);
+  assert.deepEqual(detail.teaching,{memoir:'system',page:'commands'});
+  assert.equal(Number(e.store.db.prepare('SELECT COUNT(*) n FROM credits').get()!.n),before,'nothing was credited');
+  const help=json(await tool.call('help',{command:'read_with_preparation'},context,key()));
+  assert.deepEqual([help.command,Object.keys(help.arguments),help.required,help.teaching],['read_with_preparation',['page','memoir'],['page','memoir'],{memoir:'system',page:'commands'}]);
+  for(const extra of [{document:'editorial-rules'},{revision:'r-abc123'}])
+    assert.equal(json(await tool.call('read_with_preparation',{memoir:'memoir',page:'shipping',...extra},context,key())).error,'invalid_arguments');
+  assert.equal(bridge.list().find(t=>t.name==='read_with_preparation')!._meta!['anthropic/maxResultSizeChars'],pageHeadroom);
+});
+
+/** The command API and an in-process client in front of it, as a host uses them. */
+function served(f:ReturnType<typeof fixture>,token=f.reader.token) {
+  const api=createCommandApi(f.e),requests:CommandRequest[]=[];
+  const backend:CommandBackend={contract:async()=>api.discover(token),command:async request=>{requests.push(JSON.parse(JSON.stringify(request)));return JSON.parse(JSON.stringify(await api.command(token,request)));}};
+  return {api,requests,backend,client:new MemoirClient([{name:'memoir',backend}])};
+}
+const contextOf=(r:any)=>/Context ID: (c-[a-z0-9]+)/.exec(text(r))![1];
+
+test('through the command API and client: sizes on a withheld read, then one protected bundle',async t=>{
+  const f=fixture(t),{e,m,labels,shipping,size}=f,s=served(f),{client}=s;
+  const c=contextOf(await client.call({command:'startup',arguments:{indexes:false}}));
+  const call=(command:string,args:any)=>client.call({command,context:c,arguments:{memoir:'memoir',...args}});
+  for(const page of ['index','labels','shipping'])assert.equal((await call('read',{page})).isError,undefined);
+  revise(e,m.memoir,labels,'shipping marks.','shipping marks and their colours.');
+  const withheld=json(await call('read',{page:'shipping'}));
+  assert.deepEqual(withheld,{status:'withheld',missing:[{memoir:'memoir',page:'labels',proseCharacters:size(labels),because:{relation:'parent',of:'shipping'},changed:true}],
+    remainingDelivery:{pages:2,proseCharacters:size(labels)+size(shipping)},nextRead:{operation:'read',arguments:{memoir:'memoir',page:'labels'}}});
+  const found=json(await call('find',{query:'labelled crates'}));
+  assert.deepEqual(found.matches.find((p:any)=>p.page==='shipping').remainingDelivery,withheld.remainingDelivery);
+  // Plain reads and searches retain no response.
+  assert.equal(e.store.list('client-call').filter(r=>['read','find'].includes(r.data.command)).length,0);
+  const bundle=await call('read_with_preparation',{page:'shipping'});
+  assert.deepEqual([...text(bundle).matchAll(/^\w+ read: read\((.+)\)$/gm)].map(match=>JSON.parse(match[1]).page),['labels','shipping']);
+  assert.doesNotMatch(text(bundle),/Recovered|Retried/);
+  assert.equal(e.store.list('client-call').filter(r=>r.data.command==='read_with_preparation'&&r.data.packet).length,1,'the bundle retains its whole response');
+  assert.equal((await call('read',{page:'shipping'})).isError,undefined);
+});
+
+test('a repeated bundle request replays its packet and reads nothing again; the next request receives it first',async t=>{
+  const f=fixture(t),{e,m,labels,shipping}=f,api=createCommandApi(e),token=f.reader.token;
+  const started=await api.command(token,{contract:api.contract(),alias:'memoir',requestId:'start',input:{command:'startup',arguments:{indexes:false}},received:[]});
+  const request:CommandRequest={contract:api.contract(),alias:'memoir',requestId:'bundle',acknowledge:'start',received:[],input:{command:'read_with_preparation',context:started.context,arguments:{memoir:'memoir',page:'shipping'}}};
+  assert.equal(repeatableRead(request.input),false,'an unknown command is protected on every client and server');
+  const plain=(value:any)=>JSON.parse(JSON.stringify(value));
+  const state=()=>[credits(e,[m.index,labels,shipping]),[m.index,labels,shipping].map(page=>reads(e,page)),[m.index,labels,shipping].map(page=>delivered(e,page))];
+  const first=await api.command(token,request);
+  assert.equal(first.result.isError,undefined,text(first.result));assert.match(text(first.result),/# memoir \/ shipping/);
+  assert.deepEqual(state(),[[1,1,1],[1,1,1],[1,1,1]]);
+  // A lost answer: the same request ID returns the identical whole packet.
+  const replayed=await createCommandApi(e).command(token,request);
+  assert.deepEqual(replayed,plain(first));assert.deepEqual(state(),[[1,1,1],[1,1,1],[1,1,1]],'the replay runs nothing and counts no read');
+  // Had it run again it would have skipped the credited parents: only the target.
+  assert.match(text(replayed.result),/# memoir \/ index[\s\S]*# memoir \/ labels[\s\S]*# memoir \/ shipping/);
+  // A different request that does not acknowledge the bundle receives the stored result, and does not run.
+  const next=await api.command(token,{contract:api.contract(),alias:'memoir',requestId:'next',acknowledge:'start',received:[],input:{command:'contribute',context:started.context,arguments:{memoir:'memoir',text:'Not added yet.',sources:'own account'}}});
+  assert.deepEqual(next,plain(first));assert.equal(e.store.list('unsent_items').length,0);
+  // A plain read of the same deep page in a fresh context is withheld without bodies and retains nothing.
+  const other=await api.command(token,{contract:api.contract(),alias:'memoir',requestId:'start-2',input:{command:'startup',arguments:{indexes:false}},received:[]});
+  const calls=e.store.list('client-call').length;
+  const withheld=await api.command(token,{contract:api.contract(),alias:'memoir',requestId:'plain',acknowledge:'start-2',received:[],input:{command:'read',context:other.context,arguments:{memoir:'memoir',page:'shipping'}}});
+  assert.equal(JSON.parse(text(withheld.result)).status,'withheld');assert.doesNotMatch(text(withheld.result),/Labels explain|Shipping uses/);
+  assert.equal(e.store.list('client-call').length,calls);assert.equal(repeatableRead({command:'read'}),true);
+  assert.equal(e.store.get(clientCallKey(token,'memoir','plain')),undefined);
+});
+
+test('a failure after the bundle\'s reads leaves no credit and no reservation, and the request then runs once',async t=>{
+  const f=fixture(t),{e,m,labels,shipping}=f,api=createCommandApi(e),token=f.reader.token;
+  const started=await api.command(token,{contract:api.contract(),alias:'memoir',requestId:'start',input:{command:'startup',arguments:{indexes:false}},received:[]});
+  const request:CommandRequest={contract:api.contract(),alias:'memoir',requestId:'bundle',acknowledge:'start',received:[],input:{command:'read_with_preparation',context:started.context,arguments:{memoir:'memoir',page:'shipping'}}};
+  const state=()=>e.store.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()
+    .map(({name})=>[name,e.store.db.prepare(`SELECT * FROM "${String(name).replaceAll('"','""')}"`).all()]);
+  const before=state();let read=false;
+  const original=e.store.put.bind(e.store),mock=t.mock.method(e.store,'put',(value:any)=>{
+    if(value.kind==='client-call'&&value.data.packet?.requestId==='bundle'){read=/# memoir \/ shipping/.test(text(value.data.packet.result));throw new MemoirError('fixture_failure','fixture_failure');}
+    return original(value);
+  });
+  await assert.rejects(api.command(token,request),/fixture_failure/);mock.mock.restore();
+  assert.equal(read,true,'the reads had completed');assert.deepEqual(state(),before,'credits, usage rows, events and the reservation are all undone');
+  const completed=await createCommandApi(e).command(token,request);
+  assert.match(text(completed.result),/# memoir \/ index[\s\S]*# memoir \/ labels[\s\S]*# memoir \/ shipping/);
+  assert.deepEqual(credits(e,[m.index,labels,shipping]),[1,1,1]);
 });

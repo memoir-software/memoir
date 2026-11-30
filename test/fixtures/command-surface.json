@@ -11,6 +11,7 @@
     "failure_notices",
     "archives",
     "read",
+    "read_with_preparation",
     "preparation",
     "find",
     "page_history",
@@ -38,6 +39,7 @@
     "failure_notices",
     "archives",
     "read",
+    "read_with_preparation",
     "preparation",
     "find",
     "page_history",
@@ -71,6 +73,7 @@
     "failure_notices",
     "archives",
     "read",
+    "read_with_preparation",
     "preparation",
     "find",
     "page_history",
@@ -99,6 +102,7 @@
     "failure_notices",
     "archives",
     "read",
+    "read_with_preparation",
     "preparation",
     "find",
     "page_history",
@@ -365,6 +369,33 @@
         ]
        },
        "revision": {
+        "type": "string",
+        "minLength": 1
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     },
+     "_meta": {
+      "anthropic/maxResultSizeChars": 200000
+     }
+    }
+   ],
+   "read_with_preparation": [
+    {
+     "name": "read_with_preparation",
+     "description": "Deliver one named page after its unread or changed required pages, in order, in one result: each page whole, led by its own read call, the named page last. Plain read stays the default: one page at a time lets you reconsider after each.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "page",
+       "memoir"
+      ],
+      "properties": {
+       "page": {
         "type": "string",
         "minLength": 1
        },

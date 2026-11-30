@@ -9,7 +9,7 @@ to decide when a change also needs broader coverage.
 
 | Behavior | Tests to run or extend |
 | --- | --- |
-| A fresh reader receives whole authorized pages after required preparation. | [Preparation delivery](../test/preparation-delivery.test.ts) for read credit and withheld pages. [Instruction delivery](../test/instruction-delivery.test.ts) for the information a worker actually receives at each step. |
+| A fresh reader receives whole authorized pages after required preparation. | [Preparation delivery](../test/preparation-delivery.test.ts) for read credit and withheld pages. [Reading cost](../test/reading-cost.test.ts) for what an outside read or search says is still to deliver, and a page with its required pages in one result. [Instruction delivery](../test/instruction-delivery.test.ts) for the information a worker actually receives at each step. |
 | A source-backed report is saved once and can be found and checked later. | [Sending and readback](../test/e2e-0.2-sending.test.ts) for the path through the outside tools and a fresh reader. [Session reports](../test/session-report.test.ts) for reconciliation, confirmation and reopening. [Source passages](../test/source-passages.test.ts) for exact text and fresh evidence receipts. |
 | Other accounts and connected memoirs only receive what they may read. | [Session reports](../test/session-report.test.ts) for local account boundaries. [Connected worker reads](../test/worker-chains.test.ts) for separate services, revocation and recovery. |
 | Independent review applies to the exact proposed changes. | [Structural companions](../test/structural-companions.test.ts) for policy changes and approval freshness. [Review snapshots](../test/native-review-snapshots.test.ts) for retained frozen content. |
