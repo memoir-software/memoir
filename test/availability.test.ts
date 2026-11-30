@@ -178,7 +178,7 @@ for(const second of [503,null])test(`the same task meeting a second catalog outa
   const scheduled=e.store.db.prepare("SELECT data FROM events WHERE subject=? AND type='catalog_retry_scheduled'").all(task).map(r=>JSON.parse(String(r.data)));
   assert.deepEqual(scheduled.map(s=>[s.status,s.at]),[[503,'2026-01-01T00:00:00.000Z'],[second,new Date(now).toISOString()]]);
   assert.equal(memoirAvailability(e.store,f.m.memoir),null);
-  // A failure met while the new delay is pending neither extends nor repeats it.
+  // While the new delay is pending the task is refused at admission, before any read.
   now+=10;const before=JSON.stringify(e.resource('simulation')!.data.providerRetry);
   await assert.rejects(run(),code('resource_pause'));
   assert.equal(JSON.stringify(e.resource('simulation')!.data.providerRetry),before);
@@ -203,7 +203,7 @@ test('a catalog read that fails after a released exhaustion pauses the memoir ag
   assert.deepEqual(plan.blockers,[]);
   assert.equal(e.tasks.releaseIncident(incident,plan.review,{processesStopped:true,causeRepaired:true,evidence:'PRIVATE: fictional network repaired.'},crypto.randomUUID()).status,'resolved');
   assert.equal(memoirAvailability(e.store,f.m.memoir),null);
-  // Only a successful model call ends a recovery window: the release leaves it spent.
+  // The release leaves the spent record as it is.
   now+=3600000;status=null;
   await assert.rejects(run(),code('processing_paused'));
   assert.equal(memoirAvailability(e.store,f.m.memoir)?.state,'processing_paused');

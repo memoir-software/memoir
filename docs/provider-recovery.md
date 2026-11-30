@@ -216,8 +216,9 @@ admitted retry time: a task that met a second outage after a success had
 cleared the first delay was given the first outage's outcome, so no delay was
 written and no attempt counted, and a different status failed the read with
 `operation_key_reused`. An administrator's release
-of an exhausted catalog recovery does not reopen its window: until a model
-call succeeds, the next failed read pauses the memoir again.
+of an exhausted catalog recovery leaves the spent record as it is: the next
+failed read pauses the memoir again, unless a model call has cleared the
+record by succeeding, or replaced it by a clustered failure, since.
 A successful inference response clears the backoff it observed when admitted; a late success
 from a call already in flight cannot clear a newer failure’s delay. Other resource and funding checks still
 apply. The processor's existing call, invocation and duration limits still bound
