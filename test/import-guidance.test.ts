@@ -52,7 +52,7 @@ test('delivered import examples add their supporting evidence, reuse its source 
   Function('source','contribute','send',examples[0])(
    (args:any)=>results.push(call('source',args)),(args:any)=>results.push(call('contribute',args)),(args:any)=>results.push(call('send',args)));
   const [added,item,sent]=results;
-  assert.deepEqual(added,{source:1});assert.deepEqual(item,{item:1});
+  assert.deepEqual(added,{source:1});assert.deepEqual(item,{item:1,sources:[1]});
   assert.equal(sent.batches.length,1);assert.equal(sent.batches[0].kind,'report');
   const first=e.store.get(sent.batches[0].batch)!,source=first.data.sources[0];
   const denied=b.call('source_read',{memoir:'personal',source},'main',crypto.randomUUID());
@@ -62,8 +62,8 @@ test('delivered import examples add their supporting evidence, reuse its source 
   // Another context's unsent item never joins this context's batch.
   for(const page of ['index','external'])call('read',{memoir:'system',page},'earlier');
   call('read',{memoir:'personal',page:'index'},'earlier');
-  call('contribute',{memoir:'personal',text:'Separate unsent concern.'},'earlier');
-  call('contribute',{memoir:'personal',text:'Preserve the grant-letter instruction as part of grant preparation.'});
+  call('contribute',{memoir:'personal',text:'Separate unsent concern.',sources:'own account'},'earlier');
+  call('contribute',{memoir:'personal',text:'Preserve the grant-letter instruction as part of grant preparation.',sources:[1]});
   call('source',{memoir:'personal',title:"Fictional owner's message, 2026-10-12",excerpt:'Grant letters should also explain the requested research clearly.'});
   const second=call('send',{memoir:'personal'});
   assert.deepEqual(second.batches.map((p:any)=>[p.kind,p.items]),[['report',[2]]]);

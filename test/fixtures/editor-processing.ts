@@ -34,7 +34,7 @@ export function editorCycleExecutor(f:EditorCycle,options:Pick<NonNullable<Param
     c=>({name:'task_wait',arguments:{task:result(c,'publication_review').reviewers[0]}}),
     c=>({name:'publication_commit',arguments:{token:result(c,'publication_review').token}}),
     c=>({name:'task_inspect',arguments:{task:result(c,'publication_review').reviewers[0]}}),
-    call('source',{memoir,title:'Fictional editor investigation',excerpt:learned}),call('contribute',{memoir,text:learned,pages:[f.privateIndex]}),call('send',{}),
+    call('source',{memoir,title:'Fictional editor investigation',excerpt:learned}),call('contribute',{memoir,text:learned,pages:[f.privateIndex],sources:[1]}),call('send',{}),
     c=>({name:'wait',arguments:{batch:result(c,'send').batches[0].batch}}),
     call('read',{page:f.privateIndex}),
     call('task_finish',{outcome:'success',completion:'Clarified the index after independent review and saved the editorial judgment privately.'})];

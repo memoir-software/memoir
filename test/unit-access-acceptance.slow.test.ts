@@ -78,7 +78,7 @@ test('real CLI grant loads in the standard client; replacement revokes old HTTP 
     const page=await client.call({command:'read',context,arguments:{memoir:'workshop',page:'index'}});assert.equal(page.isError,undefined,JSON.stringify(page));
     const privatePage=await client.call({command:'read',context,arguments:{memoir:'workshop-editor-memory',page:'index'}});assert.equal(privatePage.isError,true);
     const contribution='Fictional retained contribution before credential replacement.';
-    const memory=await client.call({command:'contribute',context,arguments:{memoir:'workshop',text:contribution}});assert.equal(memory.isError,undefined,JSON.stringify(memory));
+    const memory=await client.call({command:'contribute',context,arguments:{memoir:'workshop',text:contribution,sources:'own account'}});assert.equal(memory.isError,undefined,JSON.stringify(memory));
     const contributions=e.store.list('unsent_items',{memoir:initial.memoir});assert.equal(contributions.length,1);assert.equal(contributions[0].actor,granted.result.credential);
     assert.deepEqual(contributions[0].data.items.map((item:any)=>({kind:item.kind,text:item.text,pages:item.pages})),[{kind:'report',text:contribution,pages:[]}]);
     assert.equal(contributions[0].data.context,contributions[0].parent);

@@ -106,7 +106,7 @@ test('imported memory uses fresh credentials through MCP client restart, configu
       assert.equal(error(await read(role,'renamed')),'context_unknown','changed connections cannot reuse old reading contexts');
       contexts[role]=await preparedClientContext({call:input=>call(base,auth[role].access_token,{...input,arguments:{indexes:false}})},[]);
       const before=e.store.list('unsent_items').concat(e.store.list('batch'),e.store.list('publication'));
-      const unprepared=await call(base,auth[role].access_token,{command:'contribute',context:contexts[role],arguments:{memoir:'renamed',text:'This must remain unsubmitted.'}});assert.equal(error(unprepared),'memoir_preparation');
+      const unprepared=await call(base,auth[role].access_token,{command:'contribute',context:contexts[role],arguments:{memoir:'renamed',text:'This must remain unsubmitted.',sources:'own account'}});assert.equal(error(unprepared),'memoir_preparation');
       assert.deepEqual(e.store.list('unsent_items').concat(e.store.list('batch'),e.store.list('publication')),before);
       assert.equal((await read(role,'renamed')).isError,undefined);
     }

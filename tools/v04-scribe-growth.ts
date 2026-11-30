@@ -210,8 +210,8 @@ export async function runScribeGrowth(output:string,fixturePath:string,runtimePa
       try{
         const context=await preparedClientContext({call},['workshop']);
         if(input.source)await call({command:'source',context,arguments:{memoir:'workshop',...input.source}});
-        await call({command:'contribute',context,arguments:{memoir:'workshop',text:input.text,...(input.pages?{pages:input.pages}: {})}});
-        for(const text of input.reports??[])await call({command:'contribute',context,arguments:{memoir:'workshop',text}});
+        await call({command:'contribute',context,arguments:{memoir:'workshop',text:input.text,...(input.pages?{pages:input.pages}: {}),sources:input.source?[1]:'own account'}});
+        for(const text of input.reports??[])await call({command:'contribute',context,arguments:{memoir:'workshop',text,sources:'own account'}});
         launched=launch(e,unit.memoir,await call({command:'send',context,arguments:{memoir:'workshop'}}));
       }finally{client.close();}
       if(input.debrief){const task=e.store.get(launched.task)!;task.data.assignment+=' Before finishing, use task_scratchpad to record a short debrief: what guided your choices, what work you left unresolved, and which tools or instructions helped or hindered you. Report actual experience, not intended behavior.';e.store.put(task);}

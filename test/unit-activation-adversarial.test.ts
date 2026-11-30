@@ -111,7 +111,7 @@ async function publish(f:Awaited<ReturnType<typeof fixture>>){
   try{
     const c=await preparedContext(client);
     okay(await client.call({command:'source',context:c,arguments:{memoir:'workshop',title:'Fictional calibration',excerpt:calibration}}));
-    okay(await client.call({command:'contribute',context:c,arguments:{memoir:'workshop',text:'Remember the calibration log’s instrument identification and its stated evidence limitations for future checks.'}}));
+    okay(await client.call({command:'contribute',context:c,arguments:{memoir:'workshop',text:'Remember the calibration log’s instrument identification and its stated evidence limitations for future checks.',sources:[1]}}));
     okay(await client.call({command:'send',context:c,arguments:{memoir:'workshop'}}));
     const batch=e.store.list('batch',{memoir:f.a.unit.memoir,state:'pending'})[0];assert.ok(batch);
     e.fund(f.a.unit.memoir,100000,op());const task=e.tasks.launchBatch(batch.id,op());let source='';

@@ -78,7 +78,7 @@ test('native processing pause still permits startup, reading and durable intake'
     const client=new MemoirClient([{name:'paused',backend:peer.backend}]),started=await client.call({command:'startup'}),c=context(started);
     assert.doesNotMatch(text(started),/"error":"memoir_unavailable"|PRIVATE/);
     assert.equal((await client.call({command:'read',context:c,arguments:{memoir:'paused',page:'index'}})).isError,undefined);
-    assert.equal((await client.call({command:'contribute',context:c,arguments:{memoir:'paused',text:'Fictional queued observation'}})).isError,undefined);
+    assert.equal((await client.call({command:'contribute',context:c,arguments:{memoir:'paused',text:'Fictional queued observation',sources:'own account'}})).isError,undefined);
     assert.match(text(await client.call({command:'unsent',context:c,arguments:{memoir:'paused'}})),/Fictional queued observation/);
     const queued=peer.engine.store.list('unsent_items',{memoir:peer.unit.memoir});assert.equal(queued.length,1);
     assert.equal(queued[0].actor,peer.credential.credential);
@@ -136,7 +136,7 @@ test('a safe-stop diagnosis does not replace or repeat an uncertain protected mu
       return packet;
     }};
     const client=new MemoirClient([{name:'protected',backend},{name:'healthy',backend:healthy.backend}]),c=context(await client.call({command:'startup'}));
-    const stopped=await client.call({command:'contribute',context:c,arguments:{memoir:'protected',text:'Fictional retained once'}});
+    const stopped=await client.call({command:'contribute',context:c,arguments:{memoir:'protected',text:'Fictional retained once',sources:'own account'}});
     assert.equal(lose,false,'the successful contribution response must actually be withheld');
     assert.equal(requests.length,1);assert.equal(packets.length,1);safeStop(stopped,'protected');
     assert.equal(packets[0].requestId,requests[0].requestId);
@@ -147,7 +147,7 @@ test('a safe-stop diagnosis does not replace or repeat an uncertain protected mu
     assert.deepEqual(calls[0].data.packet,packets[0]);
     assert.equal((await client.call({command:'read',context:c,arguments:{memoir:'healthy',page:'index'}})).isError,undefined);
     assert.equal(requests.length,1,'using a healthy peer must not retry the uncertain contribution');
-    const recovered=await client.call({command:'contribute',context:c,arguments:{memoir:'protected',text:'Must not execute'}});
+    const recovered=await client.call({command:'contribute',context:c,arguments:{memoir:'protected',text:'Must not execute',sources:'own account'}});
     assert.deepEqual(recovered,{...packets[0].result,content:[...packets[0].result.content,{type:'text',text:'Recovered the earlier contribute result from protected. The newly requested operation has not run; read this result before deciding what to do next.'}]});
     assert.equal(requests.length,2);assert.deepEqual(requests[0],requests[1]);assert.deepEqual(packets[0],packets[1]);
     assert.deepEqual(peer.engine.store.list('unsent_items',{memoir:peer.unit.memoir}),retained);

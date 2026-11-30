@@ -143,7 +143,7 @@ test('private CLI moves a used unit, retires only its old copy, and reconciles d
     const client=load(entry,'contributor'),context=await preparedClientContext(client,['workshop']);
     for(const [command,args] of [
       ['source',{memoir:'workshop',title:'Fictional signed delivery note',excerpt:deadline}],
-      ['contribute',{memoir:'workshop',text:'Remember that the fictional workshop accepts deliveries until 17:00.'}],
+      ['contribute',{memoir:'workshop',text:'Remember that the fictional workshop accepts deliveries until 17:00.',sources:[1]}],
       ['send',{memoir:'workshop'}],
     ] as const){const r=await client.call({command,context,arguments:args});assert.equal(r.isError,undefined,text(r));}
     admin('unit-fund',source,'100000','initial-funding');
@@ -173,7 +173,7 @@ test('private CLI moves a used unit, retires only its old copy, and reconciles d
     await publish(source);
     for(const [command,args] of [
       ['source',{memoir:'workshop',title:'Fictional entrance note',excerpt:entrance}],
-      ['contribute',{memoir:'workshop',text:'Remember the entrance instruction alongside the unchanged delivery deadline.'}],
+      ['contribute',{memoir:'workshop',text:'Remember the entrance instruction alongside the unchanged delivery deadline.',sources:[2]}],
       ['send',{memoir:'workshop'}],
     ] as const){const r=await client.call({command,context,arguments:args});assert.equal(r.isError,undefined,text(r));}
     await publish(source);

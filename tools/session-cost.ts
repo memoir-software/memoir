@@ -6,8 +6,8 @@
  * delivered by reads, and every other tool result. Pull requests that touch
  * teaching or tool surfaces report it beside teaching-size.
  *
- * The session: startup; read 3 ordinary pages; report 2 new facts and add 1
- * source; report 1 reader difficulty; send; wait for the reply. A scripted report scribe
+ * The session: startup; read 3 ordinary pages; add 1 source and report 2 new
+ * facts naming it; report 1 reader difficulty; send; wait for the reply. A scripted report scribe
  * answers before the wait, so the wait returns the reply at once; no model
  * is called. --baseline runs the session with another checkout's own driver; the
  * baseline uses its own committed diagnostic and tokenizer. Historical drivers
@@ -128,9 +128,10 @@ async function measure(checkout:string){
       if(!delivered.includes(p.body))throw Error(`Read did not deliver ${p.title}`);
     }
     const contribute=call('other'),page=pageName(fixture.pages[2].title);
-    for(const text of fixture.memory)await contribute('contribute',{memoir:'memoir',text,pages:[page]});
-    await contribute('source',{memoir:'memoir',title:fixture.source.title,excerpt:fixture.source.content});
-    await contribute('contribute',{memoir:'memoir',text:fixture.report,pages:[page]});
+    // The notice comes first, so each fact names it; the reader difficulty is the AI's own account.
+    const {source}=json(await contribute('source',{memoir:'memoir',title:fixture.source.title,excerpt:fixture.source.content}));
+    for(const text of fixture.memory)await contribute('contribute',{memoir:'memoir',text,pages:[page],sources:[source]});
+    await contribute('contribute',{memoir:'memoir',text:fixture.report,pages:[page],sources:'own account'});
     const sent=json(await contribute('send',{memoir:'memoir'})),batch=sent.batches.find((p:any)=>p.kind==='report').batch;
     const task=e.tasks.launchBatch(batch,key()),scribe=e.tasks.start(task.task,key(),key());prepare(e,scribe.token,[scribe.entry,...scribe.required]);
     for(const {item} of e.store.get(batch)!.data.items)e.batches.confirm(scribe.token,{item,result:'unchanged',reason:'Answered without a change.'},key());

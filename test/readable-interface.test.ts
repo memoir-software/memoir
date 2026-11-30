@@ -114,7 +114,7 @@ for(const multi of [false,true])test(`${multi?'connection':'memory'} bridge uses
     const found=json(await call('find',{memoir,query:'intake'}));assert.ok(found.matches.some((p:any)=>p.page===pageName));
     assert.match(text(await call('read',{memoir,page:pageName})),/Fictional intake guidance/);
     assert.equal(json(await call('source_reference',{memoir,page:pageName,reference:'note'})).source.content,'Keep complete intake notes.');
-    assert.deepEqual(json(await call('contribute',{memoir,text:'Keep intake guidance.',pages:[pageName]})),{item:1});
+    assert.deepEqual(json(await call('contribute',{memoir,text:'Keep intake guidance.',pages:[pageName],sources:'own account'})),{item:1,sources:'own account'});
     const sent=await call('send',{memoir});assert.equal(sent.isError,undefined,text(sent));
     const batch=f.e.store.get(json(sent).batches[0].batch)!;assert.equal(batch.data.items[0].pages[0].page,page);assert.equal(batch.data.items[0].pages[0].name,pageName);
     assert.deepEqual(batch.data.items.map((item:any)=>[item.kind,item.text]),[['report','Keep intake guidance.']]);
@@ -142,13 +142,13 @@ test('native readable page, citation and contribution preserve exact evidence an
   const read=await f.call('read',{memoir:'personal',page:'shipping'});assert.equal(text(read),'# personal / shipping\n\nDeliveries arrive Friday.[^notice]\n');
   const cited=json(await f.call('source_reference',{memoir:'personal',page:'shipping',reference:'notice'}));assert.equal(cited.source.content,'Delivery is Friday.');assert.equal('revision' in cited,false);
   assert.deepEqual(json(await f.call('source',{memoir:'personal',title:'Fictional notice',excerpt:'Delivery is Friday.'})),{source:1});
-  assert.deepEqual(json(await f.call('contribute',{memoir:'personal',text:'Retain the notice.',pages:['shipping']})),{item:1});
+  assert.deepEqual(json(await f.call('contribute',{memoir:'personal',text:'Retain the notice.',pages:['shipping'],sources:[1]})),{item:1,sources:[1]});
   const sent=await f.call('send',{memoir:'personal'});assert.equal(sent.isError,undefined,text(sent));
   const batch=f.e.store.get(json(sent).batches[0].batch)!;assert.equal(batch.memoir,f.personal.memoir);assert.equal(batch.data.items[0].pages[0].page,page);
   assert.deepEqual(batch.data.items.map((item:any)=>[item.kind,item.text]),[['report','Retain the notice.']]);
   assert.deepEqual(batch.data.sources.map((id:string)=>f.e.store.get(id)!.data.content),['Delivery is Friday.','Retain the notice.']);
   const before=json(await f.call('unsent',{memoir:'personal'}));
-  const refused=await f.call('contribute',{memoir:'unavailable-peer',text:'Wrong destination.',pages:['shipping']});
+  const refused=await f.call('contribute',{memoir:'unavailable-peer',text:'Wrong destination.',pages:['shipping'],sources:'own account'});
   assert.equal(refused.isError,true);assert.equal(json(refused).error,'memoir_unavailable');
   assert.deepEqual(json(await f.call('unsent',{memoir:'personal'})),before);
   f.alter(page,{body:`Changed delivery.[^notice]\n\n[^notice]: ${source} Fictional notice.`});assert.equal(json(await f.call('source_reference',{memoir:'personal',page:'shipping',reference:'notice'})).error,'stale_reference');

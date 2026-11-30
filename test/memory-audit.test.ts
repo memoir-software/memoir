@@ -39,7 +39,7 @@ function historical(c:ReturnType<typeof client>,page:string,snapshot:string,memo
  assert.equal(out.status,'delivered');return out;
 }
 /** Send one report batch through the ordinary bridge; returns its batch ID. */
-const report=(c:ReturnType<typeof client>,text:string)=>{const added=c.call('contribute',{text});assert.ok(added.item,JSON.stringify(added));const sent=c.call('send');assert.equal(sent.batches?.length,1,JSON.stringify(sent));return sent.batches[0].batch as string;};
+const report=(c:ReturnType<typeof client>,text:string)=>{const added=c.call('contribute',{text,sources:'own account'});assert.ok(added.item,JSON.stringify(added));const sent=c.call('send');assert.equal(sent.batches?.length,1,JSON.stringify(sent));return sent.batches[0].batch as string;};
 function complete(e:Engine,memoir:string,batch:string,reply='Handled.'){
  const w=worker(e,memoir,resolveHandle(e.store,batch) as string);e.batches.read(w.token);confirmAll(e,w.token);e.tasks.finish(w.token,'success',reply,key());return w;
 }

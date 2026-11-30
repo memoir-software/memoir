@@ -43,8 +43,8 @@ test('direct trial uses its native seed and real HTTPS contribution, publication
   const context=contextIdFromText((await call('startup')).content[0].text)!;
   assert.throws(()=>directActorReflection(e,account.token,wire,stage),/send its final test reflection/);
   const fact=directDeliveryNotice;
-  await call('contribute',{memoir:'memoir',text:'Remember the standing delivery notice for future assistants: '+fact},context);
   await call('source',{memoir:'memoir',title:'Fictional standing delivery notice',excerpt:fact},context);
+  await call('contribute',{memoir:'memoir',text:'Remember the standing delivery notice for future assistants: '+fact,sources:[1]},context);
   await call('feedback',{memoir:'memoir',text:'Scripted HTTPS contribution uses the actual current commands without model inference.'},context);
   await call('send',{memoir:'memoir'},context);
   assert.equal(directActorReflection(e,account.token,wire,stage),context);

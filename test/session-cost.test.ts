@@ -11,7 +11,7 @@ test('session-cost drives the typical session on this checkout and counts every 
   assert.equal(first.version,'native-unit');
   assert.equal(first.fixtureVersion,'harbor-bakery-v2');
   assert.equal(first.protocolVersion,'contribute-v1');
-  assert.deepEqual(calls.map((c:any)=>c.step),['initialize instructions','tools/list','startup','read','read','read','contribute','contribute','source','contribute','send','wait']);
+  assert.deepEqual(calls.map((c:any)=>c.step),['initialize instructions','tools/list','startup','read','read','read','source','contribute','contribute','contribute','send','wait']);
   for(const category of ['tools','startup','pages','other'])assert.ok(categories[category]>0,`${category} is ${categories[category]}`);
   assert.equal(categories.total,calls.reduce((n:number,c:any)=>n+c.tokens,0));
   assert.deepEqual(calls.filter((c:any)=>c.category==='pages').length,3);

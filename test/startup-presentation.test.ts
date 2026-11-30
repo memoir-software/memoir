@@ -80,16 +80,16 @@ test('a deferred sibling index leaves a prepared destination’s report and sour
   const context=/Context ID: (c-[a-z0-9]+)/.exec(startup)![1];
   const call=(command:string,memoir:string,args={})=>client.call({command,context,arguments:{memoir,...args}});
   const note='I booked the bench. The workshop notice says the tool stays inside.';
-  assert.equal((await call('contribute','other',{text:note})).isError,true);
+  assert.equal((await call('contribute','other',{text:note,sources:'own account'})).isError,true);
   const sendWork=async(command:string,args={})=>{
     const result=await call(command,'work',args);
     assert.equal(result.isError,undefined,text(result));
     return JSON.parse(text(result));
   };
-  assert.deepEqual(await sendWork('contribute',{text:note}),{item:1});
   const excerpt='Tools stay inside. Bring a badge.';
   assert.deepEqual(await sendWork('source',{title:'Workshop notice',excerpt}),{source:1});
-  assert.deepEqual(await sendWork('contribute',{text:'The same workshop notice asks visitors to bring a badge.'}),{item:2});
+  assert.deepEqual(await sendWork('contribute',{text:note,sources:[1]}),{item:1,sources:[1]});
+  assert.deepEqual(await sendWork('contribute',{text:'The same workshop notice asks visitors to bring a badge.',sources:[1]}),{item:2,sources:[1]});
   const sent=await sendWork('send');
   assert.equal(sent.batches.length,1);
   assert.deepEqual(sent.batches[0].items,[1,2]);
@@ -100,7 +100,7 @@ test('a deferred sibling index leaves a prepared destination’s report and sour
   assert.deepEqual(sources.map((record:any)=>record.data.content),[excerpt,note,'The same workshop notice asks visitors to bring a badge.']);
   assert.equal(other.engine.store.list('batch').length,0);
   assert.match(text(await call('read','other',{page:'index'})),/# other \/ index/);
-  assert.equal((await call('contribute','other',{text:'I opened this index.'})).isError,undefined);
+  assert.equal((await call('contribute','other',{text:'I opened this index.',sources:'own account'})).isError,undefined);
 });
 test('unaccepted assembled startup replays complete pages and one status after restart',async t=>{
   const f=fixture(t,'Fictional',true,true),path=join(f.dir,'client','contexts.sqlite');
@@ -211,7 +211,7 @@ for(const lostView of ['external','owner'])test(`lost ${lostView} owner guidance
   const interrupted=await client.call({command:'read',context,arguments:{memoir:'system',page:'owner'}});
   assert.equal(interrupted.isError,true);
   assert.equal(text(interrupted).includes('# system / owner'),lostView==='owner','a later-view failure preserves the first view body supporting its receipts');
-  const recovered=await client.call({command:'contribute',context,arguments:{memoir:'work',text:'Must not execute during recovery.'}});
+  const recovered=await client.call({command:'contribute',context,arguments:{memoir:'work',text:'Must not execute during recovery.',sources:'own account'}});
   assert.match(text(recovered),/newly requested operation has not run/);
   if(lostView==='external')assert.match(text(recovered),/# system \/ owner/);
   assert.doesNotMatch(text(await client.call({command:'unsent',context,arguments:{memoir:'work'}})),/Must not execute/);
@@ -237,7 +237,7 @@ test('a durable second-view interruption retains the first body until the host a
   const failed=await client.prepare({command:'read',context,arguments:{memoir:'system',page:'owner'}});
   assert.equal(failed.result.isError,true);assert.match(text(failed.result),/context_state_unavailable/);
   client.close();client=make();const before=calls;
-  const request={command:'contribute',context,arguments:{memoir:'work',text:'Not before complete recovery.'}};
+  const request={command:'contribute',context,arguments:{memoir:'work',text:'Not before complete recovery.',sources:'own account'}};
   const recovered=await client.prepare(request);
   assert.equal(calls,before,'recover retained body before any new backend call');
   assert.match(text(recovered.result),/# system \/ owner/);

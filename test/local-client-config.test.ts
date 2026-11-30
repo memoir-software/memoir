@@ -133,7 +133,7 @@ test('real creation and replacement deliveries install without changing their im
     client=loadClientConfiguration(f.path,false).client!;
     const started=await client.call({command:'startup'}),text=started.content.map((c:any)=>c.text).join('\n');
     const context=/Context ID: (c-[a-z0-9]+)/.exec(text)![1];assert.match(text,/# workshop \/ index/);
-    const saved=await client.call({command:'contribute',context,arguments:{memoir:'workshop',text:'Fictional contributed knowledge'}});assert.notEqual(saved.isError,true);
+    const saved=await client.call({command:'contribute',context,arguments:{memoir:'workshop',text:'Fictional contributed knowledge',sources:'own account'}});assert.notEqual(saved.isError,true);
     client.close();client=undefined;
     const replacement=changeUnitAccess(instance,'replace',{operation:'replace',credential:created.account!,scope:null,endpoint,connection:'workshop'});
     const next=read(replacement.connection!);

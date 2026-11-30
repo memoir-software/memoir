@@ -117,7 +117,7 @@ test('independent handover preserves actual HTTP contribution, durable publicati
   try {
     const c=await startClient(client);
     json(await client.call({command:'source',context:c,arguments:{memoir:'workshop',title:'Fictional calibration log',excerpt:calibration}}));
-    json(await client.call({command:'contribute',context:c,arguments:{memoir:'workshop',text:'Remember the fictional calibration log’s instrument identification and the stated limits of that evidence for future checks.'}}));
+    json(await client.call({command:'contribute',context:c,arguments:{memoir:'workshop',text:'Remember the fictional calibration log’s instrument identification and the stated limits of that evidence for future checks.',sources:[1]}}));
     json(await client.call({command:'send',context:c,arguments:{memoir:'workshop'}}));
     const batch=e.store.list('batch',{memoir:a.unit.memoir,state:'pending'})[0];assert.ok(batch);
     e.fund(a.unit.memoir,100000,key());const task=e.tasks.launchBatch(batch.id,key());

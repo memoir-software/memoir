@@ -78,7 +78,7 @@ test('the actual extracted candidate operates a native unit and checks its captu
     save(install,{mode:'stdio',expectedHash:null,configuration:{connections:[{...connection,endpoint}]}});admin('client-config',config,'install',install);
     let client=stdio(config,pkg);let started=await client.call('startup');const context=/Context ID: (c-[a-z0-9]+)/.exec(text(started))![1];
     assert.match(text(await client.call('read',context,{memoir:connection.name,page:'index'})),/preserves useful knowledge/);
-    await client.call('contribute',context,{memoir:connection.name,text:'Fictional packaged intake survives both foreground restarts.'});
+    await client.call('contribute',context,{memoir:connection.name,text:'Fictional packaged intake survives both foreground restarts.',sources:'own account'});
     const unsent=await client.call('unsent',context,{memoir:connection.name});
     assert.match(text(unsent),/Fictional packaged intake survives both foreground restarts\./);
     await client.close();await reader.stop();

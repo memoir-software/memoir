@@ -70,9 +70,9 @@ test('a crash during multi-backend startup retains earlier teaching before its a
     assert.doesNotMatch(text(recovered),/context_unknown/);
     // A retained pending startup can itself be recovered before the final pass.
     await call(running.base,token,{command:'startup',context:c});
-    const first=await call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'first',text:'Prepared first.'}});
-    const second=await call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'second',text:'Prepared second.'}});
-    assert.deepEqual(JSON.parse(first.content[0].text),{item:1});assert.deepEqual(JSON.parse(second.content[0].text),{item:1});
+    const first=await call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'first',text:'Prepared first.',sources:'own account'}});
+    const second=await call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'second',text:'Prepared second.',sources:'own account'}});
+    assert.deepEqual(JSON.parse(first.content[0].text),{item:1,sources:'own account'});assert.deepEqual(JSON.parse(second.content[0].text),{item:1,sources:'own account'});
     assert.equal(first.isError,undefined,text(first));assert.equal(second.isError,undefined,text(second));
     assert.deepEqual(e.store.list('unsent_items').flatMap(box=>box.data.items.map((item:any)=>item.text)).sort(),['Prepared first.','Prepared second.']);
     assert.equal(e.store.list('session').filter(s=>s.data.role==='external').length,2);
@@ -101,8 +101,8 @@ for(const acceptance of ['recorded','unrecorded'])test(`SIGKILL with ${acceptanc
   try{
     const started=await call(running.base,token,{command:'startup'}),c=/Context ID: (c-[a-z0-9]+)/.exec(text(started))![1];
     assert.equal(await running.checkpoint(1),'delivered');
-    const first=await call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'work',text:'Before crash.'}});
-    assert.deepEqual(JSON.parse(first.content[0].text),{item:1});
+    const first=await call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'work',text:'Before crash.',sources:'own account'}});
+    assert.deepEqual(JSON.parse(first.content[0].text),{item:1,sources:'own account'});
     assert.equal(await running.checkpoint(2),acceptance==='recorded'?'delivered':'suppressed');
     assert.equal(effects.length,1);
     const items=()=>e.store.list('unsent_items').flatMap(box=>box.data.items.map((item:any)=>({item:item.item,text:item.text})));
@@ -111,7 +111,7 @@ for(const acceptance of ['recorded','unrecorded'])test(`SIGKILL with ${acceptanc
     let resumed=await call(running.base,token,{command:'unsent',context:c,arguments:{memoir:'work'}});
     assert.equal(await running.checkpoint(1),'delivered');
     if(acceptance==='unrecorded'){
-      assert.deepEqual(JSON.parse(resumed.content[0].text),{item:1});
+      assert.deepEqual(JSON.parse(resumed.content[0].text),{item:1,sources:'own account'});
       assert.match(text(resumed),/previous complete result is being delivered again.*newly requested operation has not run/);
       assert.equal(effects.length,1,'replaying the response never repeats the contribution');
       resumed=await call(running.base,token,{command:'unsent',context:c,arguments:{memoir:'work'}});
@@ -119,12 +119,12 @@ for(const acceptance of ['recorded','unrecorded'])test(`SIGKILL with ${acceptanc
     }
     assert.match(text(resumed),/Before crash/);assert.doesNotMatch(text(resumed),/Startup complete|context_unknown/);
     const reached=new Promise<void>(resolve=>committed=resolve);killAfterCommit=true;
-    const lost=call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'work',text:'Committed while the MCP client dies.'}}).catch(()=>undefined);
+    const lost=call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'work',text:'Committed while the MCP client dies.',sources:'own account'}}).catch(()=>undefined);
     await reached;
     const expected=[{item:1,text:'Before crash.'},{item:2,text:'Committed while the MCP client dies.'}];
     assert.deepEqual(items(),expected,'the second contribution committed before the response was lost');
     await running.stop();await lost;running=await mcpClient(config);
-    const recovered=await call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'work',text:'Never execute this replacement.'}});
+    const recovered=await call(running.base,token,{command:'contribute',context:c,arguments:{memoir:'work',text:'Never execute this replacement.',sources:'own account'}});
     assert.equal(await running.checkpoint(1),'delivered');
     assert.match(text(recovered),/Recovered/);assert.equal(effects.at(-1),effects.at(-2));
     const unsent=await call(running.base,token,{command:'unsent',context:c,arguments:{memoir:'work'}});

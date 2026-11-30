@@ -978,11 +978,12 @@
    "contribute": [
     {
      "name": "contribute",
-     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.",
+     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony; sources says which this item rests on. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.",
      "inputSchema": {
       "type": "object",
       "required": [
        "text",
+       "sources",
        "memoir"
       ],
       "properties": {
@@ -998,12 +999,21 @@
         }
        },
        "sources": {
-        "type": "array",
-        "items": {
-         "type": "integer",
-         "minimum": 1
-        },
-        "description": "Numbers of the sources this item relies on, as source returned them. A named source travels with this item even if an earlier send already took it."
+        "anyOf": [
+         {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "minItems": 1
+         },
+         {
+          "type": "string",
+          "const": "own account"
+         }
+        ],
+        "description": "Required wherever this context can add sources with source. What this item rests on: either the numbers source returned for the originals it relies on, such as [1,2] (a named source travels with this item even if an earlier send already took it), or \"own account\" when all of it is what you did, observed or concluded yourself. Anything you only read, such as a person’s words, an email or a file, needs its original as a source."
        },
        "memoir": {
         "type": "string",
@@ -3248,7 +3258,7 @@
    "contribute": [
     {
      "name": "contribute",
-     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.",
+     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony; sources says which this item rests on. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.",
      "parameters": {
       "type": "object",
       "required": [
@@ -3267,12 +3277,21 @@
         }
        },
        "sources": {
-        "type": "array",
-        "items": {
-         "type": "integer",
-         "minimum": 1
-        },
-        "description": "Numbers of the sources this item relies on, as source returned them. A named source travels with this item even if an earlier send already took it."
+        "anyOf": [
+         {
+          "type": "array",
+          "items": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "minItems": 1
+         },
+         {
+          "type": "string",
+          "const": "own account"
+         }
+        ],
+        "description": "Required wherever this context can add sources with source. What this item rests on: either the numbers source returned for the originals it relies on, such as [1,2] (a named source travels with this item even if an earlier send already took it), or \"own account\" when all of it is what you did, observed or concluded yourself. Anything you only read, such as a person’s words, an email or a file, needs its original as a source."
        },
        "memoir": {
         "type": "string"
@@ -3283,7 +3302,7 @@
     },
     {
      "name": "contribute",
-     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.",
+     "description": "Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony; sources says which this item rests on. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.",
      "parameters": {
       "type": "object",
       "required": [

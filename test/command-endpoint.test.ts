@@ -19,6 +19,7 @@ import {inspectDeveloperFeedback} from '../src/developer-feedback.ts';
 import {commandHost} from './direct-client.ts';
 import {createClientMcp} from '../src/client-mcp.ts';
 import {MemoirClient} from '../src/memoir-client.ts';
+import {supportRule} from '../src/refusals.ts';
 
 const key=()=>crypto.randomUUID();
 const text=(r:any)=>r.content.map((c:any)=>c.text).join('\n') as string,decode=(r:any)=>JSON.parse(r.content[0].text);
@@ -125,7 +126,7 @@ test('the owner reads private editor memory by name while retired guidance and o
       assert.equal(decode(unknown).error,'memoir_unavailable');assert.equal(text(unknown).includes('private-reasoning'),false);
       const before=decode(await alice.call('unsent',{memoir},fresh));
       for(const [hint,error] of [[child,'page_name_required'],[`${aux}:private-reasoning`,'relevant_page']]){
-        const refused=await alice.call('contribute',{memoir,text:'Must not expose private editor evidence',pages:[hint]},fresh);
+        const refused=await alice.call('contribute',{memoir,text:'Must not expose private editor evidence',pages:[hint],sources:'own account'},fresh);
         assert.equal(refused.isError,true);assert.equal(decode(refused).error,error);
         assert.deepEqual(decode(await alice.call('unsent',{memoir},fresh)),before);
       }
@@ -252,7 +253,9 @@ test('every outside command, bridge and account alike, names its missing, invali
     const refused=async(command:string,args:any)=>{
       const r=await olive.call(command,args,context),d=decode(r);assert.equal(r.isError,true,`${command} ${JSON.stringify(args)} ran`);
       assert.equal(d.error,'invalid_arguments',`${command} ${JSON.stringify(args)}`);assert.equal(d.command,command);
-      assert.ok(d.arguments&&Array.isArray(d.required)&&d.teaching.page,command);assert.match(d.message,/^These arguments do not match /);
+      assert.ok(d.arguments&&Array.isArray(d.required)&&d.teaching.page,command);
+      // Every contribute below lacks a readable sources, so its refusal leads with the rule.
+      assert.ok(d.message.startsWith(command==='contribute'?supportRule:'These arguments do not match '),d.message);
       return d.message as string;
     };
     const commands:string[]=decode(await olive.call('help',{},context)).commands.filter((c:string)=>c!=='help');
@@ -320,7 +323,7 @@ test('while the administrator pauses for an update, every memoir call gets the u
     writeFileSync(pause,JSON.stringify({ownerName:'Fictional Sam',updating:true}));
     // The contract still answers; a client can sign in and learn the API.
     assert.equal((await (await alice.post({operation:'contract'})).json() as any).result.api,'0.4');
-    for(const [command,args,ctx] of [['startup',undefined,undefined],['read',{memoir:'memoir',page:'index'},context],['contribute',{memoir:'memoir',text:'A fictional note.'},context],['status',{},undefined],['nonsense',{},'not-a-context']] as const){
+    for(const [command,args,ctx] of [['startup',undefined,undefined],['read',{memoir:'memoir',page:'index'},context],['contribute',{memoir:'memoir',text:'A fictional note.',sources:'own account'},context],['status',{},undefined],['nonsense',{},'not-a-context']] as const){
       const r=await alice.call(command,args,ctx);
       assert.equal(r.isError,true);assert.equal(r.content.length,1);
       assert.deepEqual(decode(r),{error:'memoir_updating',message:'Memoir is being updated by its server owner and answers no calls until the update ends, usually within the hour. Nothing was done. Wait, then repeat this call later. If your person is waiting on Memoir, tell them it is being updated.'});
@@ -366,7 +369,7 @@ test('startup issues a context; the same ID finds the same session after a resta
     // Work in the first context: reading credit and an unsent item.
     assert.deepEqual(headings(await alice.call('read',{memoir:'memoir',page:'index'},id)),['memoir / index']);
     assert.deepEqual(decode(await alice.call('source',{memoir:'memoir',title:'Fictional remark',excerpt:'The keys hang by the door.'},id)),{source:1});
-    const held=decode(await alice.call('contribute',{memoir:'memoir',text:'The fictional keys hang by the door.'},id));
+    const held=decode(await alice.call('contribute',{memoir:'memoir',text:'The fictional keys hang by the door.',sources:[1]},id));
     assert.equal(held.item,1,JSON.stringify(held));
     assert.equal(decode(await alice.call('help',{command:'send'})).error,'context_required');
     assert.equal(decode(await alice.call('help',{command:'send'},id)).command,'send');
@@ -397,7 +400,7 @@ test('a send is listed after restart, and a fresh context gets fresh preparation
     assert.equal(decode(await alice.call('source',{memoir:'memoir',title:'Fictional workshop notice',excerpt:information},id+'x')).error,'context_unknown');
     assert.equal(e.store.list('unsent_items').length,0);
     assert.deepEqual(decode(await alice.call('source',{memoir:'memoir',title:'Fictional workshop notice',excerpt:information},id)),{source:1});
-    assert.deepEqual(decode(await alice.call('contribute',{memoir:'memoir',text:information},id)),{item:1});
+    assert.deepEqual(decode(await alice.call('contribute',{memoir:'memoir',text:information,sources:[1]},id)),{item:1,sources:[1]});
     const sent=decode(await alice.call('send',{memoir:'memoir'},id)),batch=sent.batches[0].batch;
     const saved=e.store.get(batch)!;
     assert.deepEqual(saved.data.items.map((item:any)=>[item.kind,item.text]),[['report',information]]);
@@ -442,12 +445,12 @@ test('a held wait delays no call in another context, and two concurrent startups
     waitLimits.boundMs=1_000;
     const id=contextOf(await alice.call('startup'))!,other=contextOf(await alice.call('startup'))!;
     assert.deepEqual(decode(await alice.call('source',{memoir:'memoir',title:'Fictional remark',excerpt:'The workshop opens at eight.'},id)),{source:1});
-    assert.deepEqual(decode(await alice.call('contribute',{memoir:'memoir',text:'The fictional workshop opens at eight.'},id)),{item:1});
+    assert.deepEqual(decode(await alice.call('contribute',{memoir:'memoir',text:'The fictional workshop opens at eight.',sources:[1]},id)),{item:1,sources:[1]});
     const sent=decode(await alice.call('send',{memoir:'memoir'},id));assert.ok(sent.batches,JSON.stringify(sent));
     const done:Record<string,number>={},started=Date.now();
     const timed=(name:string,p:Promise<any>)=>p.then(r=>{done[name]=Date.now();return r;});
     const waiting=timed('wait',alice.call('wait',{memoir:'memoir',batch:sent.batches[0].batch},id));
-    const first=await timed('first',alice.call('contribute',{memoir:'memoir',text:'The ladder is in the shed.'},other));
+    const first=await timed('first',alice.call('contribute',{memoir:'memoir',text:'The ladder is in the shed.',sources:'own account'},other));
     const read=await timed('read',alice.call('read',{memoir:'system',page:'commands'},other));
     const status=await timed('status',alice.call('status',{memoir:'memoir'},other));
     const wait=await waiting;
@@ -499,7 +502,7 @@ test('startups through separate command endpoints claim separate IDs, and cache 
     const firstResult=await alice.call('startup'),secondStartup=await other.call('startup');
     const a=contextOf(firstResult)!,b=contextOf(secondStartup)!;
     assert.equal(a,'c-aaaaaa');assert.equal(b,'c-bbbbbb');assert.equal(candidates.length,0);
-    assert.equal((await other.call('contribute',{memoir:'memoir',text:'Other context only'},b)).isError,undefined);
+    assert.equal((await other.call('contribute',{memoir:'memoir',text:'Other context only',sources:'own account'},b)).isError,undefined);
     assert.doesNotMatch(text(await alice.call('unsent',{memoir:'memoir'},a)),/Other context only/);
     assert.deepEqual(headings(firstResult),['system / purpose','system / reading','system / meaning','system / disclosure','system / source-integrity','system / save','system / external','memoir / index']);
     // Evict the original endpoint entry without creating new contexts.

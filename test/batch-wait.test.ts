@@ -34,7 +34,7 @@ function bridge(f:ReturnType<typeof setup>){
 /** Send one report through the bridge; returns its batch. */
 async function sent(f:ReturnType<typeof setup>,call:ReturnType<typeof bridge>['call']){
  prepare(f.e,f.s.token,f.m.index);
- decode(await call('contribute',{text:'Which fictional door opens first?'}));
+ decode(await call('contribute',{text:'Which fictional door opens first?',sources:'own account'}));
  const sending=Date.now(),result=decode(await call('send',{}));assert.ok(Date.now()-sending<500);
  const batch=result.batches[0].batch as string;return {batch,request:batch};
 }

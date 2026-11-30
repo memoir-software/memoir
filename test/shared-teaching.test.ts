@@ -69,7 +69,7 @@ test('source renders both needed views while accounts retain their own tools and
 });
 test('protected replay retains original request and result across actual teaching update',async t=>{
  const f=fixture(t,'Original',1),start=await f.api.command(f.a.token,{contract:f.api.contract(),alias:'sample',requestId:'start',input:{command:'startup'}});
- const request={contract:f.api.contract(),alias:'sample',requestId:'effect',acknowledge:start.requestId,input:{command:'contribute',context:start.context,arguments:{memoir:'sample',text:'Fictional retained contribution.'}}};
+ const request={contract:f.api.contract(),alias:'sample',requestId:'effect',acknowledge:start.requestId,input:{command:'contribute',context:start.context,arguments:{memoir:'sample',text:'Fictional retained contribution.',sources:'own account'}}};
  const packet=await f.api.command(f.a.token,request),p=f.e.store.get('sys_external')!,system=f.e.store.get('system')!;
  f.e.store.updateCorpus(()=>{p.data.body='Fictional updated instruction body.';p.data.revision=contentRevision(p.data);updateFixed(f.e,p);system.data.fingerprint=digest('fictional updated release');updateFixed(f.e,system);});
  assert.equal(JSON.stringify(await f.api.command(f.a.token,request)),JSON.stringify(packet));
@@ -147,7 +147,7 @@ test('startup delivers an interrupted protected mutation before new work across 
  const f=fixture(t,'Sample',1),client=new MemoirClient([{name:'sample',backend:f.backend}]),c=context(await client.call({command:'startup'}));
  const command=f.backend.command;let lost=true;
  f.backend.command=async request=>{const packet=await command(request);if(lost&&request.input.command==='contribute'){lost=false;throw Error('lost response');}return packet;};
- assert.equal((await client.call({command:'contribute',context:c,arguments:{memoir:'sample',text:'Fictional protected item retained once.'}})).isError,true);
+ assert.equal((await client.call({command:'contribute',context:c,arguments:{memoir:'sample',text:'Fictional protected item retained once.',sources:'own account'}})).isError,true);
  const before=f.requests.filter(r=>r.input.command==='startup').length,p=f.e.store.get('sys_external')!,system=f.e.store.get('system')!;
  f.e.store.updateCorpus(()=>{p.data.body='Fictional updated instructions after uncertain contribution.';p.data.revision=contentRevision(p.data);updateFixed(f.e,p);system.data.fingerprint=digest('updated after contribution');updateFixed(f.e,system);});
  const recovered=await client.prepare({command:'startup',context:c});assert.match(text(recovered.result),/"item":1/);assert.match(text(recovered.result),/Recovered the earlier contribute/);assert.match(text(recovered.result),/Startup partially complete/);assert.doesNotMatch(text(recovered.result),/updated instructions after uncertain/);

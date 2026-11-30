@@ -69,7 +69,7 @@ test('same startup request replays its whole original packet after current page 
 
 test('existing context startup commits its prior output acknowledgment with the new packet',async t=>{
   const f=fixture(t),first=await f.api.command(f.member.token,request(f.api,'original-start'));
-  const memory=await f.api.command(f.member.token,{contract:f.api.contract(),alias:'fictional',requestId:'prior-memory',acknowledge:first.requestId,input:{command:'contribute',context:first.context,arguments:{memoir:'fictional',text:'Retained once.'}}});
+  const memory=await f.api.command(f.member.token,{contract:f.api.contract(),alias:'fictional',requestId:'prior-memory',acknowledge:first.requestId,input:{command:'contribute',context:first.context,arguments:{memoir:'fictional',text:'Retained once.',sources:'own account'}}});
   assert.equal(memory.result.isError,undefined,text(memory.result));
   const input={...request(f.api,'continued-start'),acknowledge:memory.requestId,input:{command:'startup',context:first.context}},before=state(f.engine);
   const original=f.engine.setTeachingView.bind(f.engine),mock=t.mock.method(f.engine,'setTeachingView',(...args:any[])=>{original(...args as [string,any,boolean]);throw new MemoirError('fixture_failure','fixture_failure');});
@@ -86,7 +86,7 @@ test('old packetless startup and committed uncertain mutations retain their no-r
   f.engine.store.put(row('client-call',key,f.unit.memoir,{signature:digest(JSON.stringify(old)),command:'startup',context:null,contentMemoirs:[f.unit.memoir]},f.member.credential));
   const before=state(f.engine);await assert.rejects(f.api.command(f.member.token,old),{code:'command_incomplete'});assert.deepEqual(state(f.engine),before);
   const first=await f.api.command(f.member.token,request(f.api,'new-independent-start'));
-  const mutation:CommandRequest={contract:f.api.contract(),alias:'fictional',requestId:'uncertain-memory',acknowledge:first.requestId,input:{command:'contribute',context:first.context,arguments:{memoir:'fictional',text:'Uncertain but committed once.'}}};
+  const mutation:CommandRequest={contract:f.api.contract(),alias:'fictional',requestId:'uncertain-memory',acknowledge:first.requestId,input:{command:'contribute',context:first.context,arguments:{memoir:'fictional',text:'Uncertain but committed once.',sources:'own account'}}};
   const original=f.engine.store.put.bind(f.engine.store),mock=t.mock.method(f.engine.store,'put',(value:any)=>{if(value.kind==='client-call'&&value.data.packet?.requestId===mutation.requestId)throw new MemoirError('fixture_failure','fixture_failure');return original(value);});
   await assert.rejects(f.api.command(f.member.token,mutation),/fixture_failure/);mock.mock.restore();
   assert.equal(f.engine.store.list('unsent_items')[0].data.items.length,1);const uncertain=state(f.engine);
@@ -98,7 +98,7 @@ test('startup validation help, deferred indexes and current safety stops remain 
   const detail=JSON.parse(text(invalid.result));assert.equal(detail.error,'invalid_arguments');assert.ok(detail.arguments.indexes);assert.ok(detail.teaching);assert.equal(invalid.context,undefined);
   const deferred=await f.api.command(f.member.token,{...request(f.api,'deferred-start'),input:{command:'startup',arguments:{indexes:false}}});
   assert.doesNotMatch(text(deferred.result),/# fictional \/ index/);assert.match(text(deferred.result),/# system \/ purpose/);
-  const denied=await f.api.command(f.member.token,{contract:f.api.contract(),alias:'fictional',requestId:'unprepared-memory',acknowledge:deferred.requestId,input:{command:'contribute',context:deferred.context,arguments:{memoir:'fictional',text:'Must wait.'}}});
+  const denied=await f.api.command(f.member.token,{contract:f.api.contract(),alias:'fictional',requestId:'unprepared-memory',acknowledge:deferred.requestId,input:{command:'contribute',context:deferred.context,arguments:{memoir:'fictional',text:'Must wait.',sources:'own account'}}});
   assert.equal(JSON.parse(text(denied.result)).error,'memoir_preparation');
 });
 

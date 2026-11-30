@@ -15,6 +15,7 @@ import {waitLimits} from '../src/batch-wait.ts';
 import {MemoirTool} from '../src/memoir-tool.ts';
 import {contentRevision} from '../src/pages.ts';
 import {digest} from '../src/store.ts';
+import {supportRule} from '../src/refusals.ts';
 /** Synthetic in-process teaching projection through native offline UPDATE guards. */
 function writeFixtureTeaching(e:Engine,p:{id:string;state:string;data:any}) {
  e.store.updateCorpus(()=>{const {json,refs}=encodeJson(e.store.db,p.data);e.store.db.prepare('UPDATE records SET state=?,data=?,refs=? WHERE id=?').run(p.state,json,refsCell(refs),p.id);e.store.generation++;});
@@ -59,7 +60,7 @@ test('an explicitly read deferred index lets contributions through',()=>{
   assert.equal(decode(call(b,'deferred','read',{page:kiln})).status,'withheld');
   assert.match(call(b,'deferred','read',{page:'index'}).content[0].text,/# memoir \/ index/);
   assert.match(call(b,'deferred','read',{page:kiln}).content[0].text,/# memoir \/ kiln/);
-  assert.deepEqual(decode(call(b,'deferred','contribute',{text:'A fictional problem.'})),{item:1});
+  assert.deepEqual(decode(call(b,'deferred','contribute',{text:'A fictional problem.',sources:'own account'})),{item:1,sources:'own account'});
  }finally{e.close();}
 });
 const notice={title:'Fictional supplier email, 2026-10-12',excerpt:'Fenwick Mills now delivers only on Tuesdays; orders must arrive by noon the Thursday before.'};
@@ -69,7 +70,7 @@ test('deferred startup omits the index until a read, and contributions wait for 
   const b=new MemoryBridge(e,a.token,true),first=call(b,'scoped','startup',{indexes:false}).content[0].text;
   assert.deepEqual([...first.matchAll(/^# (.+)$/gm)].map(x=>x[1]).at(-1),'system / testing');
   assert.match(first,/Index deferred: /);assert.equal(first.includes(e.store.get(m.index)!.data.body),false);
-  for(const [name,args] of [['source',{title:'Fictional note',excerpt:'Wait for the index.'}],['contribute',{text:'Wait.'}]] as const)
+  for(const [name,args] of [['source',{title:'Fictional note',excerpt:'Wait for the index.'}],['contribute',{text:'Wait.',sources:'own account'}]] as const)
    assert.equal(decode(call(b,'scoped',name,args)).error,'memoir_preparation');
   // Feedback chooses no destination; a send carries only what passed the check.
   assert.deepEqual(decode(call(b,'scoped','feedback',{text:'Clear so far.'})),{item:1});
@@ -81,9 +82,9 @@ test('deferred startup omits the index until a read, and contributions wait for 
   // context read, for the scribe to reconcile (Seb M., 2026-10-27, #986).
   const read=e.page(m.index).revision;extendPage(e,m.memoir,m.index,markdown('Index',indexUpdate+'\n\n'+e.page(m.index).body));
   assert.notEqual(e.page(m.index).revision,read);assert.equal(e.store.list('publication').length,1);
-  assert.deepEqual(decode(call(b,'scoped','contribute',{text:'A fictional problem.'})),{item:2});
-  assert.deepEqual(decode(call(b,'scoped','contribute',{text:'Fenwick Mills delivers on Tuesdays.'})),{item:3});
+  assert.deepEqual(decode(call(b,'scoped','contribute',{text:'A fictional problem.',sources:[1]})),{item:2,sources:[1]});
   assert.equal(call(b,'scoped','source',notice).content[0].text,JSON.stringify({source:2}));
+  assert.deepEqual(decode(call(b,'scoped','contribute',{text:'Fenwick Mills delivers on Tuesdays.',sources:[2]})),{item:3,sources:[2]});
   assert.deepEqual(decode(call(b,'scoped','unsent')).items.map((i:any)=>i.kind),['report','report']);
   const sent=decode(call(b,'scoped','send')).batches;
   assert.deepEqual(sent.flatMap((x:any)=>e.store.get(x.batch)!.data.trail.filter((t:any)=>t.page===m.index).map((t:any)=>t.revision)),[read]);
@@ -96,7 +97,7 @@ test('a parallel group around a republication is one complete batch (#986)',()=>
   assert.deepEqual(decode(call(b,'group','source',notice)),{source:1});
   const read=e.page(m.index).revision;extendPage(e,m.memoir,m.index,markdown('Index',indexUpdate+'\n\n'+e.page(m.index).body));
   assert.notEqual(e.page(m.index).revision,read);assert.equal(e.store.list('publication').length,1);
-  assert.deepEqual(decode(call(b,'group','contribute',{text:'Fenwick Mills delivers paper only on Tuesdays.',pages:['index']})),{item:1});
+  assert.deepEqual(decode(call(b,'group','contribute',{text:'Fenwick Mills delivers paper only on Tuesdays.',pages:['index'],sources:[1]})),{item:1,sources:[1]});
   const [batch]=decode(call(b,'group','send')).batches,record=e.store.get(batch.batch)!;
   assert.deepEqual(record.data.items.map((i:any)=>i.item),[1]);
   assert.deepEqual(record.data.trail.filter((t:any)=>t.page===m.index).map((t:any)=>t.revision),[read]);
@@ -107,12 +108,12 @@ test('unsent-item commands keep receipts, refuse reused keys and return lean res
  const {e,a,m}=setup();try{
   const b=new MemoryBridge(e,a.token);prepare(b,'main');call(b,'main','read',{page:m.index});
   assert.deepEqual(decode(call(b,'main','source',notice)),{source:1});
-  const args={text:'Fenwick Mills delivers paper only on Tuesdays.',pages:['index']};
-  const added=decode(call(b,'main','contribute',args,'add-once'));assert.deepEqual(added,{item:1});
+  const args={text:'Fenwick Mills delivers paper only on Tuesdays.',pages:['index'],sources:[1]};
+  const added=decode(call(b,'main','contribute',args,'add-once'));assert.deepEqual(added,{item:1,sources:[1]});
   assert.deepEqual(decode(call(b,'main','contribute',args,'add-once')),added);
   assert.equal(decode(call(b,'main','contribute',{...args,text:'Something else.'},'add-once')).error,'operation_key_reused');
   const listed=decode(call(b,'main','unsent'));
-  assert.deepEqual(listed.items,[{item:1,kind:'report',text:args.text,pages:['index']}]);
+  assert.deepEqual(listed.items,[{item:1,kind:'report',text:args.text,pages:['index'],sources:[1]}]);
   assert.deepEqual(listed.sources,[{source:1,title:notice.title,characters:notice.excerpt.length}]);
   const sent=decode(call(b,'main','send',{},'send-once'));assert.deepEqual(decode(call(b,'main','send',{},'send-once')),sent);
   assert.deepEqual(Object.keys(sent).sort(),['batches','delivered']);assert.deepEqual(sent.batches[0].items,[1]);
@@ -136,12 +137,12 @@ test('a refused add or send leaves nothing behind',()=>{
   const b=new MemoryBridge(e,a.token);prepare(b,'main');call(b,'main','read',{page:m.index});
   const counts=()=>[e.store.list('source',{memoir:m.memoir}).length,e.store.list('message',{memoir:m.memoir}).length,e.store.list('batch').length];
   const before=counts();
-  assert.deepEqual(decode(call(b,'main','contribute',{text:'Deliveries on Tuesdays only.'})),{item:1});
+  assert.deepEqual(decode(call(b,'main','contribute',{text:'Deliveries on Tuesdays only.',sources:'own account'})),{item:1,sources:'own account'});
   assert.deepEqual(counts(),before);assert.equal(decode(call(b,'main','unsent')).items.length,1);
   assert.equal(decode(call(b,'main','source',{title:'Notice',excerpt:'   '})).error,'text_required');
   assert.equal(decode(call(b,'main','source',{title:'Notice'})).error,'invalid_arguments');
   assert.equal(decode(call(b,'main','outcome',{text:'Not for outside contexts.'})).error,'invalid_arguments');
-  assert.equal(decode(call(b,'main','contribute',{memoir:'system',text:'x'})).error,'unavailable');
+  assert.equal(decode(call(b,'main','contribute',{memoir:'system',text:'x',sources:'own account'})).error,'unavailable');
   assert.equal(decode(call(b,'main','unsent',{remove:{item:1,source:1}})).error,'unsent_entry');
   assert.deepEqual(decode(call(b,'main','unsent',{remove:{item:1}})),{removed:{item:1}});
   assert.equal(decode(call(b,'main','send')).error,'nothing_unsent');
@@ -200,7 +201,7 @@ test('arguments cannot choose another reader; account results stay bounded',()=>
   assert.equal(Array.isArray(found.matches),true);assert.ok(found.coverage);
   const batches:string[]=[];
   for(let n=0;n<23;n++){
-   assert.deepEqual(decode(call(b,'main','contribute',{text:`Fictional concern ${n}.`})),{item:n+1});
+   assert.deepEqual(decode(call(b,'main','contribute',{text:`Fictional concern ${n}.`,sources:'own account'})),{item:n+1,sources:'own account'});
    const sent=decode(call(b,'main','send'));assert.equal(sent.batches.length,1);const batch=sent.batches[0].batch;batches.push(batch);
    // Actual replies make room under the ten-unanswered-report cap. The first
    // reply is deliberately long so pagination must omit its complete body.
@@ -209,7 +210,7 @@ test('arguments cannot choose another reader; account results stay bounded',()=>
     e.tasks.finish(w.token,'success','Recorded the observation.',crypto.randomUUID());assert.equal(e.store.get(batch)!.state,'replied');}
   }
   assert.equal(e.store.list('batch').filter(r=>r.state==='pending').length,10);
-  assert.deepEqual(decode(call(b,'main','contribute',{text:'One more pending report.'})),{item:24});
+  assert.deepEqual(decode(call(b,'main','contribute',{text:'One more pending report.',sources:'own account'})),{item:24,sources:'own account'});
   assert.equal(decode(call(b,'main','send')).error,'bulk_import_unsupported');assert.equal(e.store.list('batch').length,23);
   assert.deepEqual(decode(call(b,'main','unsent',{remove:{item:24}})),{removed:{item:24}});
   const restarted=new MemoryBridge(e,a.token);prepare(restarted,'new');
@@ -231,21 +232,21 @@ test('arguments cannot choose another reader; account results stay bounded',()=>
 test('an unavailable relevant page has an actionable reason without exposing another memoir',()=>{
  const {e,a,m}=setup();try{
   const b=new MemoryBridge(e,a.token);prepare(b,'main');call(b,'main','read',{page:m.index});
-  const refused=decode(call(b,'main','contribute',{text:'Keep the deadline.',pages:['absent-page']}));
+  const refused=decode(call(b,'main','contribute',{text:'Keep the deadline.',pages:['absent-page'],sources:'own account'}));
   assert.equal(refused.error,'relevant_page');assert.match(refused.reason,/no current page by that name/);
   assert.deepEqual(decode(call(b,'main','unsent')).items,[]);
   // A missing foreign memoir is uniformly unavailable in this native unit.
-  assert.equal(decode(call(b,'main','contribute',{memoir:'private-other',text:'x',pages:['index']})).error,'memoir_unavailable');
-  const scoped=decode(call(b,'main','contribute',{text:'x',pages:['private-other-memoir:index']}));
+  assert.equal(decode(call(b,'main','contribute',{memoir:'private-other',text:'x',pages:['index'],sources:'own account'})).error,'memoir_unavailable');
+  const scoped=decode(call(b,'main','contribute',{text:'x',pages:['private-other-memoir:index'],sources:'own account'}));
   assert.equal(scoped.error,'relevant_page');assert.match(scoped.reason,/cannot link to a memoir named/);
   const status=decode(call(b,'main','status'));assert.equal(status.index,'index');
-  assert.deepEqual(decode(call(b,'main','contribute',{text:'Keep the deadline.',pages:[status.index]})),{item:1});
+  assert.deepEqual(decode(call(b,'main','contribute',{text:'Keep the deadline.',pages:[status.index],sources:'own account'})),{item:1,sources:'own account'});
  }finally{e.close();}
 });
 test('ordinary problem reporting sends a report without a closing phase or ending reading',()=>{
  const {e,a,m}=setup();try{
   const b=new MemoryBridge(e,a.token);prepare(b,'reporter');call(b,'reporter','read',{page:m.index});
-  assert.deepEqual(decode(call(b,'reporter','contribute',{text:'I was planning the fictional setup. The index did not explain which route held the room guidance.',pages:['index']})),{item:1});
+  assert.deepEqual(decode(call(b,'reporter','contribute',{text:'I was planning the fictional setup. The index did not explain which route held the room guidance.',pages:['index'],sources:'own account'})),{item:1,sources:'own account'});
   const sent=decode(call(b,'reporter','send'));assert.deepEqual(sent.batches.map((p:any)=>p.kind),['report']);
   const original=e.store.get(sent.batches[0].batch)!;
   assert.equal(original.state,'pending');assert.equal(original.data.kind,'report');
@@ -256,7 +257,7 @@ test('ordinary problem reporting sends a report without a closing phase or endin
 test('wait takes its memoir from the batch and still refuses a mismatch',async()=>{
  const {e,a,m}=setup();try{
   const b=new MemoryBridge(e,a.token);prepare(b,'main');call(b,'main','read',{page:m.index});
-  call(b,'main','source',notice);call(b,'main','contribute',{text:'Deliveries on Tuesdays only.'});
+  call(b,'main','source',notice);call(b,'main','contribute',{text:'Deliveries on Tuesdays only.',sources:[1]});
   const batch=decode(call(b,'main','send')).batches[0].batch;
   assert.equal(decode(b.call('wait',{batch:batch},'main',crypto.randomUUID())).progress,'queued');
   assert.equal(decode(b.call('wait',{memoir:'system',batch:batch},'main',crypto.randomUUID())).error,'unavailable');
@@ -281,11 +282,13 @@ test('unsent-item commands are memoir commands with help',async()=>{
  try{
   prepare(b,'tool');call(b,'tool','read',{page:m.index});
   const help=async(command:string)=>JSON.parse((await tool.call('help',{command},'tool',crypto.randomUUID())).content[0].text);
-  const add=await help('contribute');assert.deepEqual(add.required.sort(),['memoir','text']);assert.deepEqual(add.teaching,{memoir:'system',page:'report-help'});
+  const add=await help('contribute');assert.deepEqual(add.required.sort(),['memoir','sources','text']);assert.deepEqual(add.teaching,{memoir:'system',page:'report-help'});
   assert.deepEqual((await help('source')).teaching,{memoir:'system',page:'source-help'});
   assert.deepEqual((await help('send')).required,['memoir']);assert.deepEqual((await help('wait')).required,['batch']);
-  const added=JSON.parse((await tool.call('contribute',{memoir:'memoir',text:'The index hides the supplier page.'},'tool',crypto.randomUUID())).content[0].text);
-  assert.deepEqual(added,{item:1});
+  const added=JSON.parse((await tool.call('contribute',{memoir:'memoir',text:'The index hides the supplier page.',sources:'own account'},'tool',crypto.randomUUID())).content[0].text);
+  assert.deepEqual(added,{item:1,sources:'own account'});
+  const unstated=JSON.parse((await tool.call('contribute',{memoir:'memoir',text:'The index hides the supplier page.'},'tool',crypto.randomUUID())).content[0].text);
+  assert.equal(unstated.error,'invalid_arguments');assert.ok(unstated.message.startsWith(supportRule));
  }finally{e.close();}
 });
 const update=(e:Engine,page:string,text:string)=>{const p=e.store.get(page)!;p.data.body+=text;p.data.revision=contentRevision(p.data);writeFixtureTeaching(e,p);};
@@ -295,7 +298,7 @@ test('an instruction update keeps a committed lost send answer and tells the nex
   const startup=call(b,'upgrade','startup',{},'startup');
   assert.equal(startup.isError,undefined);
   assert.deepEqual(decode(call(b,'upgrade','source',{title:'Fictional statement',excerpt:'The launch was postponed.'},'source')),{source:1});
-  assert.deepEqual(decode(call(b,'upgrade','contribute',{text:'A fictional launch was postponed.',pages:['index']},'item')),{item:1});
+  assert.deepEqual(decode(call(b,'upgrade','contribute',{text:'A fictional launch was postponed.',pages:['index'],sources:[1]},'item')),{item:1,sources:[1]});
   const sent=call(b,'upgrade','send',{},'sent-once');
   assert.equal(sent.isError,undefined,JSON.stringify(sent));
   const accepted=decode(sent);assert.equal(accepted.batches.length,1);
@@ -305,14 +308,14 @@ test('an instruction update keeps a committed lost send answer and tells the nex
   update(e,'sys_external',' Updated role teaching.');
   assert.deepEqual(call(b,'upgrade','startup',{},'startup'),startup,'lost startup answers retain the exact delivered payload');
   assert.deepEqual(call(b,'upgrade','send',{},'sent-once'),sent,'the committed send result survives an instruction update');
-  const report={text:'A new fictional observation.'};
+  const report={text:'A new fictional observation.',sources:'own account'};
   const first=call(b,'upgrade','contribute',report,'new-report'),added=decode(first);
   assert.equal(added.item,2,'the call ran');
   assert.match(added.memoirUpdated,/^Memoir was updated .* \[\[system:external\]\]\.$/);
   assert.ok(added.memoirUpdated.replace(/\[\[[^\]]*\]\]/g,'').split(/\s+/).filter(Boolean).length<=45,'the notice stays short');
   assert.doesNotMatch(JSON.stringify(first),/Updated role teaching|sys_/,'the pages are named, not delivered');
   assert.deepEqual(call(b,'upgrade','contribute',report,'new-report'),first,'a lost answer replays with its notice');
-  assert.deepEqual(decode(call(b,'upgrade','contribute',{text:'Another fictional observation.'})),{item:3},'the notice comes once');
+  assert.deepEqual(decode(call(b,'upgrade','contribute',{text:'Another fictional observation.',sources:'own account'})),{item:3,sources:'own account'},'the notice comes once');
   assert.equal(e.store.list('batch').length,1,'the old send was not duplicated');
  }finally{e.close();}
 });
@@ -327,11 +330,11 @@ test('serialized sibling calls after an instruction update all run, whatever the
   update(e,'sys_external',' Updated role teaching.');
   assert.deepEqual(call(b,'group','source',renamed),ordinary);assert.equal(decode(ordinary).error,'invalid_arguments');
   const source={title:'Fictional delivery note',excerpt:'The fictional crate arrived on Tuesday.'};
-  const memory={text:'The fictional crate arrived on Tuesday.',pages:['index']};
+  const memory={text:'The fictional crate arrived on Tuesday.',pages:['index'],sources:[1]};
   // Claude Code runs a batch's calls one after another, each while the next is still written.
   const group=[call(b,'group','source',source),(clock+=8000,call(b,'group','contribute',memory)),(clock+=8000,call(b,'group','send',{}))].map(decode);
   assert.equal(group[0].isError,undefined);assert.match(group[0].memoirUpdated,/\[\[system:external\]\]/);
-  assert.deepEqual(group[1],{item:1});assert.equal(group[2].batches.length,1);assert.equal(group[2].memoirUpdated,undefined);
+  assert.deepEqual(group[1],{item:1,sources:[1]});assert.equal(group[2].batches.length,1);assert.equal(group[2].memoirUpdated,undefined);
   assert.equal(e.store.list('batch').length,1,'the whole group took effect');
   assert.doesNotMatch(JSON.stringify(group),/instructions_updated|has not run/);
   // A restarted server's bridge remembers the notice; a later release brings a new one.

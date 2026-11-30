@@ -11,7 +11,7 @@ const workshopOpening='These workshop notes explain how volunteers prepare share
 const call=(b:MemoryBridge,credential:string,name:string,args:any)=>JSON.parse(b.call(name,{memoir:'memoir',...args},'contributor',key()).content[0].text);
 /** Send one report through the contributor's bridge. */
 function send(b:MemoryBridge,credential:string,text:string,source:{title:string;excerpt:string}){
- call(b,credential,'source',source);call(b,credential,'contribute',{text,pages:['index']});
+ call(b,credential,'contribute',{text,pages:['index'],sources:[call(b,credential,'source',source).source]});
  return call(b,credential,'send',{}).batches[0].batch as string;
 }
 

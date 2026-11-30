@@ -96,10 +96,10 @@ test('one canonical send keeps knowledge and reader experience together and deli
     assert.equal((await call('startup')).isError,undefined);
     await call('read',{page:'index'});
     assert.deepEqual(await call('source',{title:'Fictional notice, 2026-10-19',excerpt:'Deliveries end at 17:00.'}),{source:1});
-    assert.deepEqual(await call('contribute',{text:'Deliveries end at 17:00.'}),{item:1});
-    assert.deepEqual(await call('contribute',{text:'The delivery page contradicts the notice.'}),{item:2});
+    assert.deepEqual(await call('contribute',{text:'Deliveries end at 17:00.',sources:[1]}),{item:1,sources:[1]});
+    assert.deepEqual(await call('contribute',{text:'The delivery page contradicts the notice.',sources:'own account'}),{item:2,sources:'own account'});
     assert.deepEqual(await call('message',{text:'Could the editor review delivery guidance?'}),{item:3});
-    assert.deepEqual(await call('contribute',{text:'The notice applies on weekdays.'}),{item:4});
+    assert.deepEqual(await call('contribute',{text:'The notice applies on weekdays.',sources:'own account'}),{item:4,sources:'own account'});
     assert.deepEqual(await call('unsent',{remove:{item:4}}),{removed:{item:4}});
     assert.equal((await call('unsent',{remove:{item:4}})).error,'unsent_entry');
     assert.deepEqual(await call('feedback',{text:'The canonical contribution receipt was clear.'}),{item:5});
@@ -117,7 +117,7 @@ test('one canonical send keeps knowledge and reader experience together and deli
     assert.equal(delivered[0].data.replyRequired,false);assert.deepEqual(e.editor.eligibility(m.memoir),{eligible:true,reason:'activity'});
     assert.deepEqual((await call('unsent')).items,[]);
     assert.equal((await call('send')).error,'nothing_unsent');
-    assert.deepEqual(await call('contribute',{text:'Another concern.'}),{item:6});
+    assert.deepEqual(await call('contribute',{text:'Another concern.',sources:'own account'}),{item:6,sources:'own account'});
   }finally{e.close();}
 });
 
@@ -313,21 +313,21 @@ test('the bridge accepts relevant pages in the names reading displays and stores
   const {e,m,a,tools}=fixture();try{
     const b=new MemoryBridge(e,a.token),call=(name:string,args:any)=>JSON.parse(b.call(name,{memoir:'memoir',...args},'bridge',key()).content[0].text);
     b.call('startup',{},'bridge',key());b.call('read',{memoir:'memoir',page:'index'},'bridge',key());
-    assert.deepEqual(call('contribute',{text:'The schedule may be stale.',pages:['[[memoir:index]]','tools']}),{item:1});
+    assert.deepEqual(call('contribute',{text:'The schedule may be stale.',pages:['[[memoir:index]]','tools'],sources:'own account'}),{item:1,sources:'own account'});
     assert.deepEqual(call('unsent',{}).items[0].pages,['index','tools']);
-    const refused=call('contribute',{text:'x',pages:['elsewhere:index']});
+    const refused=call('contribute',{text:'x',pages:['elsewhere:index'],sources:'own account'});
     assert.equal(refused.error,'relevant_page');assert.match(refused.reason,/cannot link to a memoir named elsewhere/);
     const proposal='A new page on blade care could explain how to store the workshop tools.';
-    const missing=call('contribute',{text:proposal,pages:['blade-care']});
+    const missing=call('contribute',{text:proposal,pages:['blade-care'],sources:'own account'});
     assert.equal(missing.error,'relevant_page');
     assert.match(missing.message,/To propose a new page, describe it in your report and suggest a likely existing parent/);
     assert.equal(call('unsent',{}).items.length,1);
     assert.equal(e.store.get(`unsent:${b.hostReader('bridge').session}:${m.memoir}`)!.data.items[0].pages[1].page,tools);
     // Outside contributions refuse page IDs, naming the name to use instead.
     call('source',{title:'Fictional note',excerpt:'The schedule changed.'});
-    for(const page of [m.index,`[[${tools}]]`])assert.equal(call('contribute',{text:'The schedule changed.',pages:[page]}).error,'page_name_required');
-    assert.match(call('contribute',{text:'The schedule changed.',pages:[`[[${tools}]]`]}).message,/"tools"/);
-    assert.deepEqual(call('contribute',{text:proposal,pages:['[[tools]]']}),{item:2});
+    for(const page of [m.index,`[[${tools}]]`])assert.equal(call('contribute',{text:'The schedule changed.',pages:[page],sources:[1]}).error,'page_name_required');
+    assert.match(call('contribute',{text:'The schedule changed.',pages:[`[[${tools}]]`],sources:[1]}).message,/"tools"/);
+    assert.deepEqual(call('contribute',{text:proposal,pages:['[[tools]]'],sources:[1]}),{item:2,sources:[1]});
     assert.deepEqual(call('unsent',{}).items[1].pages,['tools']);
   }finally{e.close();}
 });

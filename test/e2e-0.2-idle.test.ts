@@ -15,7 +15,7 @@ test('AUTO sends idle unsent items when the dispatcher\'s timer fires and tells 
     const ai=x.outside();await ai.startup();
     t.mock.timers.enable({apis:['setTimeout']});
     await ai.call('source',{memoir:'memoir',title:'Fictional staff notice, October 2026',excerpt:'Deliveries end at 17:00.'});
-    await ai.call('contribute',{memoir:'memoir',text:'Deliveries end at 17:00.'});
+    await ai.call('contribute',{memoir:'memoir',text:'Deliveries end at 17:00.',sources:[1]});
     await x.host.reconcile();assert.ok(timer(x),'one timer for the idle deadline');
     x.advance(29*minute);t.mock.timers.tick(29*minute);await x.host.reconcile();
     assert.equal(x.e.store.list('batch').length,0,'not yet idle');
@@ -43,11 +43,11 @@ test('AUTO holds the complete refused report and sources while delivering develo
   const x=await instance({capacity:0,testMode:true});try{
     const ai=x.outside();await ai.startup();
     // One session report is refused while ten earlier reports await replies.
-    for(let i=0;i<10;i++){await ai.call('contribute',{memoir:'memoir',text:`Fact ${i}.`});await ai.call('send',{memoir:'memoir'});}
+    for(let i=0;i<10;i++){await ai.call('contribute',{memoir:'memoir',text:`Fact ${i}.`,sources:'own account'});await ai.call('send',{memoir:'memoir'});}
     const earlier=new Set(x.e.store.list('batch').map(b=>b.id));
     await ai.call('source',{memoir:'memoir',title:'Fictional held notice',excerpt:'The gate closes at six.'});
-    await ai.call('contribute',{memoir:'memoir',text:'One fact too many.'});
-    await ai.call('contribute',{memoir:'memoir',text:'The opening hours page seems stale.'});
+    await ai.call('contribute',{memoir:'memoir',text:'One fact too many.',sources:[1]});
+    await ai.call('contribute',{memoir:'memoir',text:'The opening hours page seems stale.',sources:'own account'});
     const feedback='The fictional idle command was easy to use.';
     await ai.call('feedback',{memoir:'memoir',text:feedback});
     x.advance(30*minute);await x.settle();assert.deepEqual(x.errors,[]);
@@ -75,8 +75,8 @@ test('An upgrade freezes previously private unsent items into the account\'s hel
   const x=await instance({choices:{saveItem:item=>item.item===1}});try{
     const owner=x.outside(),ai=x.outside(x.contributor.token);await owner.startup();await ai.startup();
     await ai.call('source',{memoir:'memoir',title:'Fictional supplier letter',excerpt:'Orders close on Tuesday noon.'});
-    await ai.call('contribute',{memoir:'memoir',text:'Flour orders close on Tuesday noon.'});
-    await ai.call('contribute',{memoir:'memoir',text:'The supplier page still says Wednesday.'});
+    await ai.call('contribute',{memoir:'memoir',text:'Flour orders close on Tuesday noon.',sources:[1]});
+    await ai.call('contribute',{memoir:'memoir',text:'The supplier page still says Wednesday.',sources:'own account'});
     oldSavingSetting(x.e,x.contributor.account);x.e.unsent.migrateSavingModes();await owner.call('status',{memoir:'memoir'});await x.settle();
     assert.equal(x.e.store.list('batch').length,0,'nothing is sent without the person');
     const told=await ai.raw('unsent',{memoir:'memoir'});
@@ -108,7 +108,7 @@ test('An upgrade freezes previously private unsent items into the account\'s hel
 
     // A second freeze, discarded: nothing in it is ever sent. The scribe
     // changed the index; the context still contributes without rereading (#986).
-    await ai.call('contribute',{memoir:'memoir',text:'A concern the person decides to drop.'});
+    await ai.call('contribute',{memoir:'memoir',text:'A concern the person decides to drop.',sources:'own account'});
     oldSavingSetting(x.e,x.contributor.account);x.e.unsent.migrateSavingModes();await x.settle();
     const dropped=(await later.call('held',{})).items[0].held;
     assert.deepEqual(await later.call('held',{discard:dropped}),{held:dropped,status:'discarded'});
@@ -122,7 +122,7 @@ test('scheduler capacity: at most capacity scribes run at once, started in sendi
   const x=await instance({capacity:2,gate:true});try{
     const ai=x.outside();await ai.startup();const batches:string[]=[];
     for(let i=0;i<5;i++){
-      await ai.call('contribute',{memoir:'memoir',text:`Fictional concern number ${i+1}.`});
+      await ai.call('contribute',{memoir:'memoir',text:`Fictional concern number ${i+1}.`,sources:'own account'});
       batches.push((await ai.call('send',{memoir:'memoir'})).batches[0].batch);
     }
     await x.host.reconcile();await turn();
@@ -157,7 +157,7 @@ test('absence of work while idle: no task, model turn, timer or write when nothi
     assert.equal(x.started.length,0);assert.equal(x.turns.count,0);
     // One report with a handled outcome, processed; then nothing more happens.
     await ai.raw('read',{memoir:'memoir',page:'index'});
-    await ai.call('contribute',{memoir:'memoir',text:'The index does not say who unlocks.'});
+    await ai.call('contribute',{memoir:'memoir',text:'The index does not say who unlocks.',sources:'own account'});
     const {batches:[sent]}=await ai.call('send',{memoir:'memoir'});
     t.mock.timers.reset();await x.settle();assert.deepEqual(x.errors,[]);
     assert.equal((await ai.call('wait',{batch:sent.batch})).progress,'completed');

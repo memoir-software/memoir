@@ -16,13 +16,13 @@ test('one report keeps knowledge and feedback together; messages reach their rec
   const x=await instance({choices:{saveItem:item=>item.text.startsWith('The shop opens')}});try{
     const owner=x.outside(),apprentice=x.outside(x.contributor.token);await owner.startup();await apprentice.startup();
     await owner.call('source',{memoir:'memoir',title:'Fictional staff notice, October 2026',excerpt:notice});
-    await owner.call('contribute',{memoir:'memoir',text:'The shop opens at 6:30 on weekdays from next month.',pages:['index']});
-    await owner.call('contribute',{memoir:'memoir',text:'The index does not say who unlocks the shop.'});
+    await owner.call('contribute',{memoir:'memoir',text:'The shop opens at 6:30 on weekdays from next month.',pages:['index'],sources:[1]});
+    await owner.call('contribute',{memoir:'memoir',text:'The index does not say who unlocks the shop.',sources:'own account'});
     await owner.call('message',{memoir:'memoir',text:'Please decide whether the weekend hours need their own page.'});
     await owner.call('message',{memoir:'memoir',text:'Thank you for the oven report.',to:'Fictional apprentice'});
     // Only the owner messages: an ordinary account has no message command and escalates through a report.
     assert.equal((await apprentice.raw('message',{memoir:'memoir',text:'Please reorganize.'})).json.error,'unknown_command');
-    await apprentice.call('contribute',{memoir:'memoir',text:'The oven page does not name the emergency line.'});
+    await apprentice.call('contribute',{memoir:'memoir',text:'The oven page does not name the emergency line.',sources:'own account'});
 
     const sent=await owner.call('send',{memoir:'memoir'});
     assert.deepEqual(sent.batches.map((b:any)=>[b.kind,b.items]),[['report',[1,2]]]);
@@ -72,7 +72,7 @@ test('a refused fictional report draft identifies the first failed scripted tool
     const diagnostic=t.mock.method(console,'error',()=>{});
     const writer=x.outside();await writer.startup();
     await writer.call('source',{memoir:'memoir',title:'Fictional staff notice',excerpt:'The bakery opens at 6:30 on weekdays.'});
-    await writer.call('contribute',{memoir:'memoir',text:'The bakery opens at 6:30 on weekdays.'});
+    await writer.call('contribute',{memoir:'memoir',text:'The bakery opens at 6:30 on weekdays.',sources:[1]});
     await writer.call('send',{memoir:'memoir'});
     await x.settle();
 
@@ -89,17 +89,17 @@ test('unsent items: add, remove, send, sent and wait return lean results',async 
   try{
     const ai=x.outside();await ai.startup();
     // A memory item is its sender's testimony: no warning without a source.
-    assert.deepEqual(await ai.call('contribute',{memoir:'memoir',text:'Flour orders now close on Tuesday noon.'}),{item:1});
+    assert.deepEqual(await ai.call('contribute',{memoir:'memoir',text:'Flour orders now close on Tuesday noon.',sources:'own account'}),{item:1,sources:'own account'});
     assert.deepEqual(await ai.call('source',{memoir:'memoir',title:'Fictional supplier letter, October 2026',excerpt:'Orders must now reach us by Tuesday noon.'}),{source:1});
-    assert.deepEqual(await ai.call('contribute',{memoir:'memoir',text:'A mistaken concern.'}),{item:2});
+    assert.deepEqual(await ai.call('contribute',{memoir:'memoir',text:'A mistaken concern.',sources:[1]}),{item:2,sources:[1]});
     assert.deepEqual(await ai.call('unsent',{memoir:'memoir',remove:{item:2}}),{removed:{item:2}});
     assert.equal((await ai.raw('unsent',{memoir:'memoir',remove:{item:2}})).json.error,'unsent_entry');
     // Numbering continues after a removal: deletion and adding again is the only edit.
-    assert.deepEqual(await ai.call('contribute',{memoir:'memoir',text:'The supplier page still says Wednesday.',pages:['index']}),{item:3});
+    assert.deepEqual(await ai.call('contribute',{memoir:'memoir',text:'The supplier page still says Wednesday.',pages:['index'],sources:[1]}),{item:3,sources:[1]});
     const listed=await ai.call('unsent',{memoir:'memoir'});
     assert.deepEqual(keys(listed),['characters','items','limit','sources']);
-    assert.deepEqual(listed.items,[{item:1,kind:'report',text:'Flour orders now close on Tuesday noon.'},
-      {item:3,kind:'report',text:'The supplier page still says Wednesday.',pages:['index']}]);
+    assert.deepEqual(listed.items,[{item:1,kind:'report',text:'Flour orders now close on Tuesday noon.',sources:'own account'},
+      {item:3,kind:'report',text:'The supplier page still says Wednesday.',pages:['index'],sources:[1]}]);
     assert.deepEqual(listed.sources,[{source:1,title:'Fictional supplier letter, October 2026',characters:41}]);
 
     const sent=await ai.call('send',{memoir:'memoir'});
@@ -145,7 +145,7 @@ test('unsent items: add, remove, send, sent and wait return lean results',async 
 test('after compaction the AI starts a new context; earlier unsent items stay with the old one and idle sending still sends them',async()=>{
   const x=await instance();try{
     const ai=x.outside();await ai.startup();const before=ai.context!;
-    await ai.call('contribute',{memoir:'memoir',text:'Raised before compaction.'});
+    await ai.call('contribute',{memoir:'memoir',text:'Raised before compaction.',sources:'own account'});
     // Calls without the ID, or with an invented one, are refused.
     assert.equal((await ai.raw('unsent',{memoir:'memoir'},null)).json.error,'context_required');
     assert.equal((await ai.raw('unsent',{memoir:'memoir'},'c-zzzzzz')).json.error,'context_unknown');
@@ -153,7 +153,7 @@ test('after compaction the AI starts a new context; earlier unsent items stay wi
     assert.notEqual(after,before);assert.match(restarted.text,/^Context ID: c-/);
     // The new context starts empty and may contribute at once: its startup delivered the index.
     assert.deepEqual((await ai.call('unsent',{memoir:'memoir'})).items,[]);
-    assert.deepEqual(await ai.call('contribute',{memoir:'memoir',text:'Raised after compaction.'}),{item:1});
+    assert.deepEqual(await ai.call('contribute',{memoir:'memoir',text:'Raised after compaction.',sources:'own account'}),{item:1,sources:'own account'});
     assert.deepEqual((await ai.raw('unsent',{memoir:'memoir'},before)).json.items.map((i:any)=>i.text),['Raised before compaction.']);
     const sent=await ai.call('send',{memoir:'memoir'});
     // The abandoned context goes idle and its items are sent in a batch of their own.

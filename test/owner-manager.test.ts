@@ -151,18 +151,18 @@ test('the owner\'s bridge names private editor memory and directs native editori
   // Private saving names its destination as any memoir does; it launches no writer directly.
   for(const [memoir,target] of [['memoir-editor-memory',m.editor]]){
    assert.equal((await call('source',{memoir,title:'Fictional owner, October 18, 2026',excerpt:'Keep topics brief.'})).source,1);
-   assert.equal((await call('contribute',{memoir,text:'The owner prefers brief topics.',pages:['index']})).item,1);
+   assert.equal((await call('contribute',{memoir,text:'The owner prefers brief topics.',pages:['index'],sources:[1]})).item,1);
    assert.equal((await call('unsent',{memoir})).items.length,1);
    const sent=await call('send',{memoir});assert.equal(e.store.get(sent.batches[0].batch)!.memoir,target);
    assert.equal(e.editor.eligibility(m.memoir).eligible,false,'Private contribution alone does not direct editorial work.');
   }
   assert.deepEqual((await call('unsent')).items,[]);
   // Naming grants nothing: a memoir outside the owner's care is refused.
-  assert.equal((await call('contribute',{memoir:'system',text:'x'})).error,'unavailable');
+  assert.equal((await call('contribute',{memoir:'system',text:'x',sources:'own account'})).error,'unavailable');
   assert.equal((await call('message',{memoir:'no-such-memoir',text:'No outside grant.'})).error,'memoir_unavailable');
   // A non-owner naming the editor memory is refused as for an unknown memoir.
   const ordinary=new MemoryBridge(e,other.token);await ordinary.callAsync('startup',{},'other',key());
-  const as=async(args:any)=>decode(await ordinary.callAsync('contribute',{text:'x',...args},'other',key()));
+  const as=async(args:any)=>decode(await ordinary.callAsync('contribute',{text:'x',...args,sources:'own account'},'other',key()));
   assert.deepEqual(await as({memoir:'memoir-editor-memory'}),await as({memoir:'no-such-memoir'}));
   // An old caller's retired field is refused, saying to name the memoir.
   const tool=new MemoirTool({list:async()=>({tools:b.list()}),call:(name,args,context,k)=>b.callAsync(name,args,context,k)});

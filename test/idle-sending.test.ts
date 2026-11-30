@@ -220,7 +220,7 @@ test('every call with a context ID through the Memoir MCP client counts as activ
     const context=contextIdFromText((await call('startup',{})).content[0].text)!;
     await call('read',{memoir:'memoir',page:'index'},context);
     await call('source',{memoir:'memoir',title:'Fictional owner note',excerpt:'Deliveries end at 17:00.'},context);
-    await call('contribute',{memoir:'memoir',text:'Deliveries end at 17:00.'},context);
+    await call('contribute',{memoir:'memoir',text:'Deliveries end at 17:00.',sources:[1]},context);
     const listed=await unsent(context);assert.deepEqual([listed.items.length,listed.sources.length],[1,1]);
     // An account command with the context ID counts as activity too.
     now+=20*minute;await call('inbox',{},context);now+=20*minute;
