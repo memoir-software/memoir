@@ -193,7 +193,7 @@ export class MemoryBridge {
             const memoir=this.destination(r,a);
             return e.unsent.add(r.token,memoir,{kind:kind as MessageKind,text:a.text,...(a.pages?{pages:this.relevantPages(memoir,a.pages,labels)}:{}),...(a.to?{to:a.to}:{}),...(a.sources?.length?{sources:a.sources}:{})},k);
           })),
-      tool('source',contributionCommands.source.description+contributionCommands.source.naming,contributionCommands.source.fields,(r,a,k)=>e.unsent.source(r.token,this.destination(r,a),{title:a.title,content:a.excerpt},k)),
+      tool('source',contributionCommands.source.description,contributionCommands.source.fields,(r,a,k)=>e.unsent.source(r.token,this.destination(r,a),{title:a.title,content:a.excerpt},k)),
       tool('unsent',contributionCommands.unsent.description,contributionCommands.unsent.fields,
         (r,a,k)=>a.remove?e.unsent.remove(r.token,this.destination(r,a),a.remove,k):e.unsent.list(r.token,this.destination(r,a))),
       tool('send',contributionCommands.send.description,contributionCommands.send.fields,(r,a,k)=>e.unsent.send(r.token,this.destination(r,a),k)),

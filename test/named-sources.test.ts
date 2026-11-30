@@ -112,10 +112,10 @@ test('naming is refused, with nothing added, for a number never issued, a remove
     assert.throws(()=>add([1],other.token),refusal('item_source',/added no source with that number/,1));
     // Feedback never carries a source to the developers.
     enrollDogfood(e,s.session,'named-sources');
-    assert.throws(()=>add([1],s.token,'feedback'),refusal('item_source',/Only a contribution from an outside context/));
+    assert.throws(()=>add([1],s.token,'feedback'),refusal('item_source',/Only a contribution names sources, and only where this context may add them/));
     // An internal worker has no numbered sources to name.
     const scribe=worker(e,m.memoir);prepare(e,scribe.token,m.index);
-    assert.throws(()=>add([1],scribe.token),refusal('item_source',/Only a contribution from an outside context/));
+    assert.throws(()=>add([1],scribe.token),refusal('item_source',/Only a contribution names sources, and only where this context may add them/));
     // A source kept only in a held batch was never sent: the person decides it.
     for(let i=0;i<unansweredMemoryLimit;i++){e.unsent.add(s.token,m.memoir,{kind:'report',text:`Fact ${i}.`},key());e.unsent.send(s.token,m.memoir,key());}
     // Source 1 left with the first of those batches, so it can be named; source 3 will only be held.
@@ -201,9 +201,17 @@ test('through the outside tools: contribute offers sources, message and feedback
   }finally{e.close();}
 });
 
-test('the editor\'s contribute offers no sources',()=>{
+test('the editor names sources for its private memory only, with the same field as outside contexts',()=>{
   const {e,m,a}=setup();try{
     const mgr=editor(e,m.memoir,a.token);
-    assert.throws(()=>e.unsent.add(mgr.token,m.editor,{kind:'report',text:'A fictional conclusion.',sources:[1]},key()),refusal('item_source',/Only a contribution from an outside context/));
+    assert.deepEqual(e.unsent.source(mgr.token,m.editor,{title:'Fictional owner message, 2026-10-19',content:'Keep the tools page short.'},key()),{source:1});
+    assert.deepEqual(e.unsent.add(mgr.token,m.editor,{kind:'report',text:'The owner wants the tools page kept short.',sources:[1]},key()),{item:1});
+    const first=e.unsent.sendNow(mgr.token,key(),m.editor).batches[0].batch;
+    // After its own early send, a later conclusion still names the owner's message.
+    e.unsent.add(mgr.token,m.editor,{kind:'report',text:'Short pages were the owner\'s reason for splitting the tools page.',sources:[1]},key());
+    const second=e.store.get(e.unsent.sendNow(mgr.token,key(),m.editor).batches[0].batch)!;
+    assert.equal(e.store.get(second.data.sources[0])!.data.content,'Keep the tools page short.');assert.equal(e.store.get(second.data.sources[0])!.parent,second.id);assert.notEqual(second.id,first);
+    // Ordinary contributions refer to evidence the memoir already retains.
+    assert.throws(()=>e.unsent.add(mgr.token,m.memoir,{kind:'report',text:'A fictional observation.',sources:[1]},key()),refusal('item_source',/only where this context may add them with source/));
   }finally{e.close();}
 });

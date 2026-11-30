@@ -56,21 +56,27 @@ export class UnsentItems {
     nonempty(input.text);if(input.kind==='report')checkOutwardReferences(this.core,s,memoir,[input.text]);const to=addressee(this.core,s,memoir,input.kind,input.to);
     const box=this.box(s,memoir);
     const pages=[...new Map((input.pages??[]).map(page=>this.relevantPage(s,memoir,page)).map(p=>[p.page,p])).values()];
-    const sources=this.namedSources(s,box.data,input);
+    const sources=this.namedSources(s,memoir,box.data,input);
     const item=box.data.next.item++;
     box.data.items.push({item,kind:input.kind,text:input.text,pages,added:this.core.now(),...(input.kind==='feedback'&&release?{intakeRelease:release}:{}),...(to?{to}:{}),...(sources.length?{sources}:{})});
     this.bound(box.data);this.touched(box);
     return {item};
   }
+  /** Numbered sources belong to outside contexts and, for its private editor
+   * memory only, to the editor: internal reports name the memoir's own retained
+   * sources in their text. */
+  private numbersSources(s:RecordRow<Context>,memoir:string) {
+    return !internal(s.data.role)||s.data.role==='editor'&&this.core.memoir(memoir).data.kind==='editor'&&managing(this.core,s,memoir);
+  }
   /** The sources a report item names as its support: this context's own
    * numbered sources for this memoir, unsent or already taken by one of its
    * batches. A number that never existed, was removed, or is kept only in a
    * held batch is refused with nothing added: the person decides a held batch. */
-  private namedSources(s:RecordRow<Context>,o:UnsentList,input:MessageInput):number[] {
+  private namedSources(s:RecordRow<Context>,memoir:string,o:UnsentList,input:MessageInput):number[] {
     const named=[...new Set(input.sources??[])];
     if(!named.length)return [];
     const refuse=(source:number|undefined,reason:string):never=>fail('item_source',{...(source===undefined?{}:{source}),reason});
-    if(input.kind!=='report'||internal(s.data.role))refuse(undefined,'Only a contribution from an outside context names numbered sources.');
+    if(input.kind!=='report'||!this.numbersSources(s,memoir))refuse(undefined,'Only a contribution names sources, and only where this context may add them with source: an outside context, or the editor for its private editor memory.');
     for(const n of named){
       if(!Number.isSafeInteger(n)||n<1)refuse(n,'A source is named by the number its source call returned.');
       if(o.sources.some(x=>x.source===n)||this.sentSource(s,o,n))continue;
@@ -86,9 +92,7 @@ export class UnsentItems {
   }
   source(token:string,memoir:string,input:{title:string;content:string},key:string) {
     const s=this.context(token,memoir);
-    // Internal reports name the memoir's own retained sources in their text;
-    // the editor may add evidence to its private editor memory.
-    if(internal(s.data.role)&&!(s.data.role==='editor'&&this.core.memoir(memoir).data.kind==='editor'&&managing(this.core,s,memoir)))fail('unavailable');
+    if(!this.numbersSources(s,memoir))fail('unavailable');
     return this.store.effect(s.id,key,['source',memoir,input],()=>{
       this.core.ready(s);nonempty(input.title);nonempty(input.content);
       checkOutwardReferences(this.core,s,memoir,[input.title,input.content]);

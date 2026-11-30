@@ -1017,7 +1017,7 @@
    "source": [
     {
      "name": "source",
-     "description": "Add an exact excerpt of at most 5,000 characters to this memoir’s next report. Identify the supporting original in each item that uses it. Keep relevant qualifications, omit unrelated material and join exact passages from one original with […]. The title identifies the original. Send only authorized material. Readers can inspect evidence selected for publication. It returns the source’s number: name it in the sources of each item that relies on it.",
+     "description": "Add an exact excerpt of at most 5,000 characters to this memoir’s next report and receive its number. Name that number in the sources of each item that relies on it, and say in the item which original supports which claim. Keep relevant qualifications, omit unrelated material and join exact passages from one original with […]. The title identifies the original. Send only authorized material. Readers can inspect evidence selected for publication.",
      "inputSchema": {
       "type": "object",
       "required": [
@@ -3266,6 +3266,14 @@
          "minLength": 1
         }
        },
+       "sources": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "description": "Numbers of the sources this item relies on, as source returned them. A named source travels with this item even if an earlier send already took it."
+       },
        "memoir": {
         "type": "string"
        }
@@ -3330,7 +3338,7 @@
    "source": [
     {
      "name": "source",
-     "description": "Add an exact excerpt of at most 5,000 characters to this memoir’s next report. Identify the supporting original in each item that uses it. Keep relevant qualifications, omit unrelated material and join exact passages from one original with […]. The title identifies the original. Send only authorized material. Readers can inspect evidence selected for publication.",
+     "description": "Add an exact excerpt of at most 5,000 characters to this memoir’s next report and receive its number. Name that number in the sources of each item that relies on it, and say in the item which original supports which claim. Keep relevant qualifications, omit unrelated material and join exact passages from one original with […]. The title identifies the original. Send only authorized material. Readers can inspect evidence selected for publication.",
      "parameters": {
       "type": "object",
       "required": [
