@@ -43,8 +43,16 @@ export function writeProtected(path:string,value:unknown) {
  try{writeFileSync(fd,JSON.stringify(value));fsyncSync(fd);}finally{closeSync(fd);}
  renameSync(temporary,path);
 }
+/** Rejections of `fetch` itself, before any response: the origin said nothing.
+ * Only `unansweredFetch` adds to it, so membership is a trusted fact about the
+ * request, never a reading of an error's text. */
+const unanswered=new WeakSet<object>();
+async function unansweredFetch(url:string,init?:RequestInit):Promise<Response> {
+ try{return await fetch(url,{...init,signal:AbortSignal.timeout(30000)});}
+ catch(error){if(error&&typeof error==='object')unanswered.add(error);throw error;}
+}
 async function jsonRequest(url:string,init?:RequestInit) {
- const response=await fetch(url,{...init,signal:AbortSignal.timeout(30000)});
+ const response=await unansweredFetch(url,init);
  if(!response.ok)throw new RequestStatus(response.status,retryAfter(response));
  return await response.json() as any;
 }
@@ -137,8 +145,10 @@ export async function accessToken(directory:string):Promise<string> {
   try{return await operation;}finally{tokenOperations.delete(canonical);}
  }catch(error){
   if(error instanceof ConnectionError)throw error;
-  // Refresh (token POST, identity configuration or signing keys) never reached a verdict.
-  if(error instanceof RequestStatus?TEMPORARY_HTTP_STATUSES.includes(error.status):temporaryTransportCode(error))
+  // Refresh (token POST, identity configuration or signing keys) never reached a
+  // verdict: a temporary status, a listed network failure, or a request the
+  // identity origin did not answer at all, whatever the network error was.
+  if(error instanceof RequestStatus?TEMPORARY_HTTP_STATUSES.includes(error.status):temporaryTransportCode(error)||error&&typeof error==='object'&&unanswered.has(error))
    throw error instanceof RequestStatus?new AuthUnavailable(error.status,error.retryAfterMs):new AuthUnavailable(null);
   throw new ConnectionError('connection_auth_failed');
  }
@@ -178,8 +188,10 @@ async function requestModels(directory:string):Promise<SubscriptionModel[]> {
  }
  try{
   let response:Response;
-  try{response=await fetch(`${resource}/models`,{headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(30000)});}
-  catch(error){if(temporaryTransportCode(error))throw new CatalogUnavailable(null);throw error;}
+  // A catalog request that got no response at all is unavailable for now,
+  // whatever the network error: the provider gave no verdict to act on.
+  try{response=await unansweredFetch(`${resource}/models`,{headers:{Authorization:`Bearer ${token}`}});}
+  catch{throw new CatalogUnavailable(null);}
   const transient=TEMPORARY_HTTP_STATUSES.includes(response.status);
   let body:string;
   try{body=await response.text();}

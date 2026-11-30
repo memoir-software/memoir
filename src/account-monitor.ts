@@ -11,6 +11,7 @@ import {memoirAvailability} from './availability.ts';
 import {storageUsage} from './storage-usage.ts';
 import {contentUsage,resolveJson,storedRow} from './content.ts';
 import {contentMaintenance} from './content-packs.ts';
+import {visibleRecovery,type ProviderRetry} from './provider-retry.ts';
 import type {Engine} from './engine/core.ts';
 
 export interface MonitorQuery {view:'open'|'done'|'request'|'task'|'events'|'event';id?:string;before?:number;event?:number;offset?:number;raw?:boolean;}
@@ -40,7 +41,6 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
     const owner=a.data.owner===true && engine.designatedOwner(a.memoir).id===a.id;
     const availability=memoirAvailability(store,a.memoir);
     if(availability?.state==='unavailable')return {format:'memoir-monitor-1',release,version,observedAt:new Date().toISOString(),memoir:{id:a.memoir,name:memoir.data.name},availability,processingHealth:{state:'attention_required',message:availability.message,...(instance?processorLiveness(instance):{processor:'unobserved'}),problems:[{scope:'memoir',state:'attention_required'}],truncated:false},requests:[],workers:[],next:null,workersTruncated:false};
-    // A retry whose time has passed only waits for a slot: no problem to show.
     const now=new Date().toISOString();
     const availabilityByResource=new Map<string,boolean>();
     const resourcePaused=(id:unknown)=>{
@@ -73,7 +73,8 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       const pause=r.data.processingPause;
       if(pause?.next==='administrator_review'||['fault','stop_requested'].includes(r.state))return {state:'attention_required'};
       if(resourcePaused(r.data.resource))return {state:'resource_paused'};
-      // Expected automatic recovery is not a user-facing problem.
+      // A recovery is not a problem of one task: processingHealth shows it
+      // once, as `provider_recovery`, when its first retry has also failed.
 
       return null;
     };
@@ -115,10 +116,10 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       // Visit resource identities of this audience's unfinished work, not host
       // records or private task bodies. Host state supplies availability only.
       const scopes=[a.memoir,...(owner?[memoir.data.editor].filter((id):id is string=>typeof id==='string'):[])];
-      const ids=store.db.prepare(`SELECT DISTINCT json_extract(data,'$.resource') AS id FROM records AS t INDEXED BY records_unfinished_tasks
+      const unfinished=store.db.prepare(`SELECT t.id AS task,json_extract(data,'$.resource') AS id FROM records AS t INDEXED BY records_unfinished_tasks
         WHERE kind='task' AND memoir IN (SELECT value FROM json_each(?)) AND state NOT IN ('finished','failed','stopped')
-        AND json_extract(data,'$.role') IN ('report','reviewer'${owner?",'editor'":''}) ${owner?'':audience}`).all(JSON.stringify(scopes),...actor)
-        .map(r=>r.id).filter((id):id is string=>typeof id==='string');
+        AND json_extract(data,'$.role') IN ('report','reviewer'${owner?",'editor'":''}) ${owner?'':audience}`).all(JSON.stringify(scopes),...actor);
+      const ids=[...new Set(unfinished.map(r=>r.id).filter((id):id is string=>typeof id==='string'))];
       const pausedResources=engine.pausedResources(ids),paused=new Set(pausedResources);
       for(const id of ids)availabilityByResource.set(id,paused.has(id));
       const done=q.view==='done',cursor=q.before??Number.MAX_SAFE_INTEGER;
@@ -149,7 +150,7 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
         WHERE kind='batch' AND actor=? AND memoir=? AND state='pending' AND rowid<? ORDER BY rowid DESC LIMIT 50`)
         .all(a.id,a.memoir,cursor) as any[]).map(r=>requests.find(v=>v.id===r.id)??requestSummary(storedRow(store.db,r)));
       const problems=[...problemRows.slice(0,50).map(r=>taskSummary(storedRow(store.db,r))),...own.flatMap(r=>r.task&&(!ended.includes(r.task.state)||r.status==='needs_attention')?[r.task]:[])].filter(t=>t.processing);
-      const unique:{task?:string;scope?:string;state:string;reason?:string;nextRetryAt?:string;attempt?:number}[]=[...new Map(problems.map(t=>[t.id,{task:t.id,...t.processing!}])).values()];
+      const unique:{task?:string;scope?:string;state:string;reason?:string;nextRetryAt?:string;attempt?:number;since?:string}[]=[...new Map(problems.map(t=>[t.id,{task:t.id,...t.processing!}])).values()];
       // An owner sees only safe aggregate conditions for private care. Do not
       // load its task identifiers, assignments, transcripts or provider bodies.
       if(owner){
@@ -167,13 +168,25 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       if(!pause&&!unique.some(p=>p.state==='attention_required'&&!p.reason)&&store.db.prepare("SELECT 1 FROM records WHERE kind='incident' AND memoir IN (?,?) AND state='active' LIMIT 1").get(a.memoir,owner?memoir.data.editor??'':''))
         unique.push({scope:'processing_incident',state:'attention_required'});
       if(pause)unique.push({scope:'memoir',state:'attention_required'});
+      // A recovery whose first retry has also failed is shown while it lasts,
+      // as one safe aggregate for this audience's unfinished work: when it
+      // began, the attempt count and the next retry time. No task, provider
+      // detail or cause. It clears when a request succeeds, and a pause that
+      // follows an exhausted recovery replaces it.
+      if(!pause){
+        const runs=(store.db.prepare(`SELECT * FROM records WHERE kind='runner' AND state NOT IN ('finished','failed','stopped')
+          AND parent IN (SELECT value FROM json_each(?))`).all(JSON.stringify(unfinished.map(r=>r.task))) as any[]).map(r=>storedRow(store.db,r));
+        const recovering=visibleRecovery([...runs.map(r=>r.data.providerBackoff as ProviderRetry|undefined),
+          ...ids.map(id=>engine.resource(id)?.data.providerRetry as ProviderRetry|undefined)],now);
+        if(recovering)unique.push({scope:'provider_recovery',state:'retry_scheduled',...recovering});
+      }
       const liveness=instance?processorLiveness(instance):{processor:'unobserved' as const};
       // A stopped processor is said plainly: recorded conditions alone would
       // report "no problem" while nothing is being processed at all.
       const processingHealth={state:unique.some(p=>p.state==='attention_required')?'attention_required':unique.some(p=>p.state==='retry_scheduled')?'retry_scheduled':unique.length?'resource_paused':'no_recorded_problem',
         ...liveness,problems:unique,truncated:problemRows.length>50,
         message:(liveness.processor==='stopped'?'The processor is not running on this server: nothing is processed until an administrator starts it. ':'')+
-          (pause?pause.message:unique.some(p=>p.state==='attention_required'&&!p.reason)?'Processing needs administrator attention.':unique.some(p=>p.state==='attention_required')?'Previous work ended without an answer and will not retry. Inspect the affected requests and recorded failures.':unique.some(p=>p.state==='retry_scheduled')?'Temporary provider problem; automatic retry is scheduled while the processor is running.':unique.length?'Processing is waiting for an unavailable resource.':'No processing problem is recorded for visible work.')};
+          (pause?pause.message:unique.some(p=>p.state==='attention_required'&&!p.reason)?'Processing needs administrator attention.':unique.some(p=>p.state==='attention_required')?'Previous work ended without an answer and will not retry. Inspect the affected requests and recorded failures.':unique.some(p=>p.state==='retry_scheduled')?`Memoir could not reach the AI service and has been trying again by itself since ${unique.find(p=>p.state==='retry_scheduled')!.since}. Nothing needs fixing yet: processing pauses for a repair only if this lasts thirty minutes.`:unique.length?'Processing is waiting for an unavailable resource.':'No processing problem is recorded for visible work.')};
       // Owner only: sizes of the whole server, which no member needs (#174).
       const storage=owner?{storage:{...storageUsage(store.db.location()??undefined,instance),content:contentUsage(store.db),contentMaintenance:contentMaintenance(store.db)}}:{};
       return {...base,processingHealth,...storage,inbox:inbox(store,a.id,a.memoir),requests,next:rows.length>50?rows[49].cursor:null,workers:workerSummaries,workersTruncated:workers.length>50};
