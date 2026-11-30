@@ -1,13 +1,14 @@
 import {attachFixtureResources} from './helpers.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {setup,prepare,fixtureScribe} from './helpers.ts';
+import {setup,prepare,fixtureScribe,sendReport} from './helpers.ts';
 import {openUnitEngine} from '../src/unit-engine.ts';
 import {dirname} from 'node:path';
 import {MemoirError,row} from '../src/store.ts';
 import {memoirAvailability,availabilityIncidents,availabilityMemoir,recordAvailabilityIncident,requireProcessing,recordUnexpectedFailure,serviceFailure,incidentAvailability,processingPausedMessage,unavailableMessage} from '../src/availability.ts';
 
 import {releasedStorage} from './released-storage.ts';
+import {incidentReleasePlan} from '../src/repair-state.ts';
 import {accountMonitor} from '../src/account-monitor.ts';
 import {runConfiguredWorker} from '../src/configured-runner.ts';
 import {ConnectionError,CatalogUnavailable} from '../src/connection-error.ts';
@@ -148,6 +149,65 @@ for(const withSleep of [false,true])test(`catalog recovery spends thirty minutes
   assert.equal(scheduled,PROVIDER_RECOVERY_MS);
   await assert.rejects(run(),code('processing_paused'));
   assert.equal(memoirAvailability(e.store,f.m.memoir)?.state,'processing_paused');
+  assert.equal(e.store.list('runner').length,0);assert.equal(e.store.list('usage').length,0);
+ }finally{e.close();}
+});
+
+// Each failed catalog read is a new real attempt: nothing may answer it from an
+// earlier one. A receipt keyed by task and admitted deadline once did, for a
+// task that met a second outage after a success had cleared the first delay.
+for(const second of [503,null])test(`the same task meeting a second catalog outage starts a new recovery (status then: ${second})`,async()=>{
+ let now=Date.parse('2026-01-01T00:00:00Z');
+ const f=setup(()=>new Date(now).toISOString()),e=f.e;
+ try{
+  const task=fixtureScribe(e,f.m.memoir,{assignment:'Fictional task.'}).task;
+  let status:number|null=503;
+  const connections=new Map([['fictional',{resolve:async()=>{throw new CatalogUnavailable(status);}}]]);
+  const run=()=>runConfiguredWorker(e,task,config,connections,()=>{throw Error('must not start');});
+  await assert.rejects(run(),code('resource_pause'));
+  assert.equal(e.resource('simulation')!.data.providerRetry.attempt,1);
+  // A later successful model call clears the shared delay it observed.
+  const resource=e.resource('simulation')!;delete resource.data.providerRetry;e.resources.put(resource);
+  now+=3600000;status=second;
+  assert.doesNotThrow(()=>e.funding.checkProviderResource(task));
+  await assert.rejects(run(),code('resource_pause'));
+  const retry=e.resource('simulation')!.data.providerRetry;
+  assert.equal(retry.attempt,1);assert.equal(retry.startedAt,new Date(now).toISOString());assert.equal(retry.catalogWaitMs,0);
+  assert.equal(Date.parse(retry.nextRetryAt),now+30000);
+  assert.throws(()=>e.funding.checkProviderResource(task),code('resource_pause'),'the task is not admitted again before the new delay');
+  const scheduled=e.store.db.prepare("SELECT data FROM events WHERE subject=? AND type='catalog_retry_scheduled'").all(task).map(r=>JSON.parse(String(r.data)));
+  assert.deepEqual(scheduled.map(s=>[s.status,s.at]),[[503,'2026-01-01T00:00:00.000Z'],[second,new Date(now).toISOString()]]);
+  assert.equal(memoirAvailability(e.store,f.m.memoir),null);
+  // A failure met while the new delay is pending neither extends nor repeats it.
+  now+=10;const before=JSON.stringify(e.resource('simulation')!.data.providerRetry);
+  await assert.rejects(run(),code('resource_pause'));
+  assert.equal(JSON.stringify(e.resource('simulation')!.data.providerRetry),before);
+ }finally{e.close();}
+});
+
+test('a catalog read that fails after a released exhaustion pauses the memoir again, whatever its status',async()=>{
+ let now=Date.parse('2026-01-01T00:00:00Z');
+ const f=setup(()=>new Date(now).toISOString()),e=f.e;
+ try{
+  const task=e.tasks.launchBatch(sendReport(e,f.s.token,'Fictional report.').batch,crypto.randomUUID()).task;
+  let status:number|null=503;
+  const connections=new Map([['fictional',{resolve:async()=>{throw new CatalogUnavailable(status);}}]]);
+  const run=()=>runConfiguredWorker(e,task,config,connections,()=>{throw Error('must not start');});
+  for(;;){
+   const outcome=await run().then(()=>'started',error=>(error as MemoirError).code);
+   if(outcome==='processing_paused')break;
+   assert.equal(outcome,'resource_pause');now=Date.parse(e.resource('simulation')!.data.providerRetry.nextRetryAt);
+  }
+  const exhausted=JSON.stringify(e.resource('simulation')!.data.providerRetry);
+  const incident=e.store.list('incident')[0].id,plan=incidentReleasePlan(e.store.db,incident);
+  assert.deepEqual(plan.blockers,[]);
+  assert.equal(e.tasks.releaseIncident(incident,plan.review,{processesStopped:true,causeRepaired:true,evidence:'PRIVATE: fictional network repaired.'},crypto.randomUUID()).status,'resolved');
+  assert.equal(memoirAvailability(e.store,f.m.memoir),null);
+  // Only a successful model call ends a recovery window: the release leaves it spent.
+  now+=3600000;status=null;
+  await assert.rejects(run(),code('processing_paused'));
+  assert.equal(memoirAvailability(e.store,f.m.memoir)?.state,'processing_paused');
+  assert.equal(JSON.stringify(e.resource('simulation')!.data.providerRetry),exhausted);
   assert.equal(e.store.list('runner').length,0);assert.equal(e.store.list('usage').length,0);
  }finally{e.close();}
 });

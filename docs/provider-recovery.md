@@ -207,6 +207,17 @@ with the normal backoff. A catalog failure retains only its safe status and
 deadline in a task event, with no response body or credentials. Pending tasks
 and existing runs remain unchanged, and no inference charge is invented.
 After the deadline, catalog success permits worker admission; it does not itself clear backoff.
+Every failed catalog read is a new real attempt and is counted from the shared
+record as it stands: the processor replaces that record only if its retry time
+is still the one the task was admitted under, inside one host-state
+transaction, so coalesced failures count once. No receipt answers a catalog
+failure from an earlier one. Until November 30, 2026 one did, keyed by task and
+admitted retry time: a task that met a second outage after a success had
+cleared the first delay was given the first outage's outcome, so no delay was
+written and no attempt counted, and a different status failed the read with
+`operation_key_reused`. An administrator's release
+of an exhausted catalog recovery does not reopen its window: until a model
+call succeeds, the next failed read pauses the memoir again.
 A successful inference response clears the backoff it observed when admitted; a late success
 from a call already in flight cannot clear a newer failure’s delay. Other resource and funding checks still
 apply. The processor's existing call, invocation and duration limits still bound
