@@ -461,13 +461,18 @@ explains the views and their limits; inspection neither supplies reading credit
 nor certifies useful editorial learning.
 
 Provider failures follow the [common availability policy](provider-recovery.md).
-Known temporary failures use quiet delayed same-run recovery, with per-task
+Known temporary failures, which include any request the provider did not
+answer at all, use delayed same-run recovery, with per-task
 backoff (resource-wide when failures cluster). Retry depends on trusted failure
 evidence, intact context, no tools dispatched and settled internal charge,
 independent of generated content. The raw failure remains evidence; recognized
 temporary failures may retain partial text or tool proposals without executing
 them, and the same session keeps its prior Memoir results and reading record.
 Retries stay ordinary pending work in startup, batch status and the human monitor.
+From its second consecutive failure the monitor also reports any automatic
+recovery in the optional field `processingHealth.recovery`; a client that
+ignores the field behaves as before
+([contract](provider-recovery.md#human-monitor-contract)).
 Recovery exhaustion or a known lasting failure pauses all AI processing for the
 memoir, including its auxiliary memories, while reading and durable intake
 remain available. Unknown failures make the memoir unavailable. These stops are
@@ -479,7 +484,7 @@ as evidence and excludes it from the resumed provider input. Temporary failures 
 runner startup in the authenticated read-only catalog also schedule that shared
 deadline without creating a session or inference record. Known lasting identity
 or configuration errors pause the memoir's processing before a session starts;
-unknown catalog failures make it unavailable. They do not create a processor
+catalog answers Memoir does not understand make it unavailable. They do not create a processor
 restart loop. A catalog failure alone does not prove inference is unavailable.
 Valid token signatures and successful identity checks do not establish provider-side admission. When diagnosing the direct subscription route, compare supported transports without changing credentials or endpoints; working native Codex does not establish that route's health.
 When authorized, distinguish the two with a fictional inference request through the existing subscription route; require a completed terminal event rather than HTTP success alone. Trusted failures before

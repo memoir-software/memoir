@@ -39,17 +39,21 @@ test('catalog coalesces four failed requests and preserves safe Retry-After with
  }}
  await assert.rejects(listModels(directory),CatalogUnavailable);assert.equal(calls,2,'settled catalogs are not cached');
 });
-test('catalog classification keeps identity, quota, malformed success and unknown transport fatal',async t=>{
+test('catalog classification keeps identity, quota, unknown answers and malformed success fatal; a request that got no response is temporary whatever its error',async t=>{
  const directory=catalogFixture(t);
- for(const [status,body] of [[401,'expired'],[403,'denied'],[429,'insufficient_quota'],[503,'Invalid authentication credentials'],[400,'bad request'],[200,'not json'],[200,'{}']] as const){
+ for(const [status,body,code] of [[401,'expired','connection_auth_failed'],[403,'denied','connection_permission_missing'],[429,'insufficient_quota','connection_provider_rejected'],
+  [503,'Invalid authentication credentials','connection_provider_rejected'],[400,'bad request','connection_catalog_failed'],[200,'not json','connection_catalog_failed'],[200,'{}','connection_catalog_failed']] as const){
   const mock=t.mock.method(globalThis,'fetch',async()=>new Response(body,{status}));
-  await assert.rejects(listModels(directory),(e:unknown)=>e instanceof ConnectionError&&!(e instanceof CatalogUnavailable));mock.mock.restore();
+  await assert.rejects(listModels(directory),(e:unknown)=>e instanceof ConnectionError&&!(e instanceof CatalogUnavailable)&&e.code===code,`${status} ${body}`);mock.mock.restore();
  }
- for(const error of [new Error('unknown'),Object.assign(new Error('stop'),{name:'AbortError'})]){
-  const mock=t.mock.method(globalThis,'fetch',async()=>{throw error;});await assert.rejects(listModels(directory),(e:unknown)=>e instanceof ConnectionError&&!(e instanceof CatalogUnavailable));mock.mock.restore();
+ // The catalog GET itself was rejected: the provider gave no answer to act on,
+ // so the error's code, name or text decides nothing (November 30, 2026).
+ for(const error of [new Error('unknown'),Object.assign(new Error('stop'),{name:'AbortError'}),new TypeError('fetch failed'),
+  new TypeError('fetch failed',{cause:{code:'EPIPE'}}),new TypeError('fetch failed',{cause:{code:'EHOSTDOWN'}}),
+  new Error('insufficient_quota: Invalid API key'),Object.assign(new Error('fictional'),{cause:{code:'ECONNRESET'}})]){
+  const mock=t.mock.method(globalThis,'fetch',async()=>{throw error;});
+  await assert.rejects(listModels(directory),(e:unknown)=>e instanceof CatalogUnavailable&&e.status===null&&e.retryAfterMs===0&&e.message==='connection_catalog_failed',String(error));mock.mock.restore();
  }
- const mock=t.mock.method(globalThis,'fetch',async()=>{throw Object.assign(new Error('fictional'),{cause:{code:'ECONNRESET'}});});
- await assert.rejects(listModels(directory),CatalogUnavailable);mock.mock.restore();
  for(const header of ['nonsense','9999999999999999999999999999999999999999999']){
   const mock=t.mock.method(globalThis,'fetch',async()=>new Response('',{status:503,headers:{'retry-after':header}}));
   await assert.rejects(listModels(directory),(e:unknown)=>e instanceof CatalogUnavailable&&e.retryAfterMs>=0&&e.retryAfterMs<=300000);mock.mock.restore();
@@ -60,6 +64,12 @@ test('catalog body disconnect retries only a successful or transient status, exp
  for(const status of [200,503,401]){
   const mock=t.mock.method(globalThis,'fetch',async()=>new Response(new ReadableStream({start(c){c.error(Object.assign(new Error('fictional body reset'),{cause:{code:'ECONNRESET'}}));}}),{status}));
   await assert.rejects(listModels(directory),(e:unknown)=>e instanceof ConnectionError&&((e instanceof CatalogUnavailable)===(status!==401)));mock.mock.restore();
+ }
+ // Once response headers arrived the request was answered: a body read cut
+ // with an error on no list keeps its fatal classification, whatever the status.
+ for(const status of [200,503]){
+  const mock=t.mock.method(globalThis,'fetch',async()=>new Response(new ReadableStream({start(c){c.error(new TypeError('fetch failed',{cause:{code:'EPIPE'}}));}}),{status}));
+  await assert.rejects(listModels(directory),(e:unknown)=>e instanceof ConnectionError&&!(e instanceof CatalogUnavailable)&&e.code==='connection_catalog_failed');mock.mock.restore();
  }
  for(const body of ['You are not authorized to access this model','You are not permitted to access this resource']){
   const mock=t.mock.method(globalThis,'fetch',async()=>new Response(body,{status:503}));

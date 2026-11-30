@@ -125,8 +125,17 @@ test('a suspension makes a failure temporary only after an identity verdict or e
  // A stopped session is not a failed request.
  assert.equal(temporaryProviderFailure({...message('Request was aborted.'),stopReason:'aborted'},suspended),false);
  assert.equal(temporaryProviderFailure(message('You exceeded your current quota.'),[...suspended,{type:'http_response',status:429}]),false);
- // Evidence of an unlisted rejection alone classifies nothing.
- assert.equal(temporaryProviderFailure(message('Connection error.'),[{type:'transport_invoked'},{type:'transport_rejected',name:'TypeError',code:'EPIPE'}]),false);
+ // Since November 30, 2026 a request the provider never answered is temporary
+ // on an awake host too: the rejection of fetch decides, without a suspension.
+ assert.equal(temporaryProviderFailure(message('Connection error.'),[{type:'transport_invoked'},{type:'transport_rejected',name:'TypeError',code:'EPIPE'}]),true);
+ // The suspension still decides for a failure that stays unknown when awake:
+ // a response cut after HTTP 200 with an unlisted error, and a failure that
+ // left no transport fact at all.
+ const answered:AttemptFact[]=[{type:'subscription_route'},{type:'transport_invoked'},{type:'http_response',status:200},{type:'stream_open'}];
+ assert.equal(temporaryProviderFailure(message('fetch failed'),answered),false);
+ assert.equal(temporaryProviderFailure(message('fetch failed'),[...answered,{type:'host_suspended'}]),true);
+ assert.equal(temporaryProviderFailure(message('Connection error.'),[{type:'subscription_route'}]),false);
+ assert.equal(temporaryProviderFailure(message('Connection error.'),[{type:'subscription_route'},{type:'host_suspended'}]),true);
 });
 
 test('the fetch boundary tells the client deadline from an operator stop and keeps evidence of unlisted rejections',async()=>{
@@ -174,27 +183,41 @@ test('the pinned SDK request deadline schedules recovery and creates no incident
  }finally{e.close();for(const s of sockets)s.destroy();server.close();}
 });
 
-for(const shape of ['EPIPE','Connection error.','terminated'] as const)
+// Since November 30, 2026 a request that got no response at all is resent on an
+// awake host too (first shape). The suspension still decides for the shapes
+// that stay unknown when awake: a response cut after HTTP 200 with an unlisted
+// error, and a failure that reached no fetch and so left no transport fact.
+for(const shape of ['EPIPE before any response','EPIPE after HTTP 200','Connection error. after HTTP 200','no transport fact'] as const)
 test(`a request in flight across a suspension is resent whatever its failure looked like (${shape})`,async()=>{
+ const unanswered=shape==='EPIPE before any response';
  for(const suspended of [true,false]){
   const c=clock(),{e,m}=setup(c.now);try{
    const task=fixtureScribe(e,m.memoir,{assignment:'Fictional request cut by sleep.'},'launch').task;
    const inference=await connection();
-   const result=await runWorker(e,task,{...options,suspension:c.monitor,stream:bind(inference,async()=>{
-    if(suspended)c.suspend(minutes(16));else c.awake(2000);
-    if(shape==='EPIPE')throw new TypeError('fetch failed',{cause:{code:'EPIPE'}});
-    if(shape==='terminated')throw new TypeError('terminated');
-    throw new Error('Connection error.');
-   })});
+   const pass=()=>{if(suspended)c.suspend(minutes(16));else c.awake(2000);};
+   const cut=(error:Error)=>new Response(new ReadableStream({pull(controller){controller.error(error);}}),{headers:{'content-type':'text/event-stream'}});
+   const transport=bind(inference,async()=>{
+    pass();
+    if(unanswered)throw new TypeError('fetch failed',{cause:{code:'EPIPE'}});
+    return cut(shape==='EPIPE after HTTP 200'?new TypeError('fetch failed',{cause:{code:'EPIPE'}}):new Error('Connection error.'));
+   });
+   // The request is refused while it is built: the adapter reaches no fetch.
+   const stream:InferenceStream=shape!=='no transport fact'?transport:(selected,context,o,observe)=>
+    transport(selected,context,{...o,onPayload:()=>{pass();throw new Error('Connection error.');}},observe);
+   const result=await runWorker(e,task,{...options,suspension:c.monitor,stream});
    const r=e.store.get(result.run)!,facts=failureFacts(e)[0];
-   assert.equal(facts.includes('host_suspended'),suspended);assert.ok(facts.some((f:string)=>f.startsWith('transport_rejected')));
-   // Without a suspension the unknown failure keeps today's outcome.
-   assert.equal(!!r.data.providerRetry,suspended);assert.equal(e.store.list('incident').length,suspended?0:1);
+   assert.equal(facts.includes('host_suspended'),suspended);
+   assert.equal(facts.some((f:string)=>f.startsWith('transport_rejected')),unanswered);
+   assert.equal(facts.includes('http_response'),shape.endsWith('after HTTP 200'));
+   assert.equal(facts.includes('transport_invoked'),shape!=='no transport fact');
+   // Without a suspension only the unanswered request is resent; a failure
+   // that is still unknown keeps its alarm.
+   assert.equal(!!r.data.providerRetry,suspended||unanswered);assert.equal(e.store.list('incident').length,suspended||unanswered?0:1);
    assert.equal(e.store.list('usage')[0].state,'known');
-   if(suspended){
+   if(suspended||unanswered){
     assert.equal(e.store.get(task)!.data.processingPause.next,'automatic_retry');
     assert.equal(r.data.providerRetry.suspendedMs,undefined);assert.equal(r.data.providerRetry.startedAt,c.now());
-   }
+   }else assert.equal(e.store.get(task)!.state,'fault');
   }finally{e.close();}
  }
 });

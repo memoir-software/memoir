@@ -13,6 +13,7 @@ import {localRecovery} from '../src/local-recovery.ts';
 import {fixtureEditor} from '../tools/fixture-editor.ts';
 import {streamFaultPlan} from '../src/stream-fault-recovery.ts';
 import {memoirAvailability} from '../src/availability.ts';
+import {PROVIDER_RECOVERY_MS} from '../src/provider-retry.ts';
 import {workshopOpening,markdown} from './helpers.ts';
 import {dirname} from 'node:path';
 import type {Dispatcher} from '../src/dispatcher.ts';
@@ -201,11 +202,15 @@ test(failureKind==='successful-tool-control'?'a completed recovery proposal actu
 });
 
 test('terminal usage presence is retained; partial and complete-looking failed calls never dispatch',async()=>{
- for(const scenario of ['partial','complete-looking','failed-usage','incomplete-usage','http','abort']){const {e,m}=setup();try{
+ for(const scenario of ['partial','complete-looking','failed-usage','incomplete-usage','http','abort','unexplained-abort']){const {e,m}=setup();try{
   const t=fixtureScribe(e,m.memoir,{assignment:'Read fictional memory.'},'launch');const inference=await connection();let dispatches=0;
-  const stream=bind(inference,async()=>{dispatches++;
+  // `abort` is the session's own stop. An abort no signal explains is a
+  // request the provider never answered, resent like any other since November 30, 2026.
+  const session=new AbortController();
+  const transport=bind(inference,async()=>{dispatches++;
    if(scenario==='http')return new Response('refused',{status:429});
-   if(scenario==='abort')throw new DOMException('Aborted transport','AbortError');
+   if(scenario==='abort')session.abort();
+   if(scenario.endsWith('abort'))throw new DOMException('Aborted transport','AbortError');
    if(scenario==='partial')return tool('draft_write',{page:null,markdown:'partial'},1,false);
    const item={type:'function_call',id:'fc_failure',call_id:'failed',name:'draft_write',arguments:JSON.stringify({page:null,markdown:'complete-looking'})};
    const items:any[]=[{type:'response.output_item.added',output_index:0,item},{type:'response.output_item.done',output_index:0,item}];
@@ -214,12 +219,17 @@ test('terminal usage presence is retained; partial and complete-looking failed c
    else items.push({type:'error',code:'provider_failure',message:'connection_auth_locked'});
    return response(items);
   });
-  const result=await runWorker(e,t.task,{...options,stream});assert.equal(result.state,['partial','http','complete-looking'].includes(scenario)?'paused':'fault',`${scenario}: ${JSON.stringify(faults(e))}`);
+  const stream:InferenceStream=(m,c,o,observe)=>transport(m,c,{...o,signal:session.signal},observe);
+  const result=await runWorker(e,t.task,{...options,stream});assert.equal(result.state,['partial','http','complete-looking','unexplained-abort'].includes(scenario)?'paused':'fault',`${scenario}: ${JSON.stringify(faults(e))}`);
   assert.equal(dispatches,1);assert.equal(e.store.list('draft').length,0);assert.equal(e.store.list('usage')[0].state,scenario.endsWith('usage')?'unknown':'known');
   assert.equal(e.store.db.prepare("SELECT COUNT(*) n FROM events WHERE subject=? AND type='tool_result'").get(t.task)!.n,0);
   const facts=e.store.get(result.run)!.data.inferenceFailure.facts;if(scenario.endsWith('usage'))assert.ok(facts.some((f:any)=>f.type==='terminal'&&f.usagePresent===true));
   if(!scenario.endsWith('usage'))assert.deepEqual(e.store.list('usage')[0].data.allocation,{basis:'failed-subscription-zero-v1',providerUsage:'unknown'});
   assert.equal(e.store.get(result.run)!.data.inferenceFailure.notDispatched,false);
+  if(scenario.endsWith('abort')){
+   assert.equal(facts.some((f:any)=>f.type==='transport_rejected'),scenario==='unexplained-abort');
+   assert.equal(!!e.store.get(result.run)!.data.providerRetry,scenario==='unexplained-abort');
+  }
  }finally{e.close();}}
 });
 
@@ -262,20 +272,119 @@ test('successful unknown charges and non-subscription failures do not inherit fa
  }finally{e.close();}}
 });
 
-test('trusted fetch connection failures schedule recovery, while arbitrary throws and aborts do not',async()=>{
- for(const code of ['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EAI_AGAIN','UNCLASSIFIED','AbortError']){
+// Decided by Sébastien Martin on November 30, 2026: a request that got no
+// answer is retried whatever its network error (docs/provider-recovery.md).
+test('a fetch rejected before any response schedules recovery whatever its error; a session stop and an error that reached no fetch do not',async()=>{
+ const listed=['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EAI_AGAIN'],unlisted=['UNCLASSIFIED','EPIPE','EHOSTDOWN','no code','unexplained abort'];
+ for(const code of [...listed,...unlisted,'session abort','before fetch']){
   const {e,m}=setup();try{
    const task=fixtureScribe(e,m.memoir,{assignment:'Fictional provider connection failure.'},'launch').task;
-   const inference=await connection();
-   const result=await runWorker(e,task,{...options,stream:bind(inference,async()=>{
-    if(code==='AbortError')throw new DOMException('Operator abort','AbortError');
+   const inference=await connection(),session=new AbortController();let fetches=0;
+   const transport=bind(inference,async()=>{
+    fetches++;
+    if(code==='session abort'){session.abort();throw new DOMException('Operator abort','AbortError');}
+    if(code==='unexplained abort')throw new DOMException('This operation was aborted','AbortError');
+    if(code==='no code')throw new TypeError('fetch failed');
     throw new TypeError('fetch failed',{cause:{code}});
-   })});
-   const r=e.store.get(result.run)!;
-   assert.equal(!!r.data.providerRetry,!['UNCLASSIFIED','AbortError'].includes(code),code);
-   assert.equal(e.store.list('usage')[0].state,'known');assert.equal(e.store.list('incident').length,['UNCLASSIFIED','AbortError'].includes(code)?1:0);
+   });
+   // `before fetch`: the same error raised while the request is built. It
+   // comes from no fetch, so no trusted fact says the provider was silent.
+   const stream:InferenceStream=(selected,context,o,observe)=>transport(selected,context,{...o,signal:session.signal,
+    ...(code==='before fetch'?{onPayload:()=>{throw new TypeError('fetch failed',{cause:{code:'EPIPE'}});}}:{})},observe);
+   const result=await runWorker(e,task,{...options,stream});
+   const r=e.store.get(result.run)!,facts:any[]=r.data.inferenceFailure.facts,types=facts.map(f=>f.type);
+   const retried=listed.includes(code)||unlisted.includes(code);
+   assert.equal(fetches,code==='before fetch'?0:1,code);
+   assert.deepEqual(types,['subscription_route',...(code==='before fetch'?[]:['transport_invoked']),
+    ...(listed.includes(code)?['transport_unavailable']:unlisted.includes(code)?['transport_rejected']:[])],code);
+   if(unlisted.includes(code))assert.deepEqual(facts.at(-1),{type:'transport_rejected',name:code==='unexplained abort'?'AbortError':'TypeError',
+    ...(['no code','unexplained abort'].includes(code)?{}:{code})},code);
+   assert.equal(!!r.data.providerRetry,retried,code);
+   assert.equal(result.state,retried?'paused':'fault',code);
+   assert.equal(e.store.get(task)!.data.processingPause?.next,retried?'automatic_retry':undefined,code);
+   assert.equal(e.store.list('usage')[0].state,'known');assert.equal(e.store.list('incident').length,retried?0:1,code);
+   assert.equal(memoirAvailability(e.store,m.memoir)?.state??null,retried?null:'processing_paused',code);
   }finally{e.close();}
  }
+});
+
+test('an unlisted network error before any response is retried by the same session to a successful answer, with no incident or pause',async tc=>{
+ tc.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T00:00:00.000Z')});
+ const {e,m}=setup();try{
+  const task=fixtureScribe(e,m.memoir,{assignment:'No new information. Conclude without changes.'},'launch').task;
+  const inference=await connection();let dispatches=0;const inputs:any[][]=[];
+  const actions:[string,any][]=[['read',{page:'sys_index'}],['read',{page:'sys_report'}],['task_scratchpad',{text:'No new information supplied.'}],['draft_list',{}],
+   ['task_finish',{outcome:'success',completion:'No changes needed after one retry.'}]];
+  const stream=bind(inference,async(_url,init)=>{
+   dispatches++;inputs.push(JSON.parse(String(init?.body)).input);
+   // The shape of November 30, 2026: a stale socket, a code on no list.
+   if(dispatches===1)throw new TypeError('fetch failed',{cause:{code:'EPIPE'}});
+   const [name,args]=actions[dispatches-2];return tool(name,args,dispatches);
+  });
+  const first=await runWorker(e,task,{...options,stream});
+  assert.equal(first.state,'paused',JSON.stringify(faults(e)));assert.equal(dispatches,1);
+  const r=e.store.get(first.run)!,session=r.data.session;
+  assert.deepEqual(r.data.inferenceFailure.facts,[{type:'subscription_route'},{type:'transport_invoked'},{type:'transport_rejected',name:'TypeError',code:'EPIPE'}]);
+  assert.equal(r.data.inferenceFailure.recoveryExhausted,undefined);
+  // One isolated failure delays its own task, thirty seconds, and nothing else.
+  assert.deepEqual(r.data.providerRetry,{attempt:1,at:'2026-01-01T00:00:00.000Z',startedAt:'2026-01-01T00:00:00.000Z',nextRetryAt:'2026-01-01T00:00:30.000Z',scope:'task'});
+  assert.equal(e.resource(e.store.get(task)!.data.resource)!.data.providerRetry,undefined);
+  const pause=e.store.get(task)!.data.processingPause;assert.equal(pause.next,'automatic_retry');assert.equal(pause.nextRetryAt,'2026-01-01T00:00:30.000Z');
+  assert.equal(e.tasks.status(task).state,'running');
+  assert.deepEqual(e.store.list('incident'),[]);assert.equal(memoirAvailability(e.store,m.memoir),null);
+  assert.deepEqual(e.store.list('message').filter(x=>x.data.kind==='execution-attention'),[]);
+  assert.equal(e.store.list('usage').length,1);assert.equal(e.store.list('usage')[0].state,'known');assert.equal(e.store.list('usage')[0].data.amount,0);
+  tc.mock.timers.tick(30000);
+  const continued=await runWorker(e,task,{...options,resumeRun:first.run,stream});
+  assert.equal(continued.state,'finished',JSON.stringify(faults(e)));assert.equal(continued.run,first.run);assert.equal(dispatches,6);
+  const after=e.store.get(first.run)!;
+  assert.equal(after.data.session,session);assert.equal(after.data.providerRetry,undefined);assert.equal(after.data.providerBackoff,undefined);
+  assert.equal(e.store.get(task)!.data.processingPause,undefined);assert.equal(e.store.get(task)!.state,'finished');
+  // The retry resent the request the provider never answered, in the same conversation.
+  assert.deepEqual(inputs[1].slice(0,inputs[0].length),inputs[0]);assert.ok(JSON.stringify(inputs[1]).includes('inference_continuation'));
+  assert.deepEqual(e.store.list('incident'),[]);assert.equal(memoirAvailability(e.store,m.memoir),null);
+  assert.equal(e.store.db.prepare("SELECT COUNT(*) n FROM events WHERE subject=? AND type='inference_failure'").get(task)!.n,1);
+  assert.equal(e.store.db.prepare("SELECT COUNT(*) n FROM events WHERE subject=? AND type='tool_result'").get(task)!.n,5);
+ }finally{e.close();}
+});
+
+test('the same unlisted network error failing on schedule for thirty minutes exhausts recovery and pauses processing visibly',async tc=>{
+ const start=Date.parse('2026-01-01T00:00:00.000Z');
+ tc.mock.timers.enable({apis:['Date'],now:start});
+ const {e,m}=setup();try{
+  const task=fixtureScribe(e,m.memoir,{assignment:'Fictional outage on an awake host.'},'launch').task;
+  const inference=await connection();let dispatches=0;
+  const stream=bind(inference,async()=>{dispatches++;throw new TypeError('fetch failed',{cause:{code:'EPIPE'}});});
+  let result=await runWorker(e,task,{...options,stream});
+  const run=result.run,session=e.store.get(run)!.data.session,waits:number[]=[];
+  // Each retry is made at its recorded time, never earlier: a processor that is awake and failing on schedule.
+  for(let retry=e.store.get(run)!.data.providerRetry;retry;retry=e.store.get(run)!.data.providerRetry){
+   assert.equal(retry.attempt,waits.length+1);assert.equal(retry.startedAt,new Date(start).toISOString());
+   assert.equal(result.state,'paused');assert.equal(e.store.get(task)!.data.processingPause.next,'automatic_retry');
+   assert.deepEqual(e.store.list('incident'),[]);assert.equal(memoirAvailability(e.store,m.memoir),null);
+   assert.ok(waits.length<20,'recovery must end');
+   waits.push(Date.parse(retry.nextRetryAt)-Date.now());tc.mock.timers.tick(waits.at(-1)!);
+   result=await runWorker(e,task,{...options,resumeRun:run,stream});
+   assert.equal(result.run,run);
+  }
+  // 30 s, then 1, 2 and 4 minutes, then 5 minutes, the last cut at the end of the window.
+  assert.deepEqual(waits.map(ms=>ms/1000),[30,60,120,240,300,300,300,300,150]);
+  assert.equal(Date.now()-start,PROVIDER_RECOVERY_MS);assert.equal(dispatches,10);
+  const r=e.store.get(run)!;
+  assert.equal(r.data.inferenceFailure.recoveryExhausted,true);assert.equal(r.data.session,session);
+  assert.deepEqual(r.data.inferenceFailure.facts.at(-1),{type:'transport_rejected',name:'TypeError',code:'EPIPE'});
+  // A visible whole-memoir processing pause, not another retry and not an unavailable memoir.
+  assert.equal(result.state,'paused');assert.equal(e.store.get(task)!.data.processingPause.next,'administrator_review');
+  const incidents=e.store.list('incident');assert.equal(incidents.length,1);
+  assert.equal(incidents[0].data.code,'inference_attention');assert.equal(incidents[0].data.availability,'processing_paused');assert.equal(incidents[0].state,'active');
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'processing_paused');
+  assert.equal(e.store.list('message').filter(x=>x.data.kind==='execution-attention').length,1);
+  assert.ok(e.store.list('usage').every(u=>u.state==='known'&&u.data.amount===0));assert.equal(e.store.list('usage').length,10);
+  // Time alone starts nothing more.
+  tc.mock.timers.tick(PROVIDER_RECOVERY_MS);
+  assert.equal((await runWorker(e,task,{...options,resumeRun:run,stream})).state,'paused');
+  assert.equal(dispatches,10);assert.equal(e.store.list('incident').length,1);
+ }finally{e.close();}
 });
 
 test('explicit exhausted quota, billing and identity failures override HTTP retry status',async()=>{

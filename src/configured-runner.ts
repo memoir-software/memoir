@@ -25,7 +25,12 @@ export async function runConfiguredWorker(engine:Engine,task:string,config:Runti
     if(!(error instanceof ConnectionError))throw error;
     const now=engine.now();
     const temporary=error instanceof CatalogUnavailable;
-    const retry=temporary?engine.resourceEffect(`${task}:catalog:${admittedDeadline??'initial'}`,{resource:resourceId,status:error.status},()=>{
+    // Every failed read is a new real attempt: no receipt may answer it from an
+    // earlier one. A task that met a second outage after a success had cleared
+    // the first delay was once given the first outage's outcome, and so no delay.
+    // The comparison with the admitted deadline, in one host transaction, is
+    // what keeps coalesced failures from counting twice.
+    const retry=temporary?engine.resources.transaction(()=>{
       const resource=engine.resource(resourceId);
       // Coalesced or already-in-flight failures cannot extend or exhaust a newer delay.
       if(resource?.data.providerRetry?.nextRetryAt!==admittedDeadline||retryPending(resource?.data.providerRetry,now))return null;

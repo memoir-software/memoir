@@ -27,6 +27,13 @@ export function temporaryProviderFailure(message:AssistantMessage,facts:AttemptF
   // does anything the provider did say: a response with another status, or a
   // stream's terminal event, is an answer, classified below like any other.
   if(facts.some(f=>f.type==='host_suspended')&&!facts.some(f=>f.type==='http_response'&&f.status!==200||f.type==='terminal'))return true;
+  // `fetch` rejected before any response and the session did not abort: the
+  // provider said nothing, so this cannot be a verdict of the provider's,
+  // whatever the network error was (for example EPIPE on a stale socket). It
+  // is retried within the ordinary window and shown while it lasts
+  // (visibleRecovery below); the memoir pauses only when the window ends.
+  // Anything the provider did say is classified below, as before.
+  if(facts.some(f=>f.type==='transport_rejected')&&!facts.some(f=>f.type==='http_response'||f.type==='terminal'))return true;
   if(facts.some(f=>f.type==='http_response'&&TEMPORARY_HTTP_STATUSES.includes(f.status)))return true;
   // OpenAI Responses failure after HTTP 200 and an opened stream.
   const responses=message.api==='openai-responses'&&
@@ -64,7 +71,8 @@ export function knownProviderFailure(message:AssistantMessage|undefined,facts:At
   if(message)return temporaryProviderFailure(message,facts)||message.stopReason==='error'&&explicitProviderDiagnosis(message.errorMessage??'');
   // Without the response, these trusted facts still prove provider availability
   // or a known rejection; a 200/unknown stream is insufficient.
-  return facts.some(f=>f.type==='transport_unavailable'||f.type==='http_response'&&TEMPORARY_HTTP_STATUSES.includes(f.status));
+  return facts.some(f=>f.type==='transport_unavailable'||f.type==='http_response'&&TEMPORARY_HTTP_STATUSES.includes(f.status))||
+    facts.some(f=>f.type==='transport_rejected')&&!facts.some(f=>f.type==='http_response'||f.type==='terminal');
 }
 /** A temporary failure delays only its own task unless failures cluster:
  * an explicit overload or rate-limit signal, or this many temporary failures on
@@ -122,6 +130,33 @@ export function nextCatalogRetry(now:string,previous:ProviderRetry|undefined,ret
   const retry=nextProviderRetry(now,previous);
   const delay=Math.min(PROVIDER_RECOVERY_MS-spent,Math.max(retryDelay(retry.attempt),retryAfterMs));
   return {...retry,catalogWaitMs:spent,nextRetryAt:new Date(time+delay).toISOString()};
+}
+/** A recovery becomes visible to people once its first retry has also
+ * failed: the first failure and its retry about thirty seconds later stay
+ * quiet, because most recoveries end there. */
+export const VISIBLE_RECOVERY_ATTEMPT=2;
+/** How long after its retry time a record still counts as a recovery under
+ * way: the longest one request can stay in flight (the provider SDK's
+ * ten-minute request deadline). */
+export const VISIBLE_RECOVERY_GRACE_MS=10*60*1000;
+export interface VisibleRecovery {since:string;attempt:number;nextRetryAt?:string}
+/** The one safe summary of recoveries still under way among `retries` (runs'
+ * `providerBackoff` and resources' `providerRetry`): when the oldest began,
+ * the highest attempt count and the earliest retry time still ahead. A retry
+ * time that has passed is left out: that retry is being made or waits for a
+ * slot. A record stays live until its retry time plus the grace above,
+ * whatever its window: the last retry of a window is scheduled at the
+ * window's end, and a catalog recovery can outlast thirty elapsed minutes
+ * (its budget counts scheduled waits only). After the grace nothing has tried
+ * or succeeded on the record since: it is stale and shows nothing, so an idle
+ * memoir can show an old recovery for at most ten minutes after its last
+ * retry time. */
+export function visibleRecovery(retries:readonly (ProviderRetry|undefined)[],now:string):VisibleRecovery|null {
+  const time=Date.parse(now);
+  const live=retries.filter((r):r is ProviderRetry=>!!r&&r.attempt>=VISIBLE_RECOVERY_ATTEMPT&&time<Date.parse(r.nextRetryAt)+VISIBLE_RECOVERY_GRACE_MS);
+  if(!live.length)return null;
+  const ahead=live.filter(r=>retryPending(r,now)).map(r=>r.nextRetryAt).sort()[0];
+  return {since:live.map(r=>r.startedAt??r.at).sort()[0],attempt:Math.max(...live.map(r=>r.attempt)),...(ahead?{nextRetryAt:ahead}:{})};
 }
 /** Whether a recorded retry time is still ahead. Once it passes, the work only
  * waits for a free slot, possibly behind other work on its resource (#377), so
