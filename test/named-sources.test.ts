@@ -183,10 +183,10 @@ test('through the outside tools: contribute offers sources, message and feedback
     assert.deepEqual([...(tools.contribute.inputSchema as any).required].sort(),['memoir','sources','text']);
     b.call('startup',{},'bridge',key());b.call('read',{memoir:'memoir',page:'index'},'bridge',key());
     assert.deepEqual(call('source',{title:'Fictional owner message, 2026-10-19',excerpt:'Yes, close at five.'}),{source:1});
-    assert.deepEqual(call('contribute',{text:'The owner confirmed a change of hours.',sources:[1]}),{item:1});
+    assert.deepEqual(call('contribute',{text:'The owner confirmed a change of hours.',sources:[1]}),{item:1,sources:[1]});
     assert.deepEqual(call('unsent',{}).items[0].sources,[1]);
     call('send',{});
-    assert.deepEqual(call('contribute',{text:'I asked the owner whether the workshop should close at five; they said yes.',sources:[1]}),{item:2});
+    assert.deepEqual(call('contribute',{text:'I asked the owner whether the workshop should close at five; they said yes.',sources:[1]}),{item:2,sources:[1]});
     const refused=call('contribute',{text:'x',sources:[4]});
     assert.equal(refused.error,'item_source');assert.equal(refused.source,4);assert.match(refused.message,/^Nothing was added\. Check reason/);assert.match(refused.reason,/added no source with that number/);
     const batch=call('send',{}).batches[0].batch,p=e.store.get(batch)!;
@@ -198,7 +198,7 @@ test('through the outside tools: contribute offers sources, message and feedback
     e.batches.confirm(w.token,{item:2,result:'saved',pages:['index']},key());e.tasks.finish(w.token,'success','Saved.',key());
     assert.equal(e.store.get(owner)!.kind,'source');assert.match(e.store.get<any>(m.index)!.data.body,new RegExp(`\\[\\^2\\]: ${owner}`));
     // A published copy can still be named; the first batch's own record stays restricted.
-    assert.deepEqual(call('contribute',{text:'The five o\'clock closing also applies on Sundays, per the same message.',sources:[1]}),{item:3});
+    assert.deepEqual(call('contribute',{text:'The five o\'clock closing also applies on Sundays, per the same message.',sources:[1]}),{item:3,sources:[1]});
     const third=e.store.get(call('send',{}).batches[0].batch)!;
     assert.equal(e.store.get(third.data.sources[0])!.data.content,'Yes, close at five.');assert.equal(e.store.get(third.data.sources[0])!.parent,third.id);
   }finally{e.close();}
@@ -235,11 +235,11 @@ test('a contribution says what it rests on: source numbers or its own account, a
     assert.deepEqual(e.unsent.list(s.token,m.memoir).items,[],'a refused contribution adds nothing');
     // Its own account, while a source waits that no item names: accepted, and told so once.
     const mine=contribute('own account','I checked the loading bay at 16:40 and found it open.');
-    assert.equal(mine.item,1);
+    assert.equal(mine.item,1);assert.equal(mine.sources,'own account');
     assert.equal(mine.note,'Item 1 is recorded as your own account. Source 1 waits unsent and no item names it: if item 1 relies on it, remove the item and add it again with the number in sources.');
     // Naming the source: no note; then nothing waits unnamed, so a later own account has none either.
-    assert.deepEqual(contribute([1],'The venue email says deliveries end at 17:00.'),{item:2});
-    assert.deepEqual(contribute('Own_Account ','The hours page was easy to find.'),{item:3});
+    assert.deepEqual(contribute([1,1],'The venue email says deliveries end at 17:00.'),{item:2,sources:[1]});
+    assert.deepEqual(contribute('Own_Account ','The hours page was easy to find.'),{item:3,sources:'own account'});
     assert.deepEqual(e.unsent.list(s.token,m.memoir).items.map(i=>[i.item,i.sources]),[[1,'own account'],[2,[1]],[3,'own account']]);
     const box=e.store.get(`unsent:${s.session}:${m.memoir}`)!;
     assert.deepEqual(box.data.items.map((i:any)=>[i.own,i.sources]),[[true,undefined],[undefined,[1]],[true,undefined]]);
@@ -254,7 +254,7 @@ test('a contribution says what it rests on: source numbers or its own account, a
     e.unsent.source(s.token,m.memoir,{title:'Fictional rota',content:'Mara opens on Sundays.'},key());e.unsent.source(s.token,m.memoir,{title:'Fictional note',content:'The gate is locked.'},key());
     assert.match(contribute('own account').note!,/^Item 4 is recorded as your own account\. Sources 2, 3 wait unsent and no item names them: if item 4 relies on one, remove the item and add it again with the number in sources\.$/);
     // An already-sent number is still nameable, as before.
-    assert.deepEqual(contribute([1,3]),{item:5});
+    assert.deepEqual(contribute([3,1]),{item:5,sources:[1,3]});
   }finally{e.close();}
 });
 
@@ -265,7 +265,7 @@ test('the low-level add owes no statement, so messages, feedback and internal re
     // A scribe's own report cannot name sources and owes nothing; it may still say own account.
     const scribe=worker(e,m.memoir);prepare(e,scribe.token,m.index);
     assert.deepEqual(e.unsent.contribute(scribe.token,m.memoir,{text:'A fictional scribe observation.'},key()),{item:1});
-    assert.deepEqual(e.unsent.contribute(scribe.token,m.memoir,{text:'Another.',sources:'own account'},key()),{item:2});
+    assert.deepEqual(e.unsent.contribute(scribe.token,m.memoir,{text:'Another.',sources:'own account'},key()),{item:2,sources:'own account'});
     assert.throws(()=>e.unsent.contribute(scribe.token,m.memoir,{text:'A third.',sources:'elsewhere'},key()),refusal('item_source',/Only a contribution names sources/));
   }finally{e.close();}
 });
@@ -285,7 +285,7 @@ test('through the outside tools: contribute without a readable sources is refuse
     assert.deepEqual((await call('unsent',{})).items,[]);
     // Another fault of contribute keeps the general sentence.
     assert.match((await call('contribute',{sources:'own account'})).message,/^These arguments do not match contribute\. Nothing was done\./);
-    assert.deepEqual(await call('contribute',{text:'I ran the fictional check; it passed.',sources:'own account'}),{item:1});
+    assert.deepEqual(await call('contribute',{text:'I ran the fictional check; it passed.',sources:'own account'}),{item:1,sources:'own account'});
     assert.deepEqual((await call('unsent',{})).items[0].sources,'own account');
     const help=await call('help',{command:'contribute'});assert.ok(help.required.includes('sources'));
   }finally{e.close();}

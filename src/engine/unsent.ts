@@ -88,7 +88,8 @@ export class UnsentItems {
     const item=box.data.next.item++;
     box.data.items.push({item,kind:input.kind,text:input.text,pages,added:this.core.now(),...(input.kind==='feedback'&&release?{intakeRelease:release}:{}),...(to?{to}:{}),...(sources.length?{sources}:{}),...(own?{own:true as const}:{})});
     this.bound(box.data);this.touched(box);
-    return {item,...(unnamed.length?{note:`Item ${item} is recorded as your own account. Source${unnamed.length>1?'s':''} ${unnamed.join(', ')} ${unnamed.length>1?'wait':'waits'} unsent and no item names ${unnamed.length>1?'them':'it'}: if item ${item} relies on ${unnamed.length>1?'one':'it'}, remove the item and add it again with the number in sources.`}:{})};
+    // A stated support is echoed, so the sender sees what was recorded with the item.
+    return {item,...(stated&&(own||sources.length)?{sources:own?ownAccount:sources}:{}),...(unnamed.length?{note:`Item ${item} is recorded as your own account. Source${unnamed.length>1?'s':''} ${unnamed.join(', ')} ${unnamed.length>1?'wait':'waits'} unsent and no item names ${unnamed.length>1?'them':'it'}: if item ${item} relies on ${unnamed.length>1?'one':'it'}, remove the item and add it again with the number in sources.`}:{})};
   }
   /** Numbered sources belong to outside contexts and, for its private editor
    * memory only, to the editor: internal reports name the memoir's own retained
