@@ -43,18 +43,24 @@ export function streamFaultPlan(db:DatabaseSync,task:string,incident:string){
   const usage=call && record('usage:'+task+':'+call,'usage');
   const types=Array.isArray(facts)?facts.map(f=>f?.type).join():'';
   const opened='subscription_route,transport_invoked,http_response,stream_open';
-  const legacyReport=report&&types===opened&&usage?.data.amount===0&&usage.data.allocation?.basis==='failed-subscription-zero-v1';
+  const zero=usage?.data.amount===0&&usage.data.allocation?.basis==='failed-subscription-zero-v1';
+  const terminated=facts?.[2]?.status===200&&message?.errorMessage==='terminated';
+  const legacyReport=report&&types===opened&&zero&&terminated;
+  // The client's own request deadline ended the call before any response: the
+  // SDK's exact text, with the transport invoked and nothing after it. Releases
+  // before the deadline fact recorded a call the host slept through this way.
+  const deadlineReport=report&&types==='subscription_route,transport_invoked'&&zero&&message?.errorMessage==='Request timed out.';
   // The editor received a completed, metered response, then its body reset.
   // Preserve that actual charge and return the failed cycle's work normally.
-  const completedEditor=editor&&types===opened+',terminal,stream_interrupted'&&
+  const completedEditor=editor&&terminated&&types===opened+',terminal,stream_interrupted'&&
     facts[4].event==='response.completed'&&facts[4].usagePresent===true&&
     ['input','output','cacheRead','cacheWrite'].every(k=>Number.isSafeInteger(facts[4].usage?.[k])&&facts[4].usage[k]>=0)&&
     facts[5].code==='ECONNRESET'&&Number.isFinite(usage?.data.amount)&&usage.data.amount>=0;
   if(events.map(e=>e.type).join()!=='alarm,inference_failure,model_message'||alarm?.incident!==incident||
      !call||failure?.call!==call||JSON.stringify(run?.data.inferenceFailure)!==JSON.stringify(failure)||failure.notDispatched!==false||
      failure.code!==null||failure.toolDispatches!==0||!Array.isArray(facts)||
-     (!legacyReport&&!completedEditor)||facts[2]?.status!==200||
-     message?.role!=='assistant'||message.api!=='openai-responses'||message.stopReason!=='error'||message.errorMessage!=='terminated'||
+     (!legacyReport&&!deadlineReport&&!completedEditor)||
+     message?.role!=='assistant'||message.api!=='openai-responses'||message.stopReason!=='error'||
      usage?.parent!==task||usage.data.call!==call||usage.state!=='known'||
      db.prepare("SELECT 1 FROM records WHERE kind='usage' AND parent=? AND state='unknown' LIMIT 1").get(task))
     blockers.push('stream_fault_unverified_attempt');
