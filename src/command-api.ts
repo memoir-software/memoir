@@ -9,12 +9,13 @@ import type {Engine} from './engine/core.ts';
 import {digest,fail,row} from './store.ts';
 import {ConnectionBridge} from './connection-bridge.ts';
 import {recordDogfoodHost} from './test-feedback.ts';
-import {MemoirTool,contextTool,faultSentences,commandResult} from './memoir-tool.ts';
+import {MemoirTool,contextTool,faultSentences,commandResult,localCommand} from './memoir-tool.ts';
 import {argumentFaults} from './argument-names.ts';
 import {systemDeliveries,doorDeliveries,validSharedTeaching,type SharedTeaching,type TeachingView,type SystemDelivery} from './system-delivery.ts';
 import {clientCallKey,clientPendingKey,acknowledgeCommandOutput} from './command-delivery.ts';
 import {accountCommands,accountCommandNames,runAccountCommand} from './account-commands.ts';
 import {updatingNotice} from './development-pause.ts';
+import {recordAvailabilityIncident,recordUnexpectedFailure} from './availability.ts';
 import {readingRoutes} from './delegated-discovery.ts';
 import type {DelegatedConfiguration,DelegatedRouteDescriptor} from './delegated-read-auth.ts';
 export const issuedContext=Symbol('issuedContext');
@@ -53,7 +54,7 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
     }
     found.lastUsed=Date.now();return found;
   }
-  function dispatch(connection:Connection,input:any,userAgent?:string,received?:SystemDelivery[],sharedTeaching?:SharedTeaching[],teachingView?:TeachingView,teachingTest=false,teachingPage?:string,reuseTeaching=false,onReader?:(session:string)=>void,synchronousStartup=false):any{
+  function dispatch(connection:Connection,input:any,userAgent?:string,received?:SystemDelivery[],sharedTeaching?:SharedTeaching[],teachingView?:TeachingView,teachingTest=false,teachingPage?:string,reuseTeaching=false,onReader?:(session:string)=>void,synchronous=false):any{
     // The administrator's update pause answers every call alike (#553).
     const updating=updatingNotice(engine.store);if(updating)return refusal('memoir_updating',updating);
     const {bridge,tool,contexts}=entry(connection);
@@ -90,8 +91,9 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
     if(teachingPage){const page=engine.store.get(teachingPage);if(page?.kind!=='page'||page.memoir!=='system')fail('unavailable');args={...args,memoir:'system',page:page.data.name};}
     contexts.add(context);
     const reused=teachingPage&&reuseTeaching&&credentials.every(c=>engine.sourceTeachingReceipts(engine.contexts.open(c,context).token).some(r=>r.page===teachingPage));
-    const result=reused?{content:[]}:synchronousStartup&&input.command==='startup'
-      ?commandResult('startup',bridge.list().find(t=>t.name==='startup'),args,bridge.callStartup(args,context,randomUUID()))
+    const result=reused?{content:[]}:synchronous
+      ?input.command==='startup'?commandResult('startup',bridge.list().find(t=>t.name==='startup'),args,bridge.callStartup(args,context,randomUUID()))
+        :localCommand([...bridge.list(),...accountCommands],input.command,args,()=>bridge.callSync(input.command,args,context,randomUUID()))
       :tool.call(input.command,args,context,randomUUID());
     const finish=(result:any)=>{
       if(options.updates&&!result?.isError&&Array.isArray(result?.content)){
@@ -110,6 +112,26 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
       return {...result,[issuedContext]:context};
     };
     return result instanceof Promise?result.then(finish):finish(result);
+  }
+  /** One transaction for a command and its response. Reader, namespace and
+   * startup caches are disposable, unlike the database: after a rollback they
+   * may hold sessions whose creation was undone. A safety stop recorded while
+   * the command ran is not undone with it: the rollback removed the command's
+   * effects, never the reason service stopped. */
+  function atomic<T>(connection:Connection,body:()=>T):T {
+    let raised:{memoir:string;data:unknown}[]=[];
+    try{return engine.store.transaction(()=>{
+      const before=new Set(engine.store.list('incident').map(r=>r.id));
+      try{return body();}finally{raised=engine.store.list('incident').filter(r=>!before.has(r.id));}
+    });}catch(error){
+      entries.delete(entryKey(connection));
+      for(const incident of raised){
+        const {availability:state,scope,code,origin,at,task,run}=incident.data as any;
+        try{recordAvailabilityIncident(engine.store,{...(scope==='memoir'?{memoir:incident.memoir}:{}),state,code,origin,at,...(task?{task}:{}),...(run?{run}:{})});}
+        catch{recordUnexpectedFailure(engine.store,origin,at);}
+      }
+      throw error;
+    }
   }
   /** Host API: metadata is never exposed as model command arguments. */
   async function command(token:string,request:CommandRequest,userAgent?:string):Promise<CommandPacket> {
@@ -186,37 +208,37 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
       });
       return packet;
     };
-    const run=(synchronousStartup=false)=>dispatch(connection,request.input,userAgent,request.received,request.sharedTeaching,request.teachingView,request.teachingTest,request.teachingPage,request.reuseTeaching,session=>renderSessions.add(session),synchronousStartup);
+    const run=(synchronous=false)=>dispatch(connection,request.input,userAgent,request.received,request.sharedTeaching,request.teachingView,request.teachingTest,request.teachingPage,request.reuseTeaching,session=>renderSessions.add(session),synchronous);
     try{
-      if(request.input.command==='startup'){
-        try{return engine.store.transaction(()=>{
-          // Another process may have completed while BEGIN waited. Recheck
-          // credentials, response identity and pending output under this lock.
-          engine.accountCredential(token);
-          current=contract();if(!compatible(request.contract,current))fail('contract_mismatch','The client and server need the same supported API series. Nothing was done.');
-          const prior=previousPacket();if(prior)return prior;
-          reserve();
-          // Local startup, context/credit effects and the exact whole packet
-          // commit together. No Promise is awaited inside the transaction.
-          try{
-            const limit=request.startupBudget??(request.input.arguments?.pages!==undefined?pageHeadroom:undefined);
-            const result=limit===undefined?run(true):engine.store.delivery(()=>run(true),result=>{
-              if(result instanceof Promise)throw Error('Local startup must remain synchronous');
-              if(JSON.stringify(result.content).length>limit)throw new RangeError('startup_output_budget');
-            });
-            if(result instanceof Promise)throw Error('Local startup must remain synchronous');
-            return complete(result);
-          }catch(error){
-            if(!(error instanceof RangeError)||error.message!=='startup_output_budget')throw error;
-            entries.delete(entryKey(connection));
-            return complete(refusal('startup_output_budget','This selection exceeded the remaining startup output budget. Call startup with indexes:false in this same client context, then read the prerequisites and page individually.'));
-          }
-        });}catch(error){
-          // Reader/namespace/startup caches are disposable, unlike the database.
-          // They may now contain sessions whose creation was rolled back.
-          entries.delete(entryKey(connection));throw error;
+      // Startup and every command whose effects need recovery: the
+      // reservation, the local effect and the exact whole packet commit
+      // together. A failure at any point leaves no effect and no reservation,
+      // so the same request ID then runs for the first time and a context is
+      // never left waiting for a result that cannot arrive. No Promise is
+      // awaited inside the transaction.
+      if(protectedCall)return atomic(connection,()=>{
+        // Another process may have completed while BEGIN waited. Recheck
+        // credentials, response identity and pending output under this lock.
+        engine.accountCredential(token);
+        current=contract();if(!compatible(request.contract,current))fail('contract_mismatch','The client and server need the same supported API series. Nothing was done.');
+        const prior=previousPacket();if(prior)return prior;
+        reserve();
+        const local=()=>{const result=run(true);if(result instanceof Promise)throw Error('A protected local command must remain synchronous');return result;};
+        if(request.input.command!=='startup')return complete(local());
+        try{
+          const limit=request.startupBudget??(request.input.arguments?.pages!==undefined?pageHeadroom:undefined);
+          const result=limit===undefined?local():engine.store.delivery(local,result=>{
+            if(JSON.stringify(result.content).length>limit)throw new RangeError('startup_output_budget');
+          });
+          return complete(result);
+        }catch(error){
+          if(!(error instanceof RangeError)||error.message!=='startup_output_budget')throw error;
+          entries.delete(entryKey(connection));
+          return complete(refusal('startup_output_budget','This selection exceeded the remaining startup output budget. Call startup with indexes:false in this same client context, then read the prerequisites and page individually.'));
         }
-      }
+      });
+      // An ordinary read retains no response. Its transaction only commits
+      // the acknowledgment of the output this context received before it.
       engine.store.transaction(reserve);
       return complete(await run());
     }finally{for(const session of renderSessions)engine.clearTeachingView(session);}

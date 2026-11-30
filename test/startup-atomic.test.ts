@@ -9,6 +9,7 @@ import {clientCallKey} from '../src/command-delivery.ts';
 import {digest,MemoirError,row} from '../src/store.ts';
 import {contentRevision} from '../src/pages.ts';
 import {UpdateAvailability} from '../src/update-availability.ts';
+import {memoirAvailability,recordAvailabilityIncident} from '../src/availability.ts';
 
 function fixture(t:any){
   const root=realpathSync(mkdtempSync(join(tmpdir(),'memoir-startup-atomic-')));
@@ -81,16 +82,78 @@ test('existing context startup commits its prior output acknowledgment with the 
   assert.equal(f.engine.store.list('unsent_items')[0].data.items.length,1);
 });
 
-test('old packetless startup and committed uncertain mutations retain their no-replay boundary',async t=>{
+test('an old packetless request keeps its no-replay boundary; a failed mutation leaves nothing and its request then runs once',async t=>{
+  // A reservation without a result can only come from an earlier release,
+  // which committed it before running the command. Its effect stays unknown.
   const f=fixture(t),old=request(f.api,'old-packetless'),key=clientCallKey(f.member.token,old.alias,old.requestId!);
   f.engine.store.put(row('client-call',key,f.unit.memoir,{signature:digest(JSON.stringify(old)),command:'startup',context:null,contentMemoirs:[f.unit.memoir]},f.member.credential));
   const before=state(f.engine);await assert.rejects(f.api.command(f.member.token,old),{code:'command_incomplete'});assert.deepEqual(state(f.engine),before);
   const first=await f.api.command(f.member.token,request(f.api,'new-independent-start'));
-  const mutation:CommandRequest={contract:f.api.contract(),alias:'fictional',requestId:'uncertain-memory',acknowledge:first.requestId,input:{command:'contribute',context:first.context,arguments:{memoir:'fictional',text:'Uncertain but committed once.',sources:'own account'}}};
-  const original=f.engine.store.put.bind(f.engine.store),mock=t.mock.method(f.engine.store,'put',(value:any)=>{if(value.kind==='client-call'&&value.data.packet?.requestId===mutation.requestId)throw new MemoirError('fixture_failure','fixture_failure');return original(value);});
-  await assert.rejects(f.api.command(f.member.token,mutation),/fixture_failure/);mock.mock.restore();
-  assert.equal(f.engine.store.list('unsent_items')[0].data.items.length,1);const uncertain=state(f.engine);
-  await assert.rejects(createCommandApi(f.engine).command(f.member.token,mutation),{code:'command_incomplete'});assert.deepEqual(state(f.engine),uncertain);
+  const mutation:CommandRequest={contract:f.api.contract(),alias:'fictional',requestId:'interrupted-memory',acknowledge:first.requestId,input:{command:'contribute',context:first.context,arguments:{memoir:'fictional',text:'Committed once with its result.',sources:'own account'}}};
+  for(const boundary of ['effect','packet'] as const){
+    const prepared=state(f.engine);
+    const mock=boundary==='effect'
+      ?t.mock.method(f.engine.unsent,'activity',()=>{throw new MemoirError('fixture_failure','fixture_failure');})
+      :t.mock.method(f.engine.store,'put',function(this:any,value:any){if(value.kind==='client-call'&&value.data.packet?.requestId===mutation.requestId)throw new MemoirError('fixture_failure','fixture_failure');return Object.getPrototypeOf(this).put.call(this,value);});
+    await assert.rejects(f.api.command(f.member.token,mutation),/fixture_failure/);mock.mock.restore();
+    assert.deepEqual(state(f.engine),prepared,`a failure at the ${boundary} leaves neither the item nor a reservation`);
+    // The context is not left waiting for that request: other work proceeds.
+    const read=await f.api.command(f.member.token,{contract:f.api.contract(),alias:'fictional',requestId:`read-after-${boundary}`,acknowledge:first.requestId,input:{command:'unsent',context:first.context,arguments:{memoir:'fictional'}}});
+    assert.equal(read.result.isError,undefined,text(read.result));assert.doesNotMatch(text(read.result),/Committed once/);
+  }
+  const completed=await createCommandApi(f.engine).command(f.member.token,mutation);
+  assert.equal(completed.result.isError,undefined,text(completed.result));assert.equal(completed.requestId,mutation.requestId);
+  assert.equal(f.engine.store.list('unsent_items')[0].data.items.length,1);
+  assert.equal(f.engine.store.list('client-call').filter(call=>call.data.command==='contribute'&&!call.data.packet).length,0);
+  const committed=state(f.engine);
+  assert.deepEqual(await createCommandApi(f.engine).command(f.member.token,mutation),plain(completed),'the same request replays its packet');
+  assert.deepEqual(state(f.engine),committed,'and never adds the item again');
+});
+
+test('a protected command refused by a safety stop reserves nothing and runs once after the repair',async t=>{
+  const f=fixture(t),first=await f.api.command(f.member.token,request(f.api,'start-before-stop'));
+  // `received` is what the shipped client sends with every request: the stop then answers before any command runs.
+  const mutation:CommandRequest={contract:f.api.contract(),alias:'fictional',requestId:'memory-during-stop',acknowledge:first.requestId,received:[],input:{command:'contribute',context:first.context,arguments:{memoir:'fictional',text:'Sent during a stop.',sources:'own account'}}};
+  const read=(id:string):CommandRequest=>({contract:f.api.contract(),alias:'fictional',requestId:id,acknowledge:first.requestId,received:[],input:{command:'unsent',context:first.context,arguments:{memoir:'fictional'}}});
+  const incident=recordAvailabilityIncident(f.engine.store,{memoir:f.unit.memoir,state:'unavailable',code:'fictional_fault',origin:'fixture',at:f.engine.now()});
+  const stopped=state(f.engine);
+  await assert.rejects(f.api.command(f.member.token,mutation),{code:'memoir_unavailable'});
+  await assert.rejects(f.api.command(f.member.token,mutation),{code:'memoir_unavailable'},'the stop keeps answering, never an incomplete earlier request');
+  assert.deepEqual(state(f.engine),stopped,'the refused command changed nothing and cleared nothing');
+  await assert.rejects(f.api.command(f.member.token,read('read-during-stop')),{code:'memoir_unavailable'});
+  assert.deepEqual(f.engine.store.list('incident',{state:'active'}).map(r=>r.id),[incident]);
+  const record=f.engine.store.get(incident)!;record.state='resolved';f.engine.store.put(record);
+  const after=await f.api.command(f.member.token,read('read-after-repair'));
+  assert.equal(after.result.isError,undefined,text(after.result));assert.doesNotMatch(text(after.result),/Sent during a stop/);
+  const completed=await f.api.command(f.member.token,mutation);
+  assert.equal(completed.result.isError,undefined,text(completed.result));
+  assert.equal(f.engine.store.list('unsent_items')[0].data.items.length,1);
+  assert.deepEqual(await f.api.command(f.member.token,mutation),plain(completed));
+  assert.equal(f.engine.store.list('unsent_items')[0].data.items.length,1);
+});
+
+test('a stop raised inside a protected command is delivered with its result and survives that command\'s rollback',async t=>{
+  for(const boundary of ['delivered','rolled back'] as const)await t.test(boundary,async t=>{
+    const f=fixture(t),first=await f.api.command(f.member.token,request(f.api,'start-before-fault'));
+    const mutation:CommandRequest={contract:f.api.contract(),alias:'fictional',requestId:'memory-meets-fault',acknowledge:first.requestId,received:[],input:{command:'contribute',context:first.context,arguments:{memoir:'fictional',text:'Never saved.',sources:'own account'}}};
+    t.mock.method(f.engine.unsent,'contribute',()=>{throw Error('PRIVATE fictional defect');});
+    t.mock.method(console,'error',()=>{});
+    if(boundary==='rolled back')t.mock.method(f.engine.store,'put',function(this:any,value:any){if(value.kind==='client-call'&&value.data.packet?.requestId===mutation.requestId)throw new MemoirError('fixture_failure','fixture_failure');return Object.getPrototypeOf(this).put.call(this,value);});
+    if(boundary==='delivered'){
+      const packet=await f.api.command(f.member.token,mutation);
+      assert.equal(JSON.parse(text(packet.result)).error,'memoir_unavailable');assert.doesNotMatch(text(packet.result),/PRIVATE/);
+      assert.deepEqual(f.engine.store.get(clientCallKey(f.member.token,'fictional',mutation.requestId!))!.data.packet,plain(packet),'the context holds a complete result, not an open request');
+    }else{
+      await assert.rejects(f.api.command(f.member.token,mutation),/fixture_failure/);
+      assert.equal(f.engine.store.get(clientCallKey(f.member.token,'fictional',mutation.requestId!)),undefined);
+    }
+    const incidents=f.engine.store.list('incident',{state:'active'});
+    assert.deepEqual(incidents.map(r=>[r.data.code,r.data.availability,r.data.origin]),[['unexpected_error','unavailable','reader']]);
+    assert.equal(memoirAvailability(f.engine.store,f.unit.memoir)?.state,'unavailable','the rollback removed the command, not the reason service stopped');
+    assert.equal(f.engine.store.list('unsent_items').flatMap(r=>r.data.items).length,0);
+    t.mock.restoreAll();
+    await assert.rejects(f.api.command(f.member.token,{...mutation,requestId:'memory-after-fault',acknowledge:boundary==='delivered'?mutation.requestId:first.requestId}),{code:'memoir_unavailable'},'no later save carries on until an administrator repairs the stop');
+  });
 });
 
 test('startup validation help, deferred indexes and current safety stops remain explicit',async t=>{
