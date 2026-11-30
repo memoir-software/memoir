@@ -198,8 +198,10 @@ test('only outside readers are taught the reading cost and read_with_preparation
  assert.ok(reading.body.includes(authored));assert.equal(reading.body.includes('read_with_preparation'),false);
  for(const context of ['external','owner']){
   const body=systemBody(reading.body,reading.views,context);
-  assert.match(body,/listed without bodies, with each page's size and the total still to deliver; read those pages individually, then request the target again\. One page at a time is the default: after each page you can reconsider what to open next\./,context);
-  assert.match(body,/`read_with_preparation\(\{memoir,page\}\)` delivers its unread required pages in order, then the page, in one result\. `find` shows the same total for each match\./,context);
+  // The cost comes first: a reader is told to look at the total before committing, and meets the bundle only after it.
+  assert.match(body,/Asking for a page costs nothing when its preparation is missing: `read` then lists the missing pages without bodies, with each page's size and the total still to deliver, and `find` shows the same total for each match\. Look at that total before you commit to a page\. Then read those pages individually and request the target again: one page at a time is the default, because after each page you can reconsider what to open next\./,context);
+  assert.match(body,/Once you have seen the total and want the page whatever its parents say, `read_with_preparation\(\{memoir,page\}\)` delivers its unread required pages in order, then the page, in one result\./,context);
+  assert.ok(body.indexOf('Look at that total')<body.indexOf('read_with_preparation'),context);
   assert.equal(body.includes(authored),false,context);
  }
  for(const role of ['report','editor','reviewer'])assert.equal(systemBody(reading.body,reading.views,role),reading.body,role);
