@@ -58,6 +58,9 @@ const outsideSessions=(e:Engine)=>new Set(e.store.list('session').filter(s=>s.da
 const credits=(e:Engine,pages:string[])=>pages.map(page=>e.store.db.prepare('SELECT session FROM credits WHERE page=?').all(page).filter(r=>outsideSessions(e).has(String(r.session))).length);
 const reads=(e:Engine,page:string)=>e.store.list('page-day').filter(r=>r.parent===page).reduce((n,r)=>n+r.data.externalReads,0);
 const delivered=(e:Engine,page:string)=>e.store.db.prepare("SELECT json_extract(data,'$.session') session FROM events WHERE type='page_delivered' AND json_extract(data,'$.page')=?").all(page).filter(r=>outsideSessions(e).has(String(r.session))).length;
+/** What a delivery leaves for each page: credits, counted reads and delivery events. */
+const counts=(e:Engine,pages:string[])=>({credits:credits(e,pages),reads:pages.map(page=>reads(e,page)),delivered:pages.map(page=>delivered(e,page))});
+const none={credits:[0,0,0],reads:[0,0,0],delivered:[0,0,0]};
 
 test('an outside withheld read keeps each missing page\'s size, the page it prepares and the total still to deliver',t=>{
   const f=fixture(t),{e,m,labels,shipping,size}=f,o=outside(e,f.reader.token);
@@ -295,4 +298,45 @@ test('a failure after the bundle\'s reads leaves no credit and no reservation, a
   const completed=await createCommandApi(e).command(token,request);
   assert.match(text(completed.result),/# memoir \/ index[\s\S]*# memoir \/ labels[\s\S]*# memoir \/ shipping/);
   assert.deepEqual(credits(e,[m.index,labels,shipping]),[1,1,1]);
+});
+
+/** One outside context on the command API itself, each request under its own ID. */
+async function direct(e:Engine,token:string) {
+  const api=createCommandApi(e);
+  const started=await api.command(token,{contract:api.contract(),alias:'memoir',requestId:'start',input:{command:'startup',arguments:{indexes:false}},received:[]});
+  const request=(requestId:string,acknowledge:string,command:string,page:string):CommandRequest=>
+    ({contract:api.contract(),alias:'memoir',requestId,acknowledge,received:[],input:{command,context:started.context,arguments:{memoir:'memoir',page}}});
+  return {request,send:(...args:Parameters<typeof request>)=>api.command(token,request(...args)),
+    // A resend after a lost answer may reach a restarted server.
+    resend:(...args:Parameters<typeof request>)=>createCommandApi(e).command(token,request(...args))};
+}
+/** A packet as a client receives it. */
+const received=(value:any)=>JSON.parse(JSON.stringify(value));
+
+test('a bundle that meets a corrupt published path stops service exactly as a plain read of that page does',async t=>{
+  // The command API runs the bundle inside the command's own transaction; a plain read opens its own.
+  const met=async(command:'read'|'read_with_preparation')=>{
+    const f=fixture(t),{e,m,labels,shipping}=f,d=await direct(e,f.reader.token);
+    // Labels no longer links its canonical child: Shipping's published path is corrupt.
+    const parent=e.store.get(labels)!;parent.data.links=parent.data.links.filter((link:any)=>link.target!==shipping);e.store.put(parent);
+    const answer=await d.send('corrupt','start',command,'shipping');
+    const halt=e.store.db.prepare("SELECT value FROM config WHERE key='integrity-halt'").get(),held=halt&&JSON.parse(String(halt.value));
+    const incidents=e.store.list('incident');
+    if(command==='read_with_preparation')assert.deepEqual(await d.resend('corrupt','start',command,'shipping'),received(answer),'a resend receives the same answer');
+    return {answer:answer.result,
+      halt:held&&{ownMemoir:held.memoir===m.memoir,incident:held.incident===incidents[0]?.id},
+      incidents:incidents.map(r=>({memoir:r.memoir===m.memoir,actor:r.actor,kind:r.data.kind,scope:r.data.scope,
+        evidence:{...r.data.evidence,page:r.data.evidence.page===shipping&&'shipping',target:r.data.evidence.target===labels&&'labels'}})),
+      ownerNotices:e.store.list('message').filter(r=>r.id.startsWith('integrity-notice:')).length,
+      events:Number(e.store.db.prepare("SELECT COUNT(*) n FROM events WHERE type='integrity_failure'").get()!.n),
+      delivered:counts(e,[m.index,labels,shipping]),
+      // The next read of a sound page is refused: service has stopped.
+      next:await d.send('next',command==='read'?'start':'corrupt','read','index').then(packet=>({answered:packet.result}),error=>({refused:error.code}))};
+  };
+  const read=await met('read'),bundle=await met('read_with_preparation');
+  assert.deepEqual(read.halt,{ownMemoir:true,incident:true});
+  assert.deepEqual(read.incidents,[{memoir:true,actor:'host',kind:'published-integrity',scope:'instance',evidence:{page:'shipping',code:'canonical_parent_mismatch',target:'labels'}}]);
+  assert.equal(read.ownerNotices,1);assert.equal(read.events,1);assert.deepEqual(read.delivered,none);
+  assert.equal(read.answer.isError,true);assert.equal(json(read.answer).error,'memoir_unavailable');assert.deepEqual(read.next,{refused:'memoir_unavailable'});
+  assert.deepEqual(bundle,read,'the same halt row, incident, answer and refusal of the next read');
 });

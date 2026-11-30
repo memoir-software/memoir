@@ -6,7 +6,7 @@ import {contributionCommands} from './contribution-commands.ts';
 import {Type} from 'typebox';
 import {Check} from 'typebox/value';
 import {Engine} from './engine/core.ts';
-import {MemoirError,fail,digest} from './store.ts';
+import {MemoirError,PublishedIntegrityError,fail,digest} from './store.ts';
 import {refusalFields} from './refusals.ts';
 import {progressMeaning,type Progress} from './batch-progress.ts';
 import {currentArguments} from './argument-names.ts';
@@ -186,6 +186,10 @@ export class MemoryBridge {
         return {pages,markdown:pages.map((p,i)=>`${i<pages.length-1?'Preparation':'Requested'} read: read(${JSON.stringify(e.contexts.hostPageReference(r.token,p.id,labels))})\n\n${p.markdown}`).join('\n\n')};
       },result=>{if(result.pages.length>1&&result.markdown.length>pageHeadroom-8192)throw new RangeError(tooLarge);});
     }catch(error){
+      // The command API runs this inside the command's own transaction, where
+      // a corrupt published path is answered and never reaches the store's
+      // error hook. Stop service before answering, as a plain read does.
+      if(error instanceof PublishedIntegrityError)e.haltPublishedIntegrity(error);
       if(!(error instanceof RangeError)||error.message!==tooLarge)throw error;
       return {...e.read(r.token,page,labels),message:'These pages together are too large for one result, so none was delivered; read them one at a time.'};
     }
