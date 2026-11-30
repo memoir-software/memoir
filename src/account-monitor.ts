@@ -116,7 +116,8 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       // Visit resource identities of this audience's unfinished work, not host
       // records or private task bodies. Host state supplies availability only.
       const scopes=[a.memoir,...(owner?[memoir.data.editor].filter((id):id is string=>typeof id==='string'):[])];
-      const unfinished=store.db.prepare(`SELECT t.id AS task,json_extract(data,'$.resource') AS id FROM records AS t INDEXED BY records_unfinished_tasks
+      const unfinished=store.db.prepare(`SELECT t.id AS task,json_extract(data,'$.resource') AS id,
+        (coalesce(json_extract(data,'$.processingPause.next'),'')='administrator_review' OR state IN ('fault','stop_requested')) AS held FROM records AS t INDEXED BY records_unfinished_tasks
         WHERE kind='task' AND memoir IN (SELECT value FROM json_each(?)) AND state NOT IN ('finished','failed','stopped')
         AND json_extract(data,'$.role') IN ('report','reviewer'${owner?",'editor'":''}) ${owner?'':audience}`).all(JSON.stringify(scopes),...actor);
       const ids=[...new Set(unfinished.map(r=>r.id).filter((id):id is string=>typeof id==='string'))];
@@ -172,12 +173,16 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       // as one safe aggregate for this audience's unfinished work: when it
       // began, the attempt count and the next retry time. No task, provider
       // detail or cause. It clears when a request succeeds, and a pause that
-      // follows an exhausted recovery replaces it.
+      // follows an exhausted recovery replaces it. Work held for an
+      // administrator, or on a resource someone switched off, is not being
+      // retried: a retry record it retains shows nothing, and the hold or
+      // `resource_paused` above says what is true.
       if(!pause){
+        const retrying=unfinished.filter(r=>!r.held&&!(typeof r.id==='string'&&paused.has(r.id)));
         const runs=(store.db.prepare(`SELECT * FROM records WHERE kind='runner' AND state NOT IN ('finished','failed','stopped')
-          AND parent IN (SELECT value FROM json_each(?))`).all(JSON.stringify(unfinished.map(r=>r.task))) as any[]).map(r=>storedRow(store.db,r));
+          AND parent IN (SELECT value FROM json_each(?))`).all(JSON.stringify(retrying.map(r=>r.task))) as any[]).map(r=>storedRow(store.db,r));
         const recovering=visibleRecovery([...runs.map(r=>r.data.providerBackoff as ProviderRetry|undefined),
-          ...ids.map(id=>engine.resource(id)?.data.providerRetry as ProviderRetry|undefined)],now);
+          ...[...new Set(retrying.map(r=>r.id).filter((id):id is string=>typeof id==='string'))].map(id=>engine.resource(id)?.data.providerRetry as ProviderRetry|undefined)],now);
         if(recovering)unique.push({scope:'provider_recovery',state:'retry_scheduled',...recovering});
       }
       const liveness=instance?processorLiveness(instance):{processor:'unobserved' as const};
