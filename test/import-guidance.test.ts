@@ -34,7 +34,7 @@ test('delivered import examples add their supporting evidence, reuse its source 
   const b=new MemoryBridge(e,a.token,false,Infinity,'personal');
   function call(name:string,args:any,context='main'):any{
    let result=b.call(name,args,context,crypto.randomUUID());
-   if(name==='read'&&!result.content[0].text.startsWith('# ')){const detail=JSON.parse(result.content[0].text);if(detail.status==='withheld'){for(const p of detail.missing)call('read',p,context);result=b.call(name,args,context,crypto.randomUUID());}}
+   if(name==='read'&&!result.content[0].text.startsWith('# ')){const detail=JSON.parse(result.content[0].text);if(detail.status==='withheld'){for(const p of detail.missing)call('read',{memoir:p.memoir,page:p.page},context);result=b.call(name,args,context,crypto.randomUUID());}}
    assert.equal(result.isError,undefined,JSON.stringify(result));
    const text=result.content[0].text;
    return text.startsWith('# ')?{status:'delivered',text}:JSON.parse(text.split('\n')[0]);

@@ -114,6 +114,26 @@ async function read(client:MemoirClient,c:string,page='method',memoir='company')
   }
   return result;
 }
+test('a delegated route refuses read_with_preparation before any traffic, and still serves one page per read',async()=>{
+  const f=await fixture();try{
+    const client=f.client(),c=context(await client.call({command:'startup',arguments:{indexes:false}})),before=f.traffic.length;
+    const refused=await client.call({command:'read_with_preparation',context:c,arguments:{memoir:'company',page:'method'}});
+    assert.equal(refused.isError,true);assert.equal(JSON.parse(text(refused)).error,'remote_read_only');
+    assert.equal(f.traffic.length,before,'no request left the client');assert.equal(f.company.e.store.list('remote-reader').length,0);
+    // Outside teaching names the command, so its refusal here names the command that works.
+    assert.equal(JSON.parse(text(refused)).message,'read_with_preparation is not available for company, a memoir on another server. Read its pages one at a time with read. Nothing was done.');
+    // Any other command a route does not carry keeps the answer it had.
+    const other=await client.call({command:'contribute',context:c,arguments:{memoir:'company',text:'Not added.',sources:'own account'}});
+    assert.deepEqual(JSON.parse(text(other)),{error:'remote_read_only',message:'company could not complete this page operation. No other account or route was tried. Other prepared destinations remain usable.'});
+    assert.equal(f.traffic.length,before);
+    // The remote read API answers as before: sizes and a total, no reason, and no total on a match.
+    const withheld=text(await readOne(client,c));assert.match(withheld,/"status":"withheld"/);assert.doesNotMatch(withheld,/SOURCE PRINCIPLE|SOURCE METHOD/);
+    assert.match(withheld,/"remainingDelivery":\{"pages":3,/);assert.doesNotMatch(withheld,/because/);
+    assert.match(text(await read(client,c)),/SOURCE METHOD/);
+    const found=text(await client.call({command:'find',context:c,arguments:{memoir:'company',query:'SOURCE METHOD'}}));
+    assert.match(found,/"page":"method"/);assert.doesNotMatch(found,/remainingDelivery/);
+  }finally{await f.close();}
+});
 test('Finance-only client discovers Company, delivers complete preparation, and renews only at thirty minutes',async()=>{
   const f=await fixture();try{
     const client=f.client(),c=context(await client.call({command:'startup',arguments:{indexes:false}}));

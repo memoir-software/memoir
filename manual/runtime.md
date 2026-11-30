@@ -89,7 +89,10 @@ client sends it again. A safety stop recorded while the command ran is recorded 
 after such a rollback. A request that an earlier release reserved without a complete
 response keeps uncertain effects and is not executed again.
 Ordinary reads retain no source response or acknowledgment proof: repeated requests
-check current permission and may return current contents. The requester can retain
+check current permission and may return current contents. `read_with_preparation`
+is a protected command, not an ordinary read: repeated, it would skip the required
+pages it already credited ([Reading](reading.md#ii3-reading-and-required-preparation)).
+The requester can retain
 its outstanding input and any output actually received until its adapter accepts it.
 That local output can be delivered again without claiming source replay or proof of
 understanding. Other

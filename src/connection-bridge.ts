@@ -258,7 +258,7 @@ export class ConnectionBridge {
       this.assertRoute(route,context);
       const {memoir:_,...rest}=args;
       const finish=(result:any)=>{
-        if(name==='read')this.discover(context);
+        if(['read','read_with_preparation'].includes(name))this.discover(context);
         if(!result.isError&&name==='status'){
           const data=JSON.parse(result.content[0].text);result.content[0].text=JSON.stringify({...data,memoir:args.memoir,startup:{status:(this.startupOutcome(context,state) as any)?.status??'not_started',memoirs:[this.name]}});
         }

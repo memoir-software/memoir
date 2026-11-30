@@ -66,8 +66,12 @@ conversion is separate and supplies no second runtime or reading policy.
 The source still enforces canonical ancestors, fixed system dependencies and
 explicit task obligations when a page is opened.
 Outside startup, each read returns only the requested page or lists missing
-preparation without page bodies. The AI reads those pages sequentially, then
-requests the target again. The actual context must receive each page whole. A
+preparation without page bodies, with each page's size and the total still to
+deliver. The AI reads those pages sequentially, then requests the target again.
+An outside assistant can instead ask the server it is connected to for a page
+with its unread required pages in one result (`read_with_preparation`); a signed
+route to another server refuses that command before any request, so preparation
+there stays one page per read. The actual context must receive each page whole. A
 missing mandatory source preparation cannot be bypassed because the arriving door was
 optional. Local publication and evidence gates remain in force. The earlier proposed
 validation-time source/grant relaxation is not accepted. Optional observations

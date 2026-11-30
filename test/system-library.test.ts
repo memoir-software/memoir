@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,rmSync} from 'node:fs';
-import {loadSystem,validateSystemPages,systemReaders,readerContexts,systemBody} from '../src/system.ts';
+import {loadSystem,validateSystemPages,systemReaders,readerContexts,systemBody,systemCorpus} from '../src/system.ts';
 import {wikiLinks} from '../src/wiki-links.ts';
 import {Check} from 'typebox/value';
 import {MemoryBridge} from '../src/memory-bridge.ts';
@@ -14,7 +14,7 @@ import {commandTeaching} from '../src/memoir-tool.ts';
 import {workerInstructionPlan,eventReading} from '../src/instruction-delivery.ts';
 import {Engine} from '../src/engine/core.ts';
 import {setupUnit} from './native-helpers.ts';
-import {setup} from './helpers.ts';
+import {setup,worker,editor} from './helpers.ts';
 
 const pages=loadSystem(), byName=new Map(pages.map(p=>[p.name,p]));
 const manifest=JSON.parse(readFileSync(new URL('../instructions/manifest.json',import.meta.url),'utf8'));
@@ -193,6 +193,36 @@ test('the testing page, as delivered to each role, shows only call forms that ro
  }
 });
 
+test('only outside readers are taught the reading cost and read_with_preparation; workers keep the authored page and its revision',()=>{
+ const reading=byName.get('reading')!,authored='Missing or changed preparation is listed without bodies; read those pages individually, then request the target again.';
+ assert.ok(reading.body.includes(authored));assert.equal(reading.body.includes('read_with_preparation'),false);
+ for(const context of ['external','owner']){
+  const body=systemBody(reading.body,reading.views,context);
+  // The cost comes first: a reader is told to look at the total before committing, and meets the bundle only after it.
+  assert.match(body,/Asking for a page costs nothing when its preparation is missing: `read` then lists the missing pages without bodies, with each page's size and the total still to deliver, and `find` shows the same total for each match\. Look at that total before you commit to a page\. Then read those pages individually and request the target again: one page at a time is the default, because after each page you can reconsider what to open next\./,context);
+  assert.match(body,/Once you have seen the total and want the page whatever its parents say, `read_with_preparation\(\{memoir,page\}\)` delivers its unread required pages in order, then the page, in one result\./,context);
+  assert.ok(body.indexOf('Look at that total')<body.indexOf('read_with_preparation'),context);
+  assert.equal(body.includes(authored),false,context);
+ }
+ for(const role of ['report','editor','reviewer'])assert.equal(systemBody(reading.body,reading.views,role),reading.body,role);
+ // A view is not part of the page: its revision, and so every reader's credit, is the one without it.
+ const revision=(list:typeof pages)=>systemCorpus(list).pages.find(p=>p.id==='sys_reading')!.revision;
+ const plain=pages.map(p=>p.name==='reading'?{...p,views:undefined}:p);
+ assert.equal(revision(pages),revision(plain));assert.notEqual(systemCorpus(pages).fingerprint,systemCorpus(plain).fingerprint);
+ // As delivered: an owner's and another account's outside context receive the passage, a scribe and an editor the authored text.
+ const f=setup(undefined,{systemPages:pages}),{e,m}=f;
+ try{
+  for(const account of [f.a,e.createAccount(m.memoir,'Fictional reader')]){
+   const started=new MemoryBridge(e,account.token).call('startup',{indexes:false},crypto.randomUUID(),crypto.randomUUID()).content[0].text;
+   assert.match(started,/`read_with_preparation\(\{memoir,page\}\)` delivers its unread required pages in order/);assert.equal(started.includes(authored),false);
+  }
+  for(const w of [worker(e,m.memoir),editor(e,m.memoir,f.s.token)]){
+   const delivered=e.read(w.token,'sys_reading');assert.equal(delivered.status,'delivered');
+   assert.ok(delivered.markdown!.includes(authored));assert.equal(delivered.markdown!.includes('read_with_preparation'),false);
+   assert.equal(delivered.revision,revision(plain));
+  }
+ }finally{e.close();rmSync(f.dir,{recursive:true,force:true});}
+});
 test('ordinary teaching keeps the report coherent and records feedback without another writer',()=>{
  const report=byName.get('report')!.body,craft=byName.get('scribe-craft')!;
  assert.ok(preparation('report').includes('scribe-craft'));

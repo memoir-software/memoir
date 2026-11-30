@@ -513,7 +513,13 @@ export class MemoirClient {
         for(const receipt of output.teaching)state.teaching.set(`${receipt.page}:${receipt.presentation}`,receipt);
 
         return output.result;
-      }catch(error){return this.failure(memoir as string,error);}
+      }catch(error){
+        // Outside teaching names this command, and a reading route carries only
+        // remote reads: say which command reads here instead.
+        if(input.command==='read_with_preparation'&&error instanceof Error&&error.message==='remote_read_only')
+          return refusal('remote_read_only',`read_with_preparation is not available for ${memoir}, a memoir on another server. Read its pages one at a time with read. Nothing was done.`);
+        return this.failure(memoir as string,error);
+      }
     }
     if(!connection)return refusal('memoir_required',`Name the destination memoir: ${[...new Set([...this.connections.map(c=>c.name),...state.chains.names.keys()])].join(', ')}. Handles do not select a server.`);
     // A route alias for Company uses the loaded Company's own local alias.
