@@ -526,8 +526,10 @@ export class Engine {
    * transaction. The failure then never leaves that transaction, so the
    * store's error hook does not record it: the caller stops service here,
    * after undoing its own work, and the stop commits with its answer. A
-   * failure the hook already recorded is not recorded twice. */
-  haltPublishedIntegrity(error:PublishedIntegrityError){return this.tripIntegrity(error.memoir,error.evidence);}
+   * failure the hook already recorded is not recorded twice. If that
+   * transaction then fails anyway, its owner records the same stop again
+   * from the incident the rollback removed. */
+  haltPublishedIntegrity(failure:{memoir:string;evidence:unknown}){return this.tripIntegrity(failure.memoir,failure.evidence);}
   private insertPage(p:Omit<Page,'revision'|'updated'>, reason:string):Page {
     const previous=this.store.get<Page>(p.id)?.data,revision=contentRevision(p);
     const full={...p,revision,updated:previous?.revision===revision?previous.updated:this.now()};

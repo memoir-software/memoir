@@ -359,6 +359,28 @@ test('a bundle that meets a corrupt published path stops service exactly as a pl
   assert.deepEqual(bundle,read,'the same halt row, incident, answer and refusal of the next read');
 });
 
+test('a failure after the bundle recorded its stop leaves that same stop, with its evidence and owner notice',async t=>{
+  const f=fixture(t),{e,m,labels,shipping}=f,d=await direct(e,f.reader.token);
+  const parent=e.store.get(labels)!;parent.data.links=parent.data.links.filter((link:any)=>link.target!==shipping);e.store.put(parent);
+  // The bundle meets the corrupt path and records the stop; then the command's transaction fails for another reason.
+  const original=e.store.put.bind(e.store);let halted=false;
+  const mock=t.mock.method(e.store,'put',(value:any)=>{
+    if(value.kind==='client-call'&&value.data.packet?.requestId==='corrupt'){halted=!!e.store.db.prepare("SELECT 1 FROM config WHERE key='integrity-halt'").get();throw new MemoirError('fixture_failure','fixture_failure');}
+    return original(value);
+  });
+  await assert.rejects(d.send('corrupt','start','read_with_preparation','shipping'),/fixture_failure/);mock.mock.restore();
+  assert.equal(halted,true,'the stop had been recorded inside the transaction that was then undone');
+  // What remains is the published-integrity halt itself, not a stop that no longer says what it is.
+  const incidents=e.store.list('incident'),held=JSON.parse(String(e.store.db.prepare("SELECT value FROM config WHERE key='integrity-halt'").get()?.value??'null'));
+  assert.deepEqual(incidents.map(r=>[r.memoir,r.actor,r.data.kind,r.data.scope,r.data.evidence]),[[m.memoir,'host','published-integrity','instance',{page:shipping,code:'canonical_parent_mismatch',target:labels}]]);
+  assert.deepEqual([held?.incident,held?.memoir],[incidents[0].id,m.memoir]);
+  assert.deepEqual(e.store.list('message').filter(r=>r.id.startsWith('integrity-notice:')).map(r=>[r.parent,r.data.recipient]),[[incidents[0].id,f.a.account]]);
+  assert.equal(Number(e.store.db.prepare("SELECT COUNT(*) n FROM events WHERE type='integrity_failure'").get()!.n),1);
+  assert.equal(e.store.list('client-call').filter(r=>r.data.command==='read_with_preparation').length,0,'no reservation survives');
+  assert.deepEqual(counts(e,[m.index,labels,shipping]),none);
+  await assert.rejects(d.resend('corrupt','start','read_with_preparation','shipping'),/Memoir currently has an issue/);assert.equal(e.store.list('incident').length,1);
+});
+
 test('through the command API a bundle refused while loading undoes the pages before it, and a resend receives that refusal',async t=>{
   const f=fixture(t),{e,m,labels,shipping}=f,d=await direct(e,f.reader.token),pages=[m.index,labels,shipping];
   // The second inner read delivers its page and then answers withheld, as it would had preparation changed since the plan.

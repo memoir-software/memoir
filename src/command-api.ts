@@ -126,8 +126,11 @@ export function createCommandApi(engine:Engine,options:{updates?:UpdateAvailabil
     });}catch(error){
       entries.delete(entryKey(connection));
       for(const incident of raised){
-        const {availability:state,scope,code,origin,at,task,run}=incident.data as any;
-        try{recordAvailabilityIncident(engine.store,{...(scope==='memoir'?{memoir:incident.memoir}:{}),state,code,origin,at,...(task?{task}:{}),...(run?{run}:{})});}
+        const {kind,evidence,availability:state,scope,code,origin,at,task,run}=incident.data as any;
+        // A published-integrity halt is recorded again as itself, with its
+        // evidence and owner notice; it is no availability incident.
+        try{if(kind==='published-integrity')engine.haltPublishedIntegrity({memoir:incident.memoir,evidence});
+          else recordAvailabilityIncident(engine.store,{...(scope==='memoir'?{memoir:incident.memoir}:{}),state,code,origin,at,...(task?{task}:{}),...(run?{run}:{})});}
         catch{recordUnexpectedFailure(engine.store,origin,at);}
       }
       throw error;
