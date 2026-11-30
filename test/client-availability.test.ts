@@ -109,13 +109,13 @@ test('ordinary timeout retains exact mutation recovery and releases independent 
   }};
   const client=new MemoirClient([{name:'slow',backend},{name:'healthy',backend:healthy.backend}]);
   const c=context(await client.call({command:'startup'})),advance=clock(t);
-  const pending=client.call({command:'contribute',context:c,arguments:{memoir:'slow',text:'Fictional saved once'}});
+  const pending=client.call({command:'contribute',context:c,arguments:{memoir:'slow',text:'Fictional saved once',sources:'own account'}});
   await nextTurn();assert.ok(held);
   await advance(clientTimeouts.ordinaryMs);
   assert.equal(error(await pending),'connection_timeout');assert.ok(signal?.aborted);
   assert.match(text(await client.call({command:'read',context:c,arguments:{memoir:'healthy',page:'index'}})),/# healthy \/ index/);
   late.resolve(held!);await nextTurn();
-  const recovery=await client.prepare({command:'contribute',context:c,arguments:{memoir:'slow',text:'Must not be executed'}});
+  const recovery=await client.prepare({command:'contribute',context:c,arguments:{memoir:'slow',text:'Must not be executed',sources:'own account'}});
   assert.match(text(recovery.result),/Recovered the earlier contribute/);
   const repeated=await client.prepare({command:'unsent',context:c,arguments:{memoir:'slow'}});
   assert.equal(repeated.delivery,recovery.delivery,'recovered output is still staged until actual adapter acceptance');

@@ -32,9 +32,9 @@ test('a fresh reader uses actual preparation and retains two answers, whole cont
   assert.match(m.index,/^p_[0-9a-f]{32}$/);
   const actions=[['read',{page:m.index}],['read',{page:'sys_index'}],['read',{page:'sys_external'}],['read',{page:'sys_testing'}],['read',{page:'index'}],
    ['trial_answer',{answer:'First answer.'}],['trial_answer',{answer:'Refused without reflection.'}],
-   ['contribute',{text:'Refused known report.',pages:[m.index]}],['feedback',{text:'Refused known feedback.',pages:[m.index]}],
-   ['contribute',{text:'Refused unknown report.',pages:[missing]}],['feedback',{text:'Refused unknown feedback.',pages:[missing]}],
-   ['contribute',{text:'Named report.',pages:['index']}],['feedback',{text:'No suggestions.',pages:['index']}],['send',{}],['trial_answer',{answer:'Second answer.'}]] as const;
+   ['contribute',{text:'Refused known report.',pages:[m.index],sources:'own account'}],['feedback',{text:'Refused known feedback.',pages:[m.index]}],
+   ['contribute',{text:'Refused unknown report.',pages:[missing],sources:'own account'}],['feedback',{text:'Refused unknown feedback.',pages:[missing]}],
+   ['contribute',{text:'Named report.',pages:['index'],sources:'own account'}],['feedback',{text:'No suggestions.',pages:['index']}],['send',{}],['trial_answer',{answer:'Second answer.'}]] as const;
   let step=0;
   const stream:StreamFn=(_model,context)=>{
    assert.doesNotMatch(JSON.stringify(context.messages.filter(m=>m.role!=='assistant')),/\b[pm]_[0-9a-f]{32}\b/);

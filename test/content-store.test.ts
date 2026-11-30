@@ -162,7 +162,7 @@ test('a scripted session stores each long text once: no long string inline, a te
     const owner=x.outside();await owner.startup();
     const finding='The fictional harbor bakery proofs its café rye dough overnight in the cold room. '.repeat(20).trim();
     await owner.call('source',{memoir:'memoir',title:'Fictional baker notes, October 2026',excerpt:finding});
-    await owner.call('contribute',{memoir:'memoir',text:finding,pages:['index']});
+    await owner.call('contribute',{memoir:'memoir',text:finding,pages:['index'],sources:[1]});
     const sent=await owner.call('send',{memoir:'memoir'});await x.settle();assert.deepEqual(x.errors,[]);
     const batch=sent.batches[0].batch,reply=await owner.call('wait',{batch});
     assert.equal(reply.progress,'completed');assert.match(reply.reply,/Item 1: saved/);

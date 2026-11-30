@@ -20,7 +20,7 @@ test('editor activity starts at three retained observations on the same page',as
   try{
     const owner=x.outside(),apprentice=x.outside(x.contributor.token);await owner.startup();await apprentice.startup();
     for(const [i,[text,outcome]] of reports.entries()){
-      await apprentice.call('contribute',{memoir:'memoir',text,pages:['index']});
+      await apprentice.call('contribute',{memoir:'memoir',text,pages:['index'],sources:'own account'});
       const sent=(await apprentice.call('send',{memoir:'memoir'})).batches[0];
       await x.settle();assert.deepEqual(x.errors,[]);
       const reply=await apprentice.call('wait',{batch:sent.batch});
@@ -51,7 +51,7 @@ test('the owner saves a sourced contribution privately and sends direction to th
     const owner=x.outside(),apprentice=x.outside(x.contributor.token);await owner.startup();await apprentice.startup();
     const privateMemoir='memoir-editor-memory';
     await owner.call('source',{memoir:privateMemoir,title:'Fictional owner direction, October 20, 2026',excerpt});
-    assert.deepEqual(await owner.call('contribute',{memoir:privateMemoir,text:contribution,pages:['index']}),{item:1});
+    assert.deepEqual(await owner.call('contribute',{memoir:privateMemoir,text:contribution,pages:['index'],sources:[1]}),{item:1,sources:[1]});
     assert.deepEqual((await owner.call('unsent',{memoir:'memoir'})).items,[]);
     const sent=await owner.call('send',{memoir:privateMemoir});
     assert.deepEqual(sent.batches.map((b:any)=>b.kind),['report']);
@@ -60,10 +60,10 @@ test('the owner saves a sourced contribution privately and sends direction to th
     assert.equal(stored.memoir,x.m.editor);
 
     // A member cannot address the private memoir. The retired selector is refused.
-    const unknown=(await apprentice.raw('contribute',{memoir:'no-such-memoir',text:'x'})).json;
-    assert.deepEqual((await apprentice.raw('contribute',{memoir:privateMemoir,text:'x'})).json,unknown);
+    const unknown=(await apprentice.raw('contribute',{memoir:'no-such-memoir',text:'x',sources:'own account'})).json;
+    assert.deepEqual((await apprentice.raw('contribute',{memoir:privateMemoir,text:'x',sources:'own account'})).json,unknown);
     assert.equal(unknown.error,'memoir_required');
-    const retired=(await apprentice.raw('contribute',{memoir:'memoir',memory:'editor',text:'x'})).json;
+    const retired=(await apprentice.raw('contribute',{memoir:'memoir',memory:'editor',text:'x',sources:'own account'})).json;
     assert.equal(retired.error,'invalid_arguments');
     assert.match(retired.message,/memory is retired: name the memoir instead, such as personal-editor-memory\./);
 
@@ -108,7 +108,7 @@ test('the editor saves privately, receives the reply and hands off to a session 
       ({last})=>{original=last.information;assert.equal(original,direction);return {name:'editor_consider',arguments:{text:'Keep the distinction by season when organizing the hours.'}};},
       ()=>({name:'task_scratchpad',arguments:{text:'Save the decision with the owner’s exact words. The next session should check the saved text.'}}),
       ()=>({name:'source',arguments:{memoir:memory.memoir,title:'Fictional owner instruction about opening hours',excerpt:original}}),
-      ()=>({name:'contribute',arguments:{memoir:memory.memoir,text:learned,pages:['index']}}),
+      ()=>({name:'contribute',arguments:{memoir:memory.memoir,text:learned,pages:['index'],sources:[1]}}),
       ()=>({name:'session_handoff',arguments:{text:'Check the seasonal finding.'},expectError:'editor_saving_unsent'}),
       ({last})=>{results.push(last);return {name:'send',arguments:{memoir:memory.memoir}};},
       ({last})=>{results.push(last);return {name:'wait',arguments:{batch:last.batches[0].batch}};},
@@ -153,17 +153,17 @@ test('test mode: feedback is an unsent-item kind, and a send without any reminds
   const x=await instance({testMode:true});try{
     const ai=x.outside();await ai.startup();
     assert.equal((await ai.call('status',{memoir:'memoir'})).testMode.enabled,true);
-    await ai.call('contribute',{memoir:'memoir',text:'The supplier page seems stale.'});
+    await ai.call('contribute',{memoir:'memoir',text:'The supplier page seems stale.',sources:'own account'});
     const first=await ai.call('send',{memoir:'memoir'});
     assert.deepEqual(Object.keys(first).sort(),['batches','delivered','reminder']);assert.equal(typeof first.reminder,'string');
     assert.deepEqual(await ai.call('feedback',{memoir:'memoir',text:'The unsent page answered my question about removal.'}),{item:2});
     assert.deepEqual(await ai.call('send',{memoir:'memoir'}),{batches:[],delivered:[2]});
     assert.deepEqual(x.e.feedbackStore.list('developer-feedback').map(f=>f.data.text),['The unsent page answered my question about removal.']);
-    await ai.call('contribute',{memoir:'memoir',text:'A later concern.'});
+    await ai.call('contribute',{memoir:'memoir',text:'A later concern.',sources:'own account'});
     assert.equal((await ai.call('send',{memoir:'memoir'})).reminder,undefined,'reminded once: the reflection was sent');
     // A fresh context is reminded again until it sends its own.
     const fresh=x.outside();await fresh.startup();
-    await fresh.call('contribute',{memoir:'memoir',text:'Another context\'s concern.'});
+    await fresh.call('contribute',{memoir:'memoir',text:'Another context\'s concern.',sources:'own account'});
     assert.equal(typeof (await fresh.call('send',{memoir:'memoir'})).reminder,'string');
     await x.settle();assert.deepEqual(x.errors,[]);
   }finally{await x.close();}

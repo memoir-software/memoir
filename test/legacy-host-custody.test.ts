@@ -34,14 +34,14 @@ async function fixture(options:{historicalEnvelope?:boolean;retainStartupMetadat
   const api=createCommandApi(e,{updates:{interaction:()=>marker} as any}),requests:CommandRequest[]=[];
   const client=new MemoirClient([{name:'workshop',backend:{contract:async()=>api.discover(owner.token),command:async request=>{requests.push(JSON.parse(JSON.stringify(request)));return api.command(owner.token,request);}}}],{store:new ClientStateStore(join(clientRoot,'contexts.sqlite'),'original-programmatic-scope')});
   const startup=await client.call({command:'startup'}),context=/Context ID: (c-[a-z0-9]+)/.exec(startup.content.map((x:any)=>x.text).join('\n'))![1]!;
-  const prepared=await client.prepare({command:'contribute',context,arguments:{memoir:'workshop',text:'Keep the original receiving instruction.'}});
+  const prepared=await client.prepare({command:'contribute',context,arguments:{memoir:'workshop',text:'Keep the original receiving instruction.',sources:'own account'}});
   if(!options.withheld)client.delivered(prepared.delivery);
   if(options.settled)await client.call({command:'unsent',context,arguments:{memoir:'workshop'}});
   assert.equal(prepared.result.isError,undefined);
   const original=e.store.list('unsent_items').find(r=>r.data.items?.length)!;
   assert.equal(original.data.items.length,1);assert.equal(original.data.items[0].kind,'report');assert.equal(original.data.items[0].text,'Keep the original receiving instruction.');
   const effects=e.store.db.prepare('SELECT * FROM receipts').all().map(r=>({input:resolveJson(e.store.db,r,'input'),output:resolveJson(e.store.db,r,'output')})).filter(r=>Array.isArray(r.input)&&r.input[0]==='unsent_add');
-  assert.equal(effects.length,1);assert.deepEqual(effects[0].output,{item:1});assert.equal(effects[0].input[2].text,original.data.items[0].text);
+  assert.equal(effects.length,1);assert.deepEqual(effects[0].output,{item:1,sources:'own account'});assert.equal(effects[0].input[2].text,original.data.items[0].text);
   const contributions=requests.filter(r=>r.input.command==='contribute');assert.equal(contributions.length,1);
   const request=contributions[0];assert.ok(request.requestId);const packetKey=clientCallKey(owner.token,'workshop',request.requestId);
   const accepted=structuredClone(e.store.get(packetKey)!);assert.equal(accepted.data.command,'contribute');assert.equal(accepted.data.packet.result.isError,undefined);

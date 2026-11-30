@@ -74,7 +74,7 @@ test('dispatcher runs private care with ordinary routing, synchronized private s
    const homeRead=await call('read',{page:'workshop:index'});assert.equal(JSON.stringify(homeRead).includes('Unavailable page'),false);
    await call('source',{memoir:e.memoirLabel(m.editor,m.editor),title:'Fictional owner instruction',excerpt:'Keep the dates of measurements in any revised equipment guidance.'});
    await assert.rejects(call('source',{memoir:e.memoirLabel(m.editor,m.memoir),title:'Unallowed ordinary source',excerpt:'Must not enter ordinary sources.'}),{code:'unavailable'});
-   await call('contribute',{text:'The owner asks that dates stay with measurements when revising equipment guidance. Preserve this instruction and its source.'});
+   await call('contribute',{text:'The owner asks that dates stay with measurements when revising equipment guidance. Preserve this instruction and its source.',sources:[1]});
    assert.throws(()=>e.tasks.finish(w.token,'success','Too early.',key()),{code:'editor_saving_unsent'});
    await call('message',{text:'Fictional owner notice from private care.'});await call('send',{});
    const batch=e.store.list('batch',{parent:w.session})[0];assert.equal(batch.memoir,m.editor);
@@ -201,7 +201,7 @@ for(const changedNeed of [false,true])test(`a fresh editor uses saved private re
     return {name:'editor_consider',arguments:{text:observation.decision}};
    },
    ()=>({name:'source',arguments:{memoir:memory.memoir,title:initial?'Fictional owner message about Equipment':'Fictional follow-up about reader needs',excerpt:observation.message}}),
-   ()=>({name:'contribute',arguments:{memoir:memory.memoir,text:saved}}),
+   ()=>({name:'contribute',arguments:{memoir:memory.memoir,text:saved,sources:[1]}}),
    ()=>({name:'send',arguments:{memoir:memory.memoir}}),
    ({last})=>{assert.equal(last.batches.length,1);batch=last.batches[0].batch;return {name:'wait',arguments:{batch}};},
    ({last})=>{assert.equal(last.progress,'completed');assert.match(last.reply,/Item 1: saved/);observation.reply=last.reply;return {name:'read',arguments:{page:memory.index}};},

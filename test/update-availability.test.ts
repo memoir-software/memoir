@@ -87,10 +87,10 @@ test('actual startup/read/intake through the Memoir MCP client: background metad
     const nonOwner=await call(reader.token,'startup');assert.doesNotMatch(text(nonOwner),/update available/);assert.equal(calls,0);
     const start=await call(owner.token,'startup'),context=contextIdFromText(text(start))!;assert.equal(calls,1);assert.doesNotMatch(text(start),/update available/);
     const local=await call(owner.token,'read',{memoir:'memoir',page:'index'},context);assert.ok(!local.isError);assert.equal(calls,1);
-    const intake=await call(owner.token,'contribute',{memoir:'memoir',text:'Fictional memory stays local.'},context);
-    assert.equal(intake.isError,undefined);assert.deepEqual(JSON.parse(text(intake)),{item:1});
+    const intake=await call(owner.token,'contribute',{memoir:'memoir',text:'Fictional memory stays local.',sources:'own account'},context);
+    assert.equal(intake.isError,undefined);assert.deepEqual(JSON.parse(text(intake)),{item:1,sources:'own account'});
     const unsent=JSON.parse(text(await call(owner.token,'unsent',{memoir:'memoir'},context)));
-    assert.deepEqual(unsent.items,[{item:1,kind:'report',text:'Fictional memory stays local.'}]);
+    assert.deepEqual(unsent.items,[{item:1,kind:'report',text:'Fictional memory stays local.',sources:'own account'}]);
     assert.deepEqual(unsent.sources,[]);assert.equal(e.store.list('batch').length,0);
     assert.equal(checker.status().status,'checking');assert.equal(calls,1);
     done(['v0.4.0']);await checker.check();

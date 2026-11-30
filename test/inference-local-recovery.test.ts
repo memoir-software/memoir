@@ -72,7 +72,7 @@ test('automatic editor attention preserves private saving work under the shared 
     throw new InferenceNotDispatched('connection_auth_failed');
    }
    const actions:{name:string;arguments:Record<string,string>}[]=[{name:'read',arguments:{page:'index'}},{name:'read',arguments:{page:memory.index}},
-    {name:'contribute',arguments:{memoir:memory.memoir,text:privateText}},{name:'send',arguments:{memoir:memory.memoir}}];
+    {name:'contribute',arguments:{memoir:memory.memoir,text:privateText,sources:'own account'}},{name:'send',arguments:{memoir:memory.memoir}}];
    const action=actions[n-1];assert.ok(action);observed.push(action.name);
    const message=output();message.content=[{type:'toolCall',id:key(),...action}];
    const stream=createAssistantMessageEventStream();stream.push({type:'done',reason:'toolUse',message});return stream;

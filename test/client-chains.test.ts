@@ -97,7 +97,7 @@ test('sender testimony survives a recovered send and delegated chained evidence 
     const authorContext=context(await author.call({command:'startup'}));
     const testimony='I checked the fictional Company method and observed the expected result. IDs s_0123456789abcdef01234567 remain literal testimony. My check compared the method with the workshop record available during this session; it does not establish performance under other conditions or certify anyone else’s work. I kept the result separate from the procedure’s explanation so a future reader can distinguish an observed check from a standing instruction. The observation supports this account of what I did, while any wider conclusion would need its own evidence. The record preserves that limitation beside the result, including the literal identifier s_0123456789abcdef0123456789abcdef and the notation 漢字, “quoted”, and a backslash \\.';
     const indexOpening='This fictional Company memoir keeps its method and its governing principle in separate places so a reader can distinguish general context from a report about one application. A witnessed check belongs beside the method it concerns, with the author and the limits of that check made explicit. Its original testimony remains available through the citation rather than being replaced by a stronger interpretation. The index introduces both topics and their relationship; following a door does not grant permission to contribute to this memoir, and a reader should investigate the evidence before drawing conclusions beyond the recorded observation.';
-    assert.ok(!(await author.call({command:'contribute',context:authorContext,arguments:{memoir:'company',text:testimony}})).isError);
+    assert.ok(!(await author.call({command:'contribute',context:authorContext,arguments:{memoir:'company',text:testimony,sources:'own account'}})).isError);
     const sent=await author.prepare({command:'send',context:authorContext,arguments:{memoir:'company'}});
     assert.ok(!sent.result.isError);const batch=e.store.list('batch')[0],source=batch.data.sources[0];
     const original=e.store.get(source)!;assert.equal(original.data.content,testimony);
@@ -105,7 +105,7 @@ test('sender testimony survives a recovered send and delegated chained evidence 
     const sameSend=await author.prepare({command:'send',context:authorContext,arguments:{memoir:'company'}});
     assert.equal(sameSend.delivery,sent.delivery);assert.deepEqual(sameSend.result.content.slice(0,-1),sent.result.content);
     assert.deepEqual({batches:e.store.list('batch'),sources:e.store.list('source'),staged:e.store.list('report-source'),unsent:e.store.list('unsent_items')},beforeReplay);
-    const replay=await author.prepare({command:'contribute',context:authorContext,arguments:{memoir:'company',text:'This new contribution must not run during recovery.'}});
+    const replay=await author.prepare({command:'contribute',context:authorContext,arguments:{memoir:'company',text:'This new contribution must not run during recovery.',sources:'own account'}});
     assert.equal(replay.delivery,sent.delivery);assert.equal(f.traffic.length,trafficBeforeReplay);
     assert.deepEqual({batches:e.store.list('batch'),sources:e.store.list('source'),staged:e.store.list('report-source'),unsent:e.store.list('unsent_items')},beforeReplay);
     assert.deepEqual(replay.result.content.slice(0,-1),sent.result.content);author.delivered(replay.delivery);
@@ -143,7 +143,7 @@ test('sender testimony survives a recovered send and delegated chained evidence 
     const state=()=>({records:e.store.db.prepare('SELECT * FROM records ORDER BY id').all(),events:e.store.db.prepare('SELECT * FROM events ORDER BY seq').all(),receipts:e.store.db.prepare('SELECT * FROM receipts ORDER BY actor,key').all()});
     const beforeDenied=state(),trafficBeforeDenied=f.traffic.length;
     for(const [command,args] of [
-      ['contribute',{text:'Forbidden contribution'}],['source',{title:'Forbidden source',excerpt:'Forbidden evidence'}],['send',{}]
+      ['contribute',{text:'Forbidden contribution',sources:'own account'}],['source',{title:'Forbidden source',excerpt:'Forbidden evidence'}],['send',{}]
     ] as const){
       const refused=await client.call({command,context:c,arguments:{memoir:'corporate',...args}});
       assert.equal(refused.isError,true);assert.equal(JSON.parse(text(refused)).error,'remote_read_only');
@@ -198,7 +198,7 @@ test('delayed owner metadata leaves reads and intake usable and a lost read retr
     assert.doesNotMatch(text(start),/update available/);assert.deepEqual(checks,['Department']);
     assert.equal(f.department.updates!.status().status,'checking');
     assert.ok(!(await read(client,c,'department')).isError);
-    assert.ok(!(await client.call({command:'contribute',context:c,arguments:{memoir:'department',text:'Fictional intake during metadata delay.'}})).isError);
+    assert.ok(!(await client.call({command:'contribute',context:c,arguments:{memoir:'department',text:'Fictional intake during metadata delay.',sources:'own account'}})).isError);
     const retainedIntake=f.department.e.store.list('unsent_items');
     assert.ok(!(await read(client,c,'finance')).isError);
     assert.match(text(await read(client,c,'corporate','method')),/COMPANY METHOD/);
@@ -217,7 +217,7 @@ test('delayed owner metadata leaves reads and intake usable and a lost read retr
     assert.equal((await read(client,c,'department')).isError,true);
     assert.match(text(packet.result),/update available/);
     assert.equal(f.department.e.store.list('client-call').some(r=>r.data.packet?.requestId===packet.requestId),false);
-    const recovery=await client.call({command:'contribute',context:c,arguments:{memoir:'department',text:'Never execute on recovery'}});
+    const recovery=await client.call({command:'contribute',context:c,arguments:{memoir:'department',text:'Never execute on recovery',sources:'own account'}});
     assert.match(text(recovery),/# department \/ index/);
     assert.match(text(recovery),/Retried the earlier read/);
     assert.deepEqual(f.department.e.store.list('unsent_items'),retainedIntake);

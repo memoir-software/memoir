@@ -49,14 +49,14 @@ test('independent placement restart preserves actual HTTP intake, credentials, p
     const started=okay(await client.call({command:'startup'})),context=/Context ID: (c-[a-z0-9]+)/.exec(text(started))![1];
     const excerpt='The fictional calibration dial is blue.',contribution='Remember the fictional calibration dial is blue for future checks.';
     okay(await client.call({command:'source',context,arguments:{memoir:'workshop',title:'Fictional calibration',excerpt}}));
-    okay(await client.call({command:'contribute',context,arguments:{memoir:'workshop',text:contribution}}));
+    okay(await client.call({command:'contribute',context,arguments:{memoir:'workshop',text:contribution,sources:[1]}}));
     const sent=okay(await client.call({command:'send',context,arguments:{memoir:'workshop'}}));
     const pending=engine.store.list('batch',{memoir:a.unit.memoir,state:'pending'});assert.equal(pending.length,1);
     const batch=pending[0],author=engine.store.get(batch.parent)!;
     assert.ok(text(sent).includes(batch.id));assert.equal(batch.actor,member.credential);
     assert.equal(batch.data.kind,'report');assert.equal(batch.data.context,author.id);
     assert.equal(author.kind,'session');assert.equal(author.actor,member.credential);assert.equal(author.memoir,a.unit.memoir);assert.equal(author.data.role,'external');
-    assert.deepEqual(batch.data.items,[{item:1,kind:'report',text:contribution,pages:[]}]);
+    assert.deepEqual(batch.data.items,[{item:1,kind:'report',text:contribution,pages:[],sources:[batch.data.sources[0]]}]);
     assert.equal(batch.data.task,undefined);assert.equal(batch.data.reply,undefined);assert.deepEqual(batch.data.confirmations,{});
     const sources=batch.data.sources.map((id:string)=>engine.store.get(id)!);
     assert.equal(sources.length,2);assert.deepEqual(sources.map((s:any)=>s.data.content),[excerpt,contribution]);

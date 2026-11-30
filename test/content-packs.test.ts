@@ -53,7 +53,7 @@ test('history of tasks ended over 14 days ago is packed; current pages, sources 
         batch=x.e.batches.create(session,x.m.memoir,'report',[{kind:'report',item:1,text,pages:[]}],sources);
       }else{
         await owner.call('source',{memoir:'memoir',title,excerpt});
-        await owner.call('contribute',{memoir:'memoir',text,pages:['index']});
+        await owner.call('contribute',{memoir:'memoir',text,pages:['index'],sources:[1]});
         batch=(await owner.call('send',{memoir:'memoir'})).batches[0].batch;
       }
       await x.settle();assert.deepEqual(x.errors,[]);

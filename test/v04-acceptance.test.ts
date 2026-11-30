@@ -83,7 +83,7 @@ test('v0.4 unit survives real HTTP contribution, durable scripted publication an
     const started=await client.call({command:'startup'}),c=context(started);
     assert.doesNotMatch(text(started),/report-guidance|writing-guidance|editor-memory \/ index/);
     const source=await client.call({command:'source',context:c,arguments:{memoir:'alpha',title:'Fictional calibration log',excerpt:originalSource}});json(source);
-    json(await client.call({command:'contribute',context:c,arguments:{memoir:'alpha',text:'Remember that the fictional calibration log records a blue dial, for future calibration checks.'}}));
+    json(await client.call({command:'contribute',context:c,arguments:{memoir:'alpha',text:'Remember that the fictional calibration log records a blue dial, for future calibration checks.',sources:[1]}}));
     const sent=json(await client.call({command:'send',context:c,arguments:{memoir:'alpha'}}));
     assert.ok(JSON.stringify(sent).includes('b-'));
     const batch=e.store.list('batch',{memoir:a.unit.memoir,state:'pending'})[0];assert.ok(batch);
@@ -301,7 +301,7 @@ test('v0.4 authenticated participant uniqueness applies even to deferred connect
       const before=snapshot(),started=await client.call({command:'startup'});
       if(deferred){
         const c=context(started);assert.equal(later.probes,1);
-        for(const input of [{command:'read',arguments:{memoir:'later',page:'index'}},{command:'contribute',arguments:{memoir:'later',text:'This participant must not be admitted.'}}]){
+        for(const input of [{command:'read',arguments:{memoir:'later',page:'index'}},{command:'contribute',arguments:{memoir:'later',text:'This participant must not be admitted.',sources:'own account'}}]){
           const denied=await client.call({...input,context:c});assert.equal(denied.isError,true);assert.equal(JSON.parse(text(denied)).error,'startup_required');
         }
         assert.equal(later.probes,1,'Unprepared ordinary calls do not silently complete startup.');

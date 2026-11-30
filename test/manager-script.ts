@@ -55,8 +55,9 @@ export function* assignedWork(e:Engine,task:string):Story<{work:any;memory:{memo
 }
 
 export function* saveMemory({memoir,index}:{memoir:string;index:string},text:string,source?:{title:string;excerpt:string}):Story{
-  if(source)yield action('source',{memoir,...source});
-  yield action('contribute',{memoir,text});
+  // The private item names the original it was given, else rests on the editor's own account.
+  const sources=source?[(yield action('source',{memoir,...source})).source]:'own account';
+  yield action('contribute',{memoir,text,sources});
   const sent=yield action('send',{memoir});
   assert.equal(sent.batches.length,1);
   const reply=yield action('wait',{batch:sent.batches[0].batch});

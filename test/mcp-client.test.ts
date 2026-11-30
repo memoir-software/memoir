@@ -131,14 +131,14 @@ test('one MCP client bundle preserves independent backend availability and expli
   try{
     const started=await call(base,token,{command:'startup',arguments:{indexes:false}}),c=context(started);
     assert.doesNotMatch(text(started),/# alpha \/ index/);assert.doesNotMatch(text(started),/# beta \/ index/);
-    const unprepared=await call(base,token,{command:'contribute',context:c,arguments:{memoir:'alpha',text:'Fictional unsent knowledge'}});
+    const unprepared=await call(base,token,{command:'contribute',context:c,arguments:{memoir:'alpha',text:'Fictional unsent knowledge',sources:'own account'}});
     assert.equal(JSON.parse(text(unprepared)).error,'memoir_preparation');
     for(const backend of [a,b]){assert.deepEqual(backend.e.store.list('unsent_items'),[]);assert.deepEqual(backend.e.store.list('batch'),[]);}
     assert.match(text(await call(base,token,{command:'read',context:c,arguments:{memoir:'beta',page:'index'}})),/# beta \/ index/);
     const credential=a.e.store.get(digest(a.a.token))!;credential.state='revoked';a.e.store.put(credential);
     assert.equal(JSON.parse(text(await call(base,token,{command:'read',context:c,arguments:{memoir:'alpha',page:'index'}}))).error,'connection_unavailable');
-    assert.deepEqual(JSON.parse(text(await call(base,token,{command:'contribute',context:c,arguments:{memoir:'beta',text:'Prepared beta remains usable'}}))),{item:1});
-    assert.deepEqual(JSON.parse(text(await call(base,token,{command:'unsent',context:c,arguments:{memoir:'beta'}}))).items,[{item:1,kind:'report',text:'Prepared beta remains usable'}]);
+    assert.deepEqual(JSON.parse(text(await call(base,token,{command:'contribute',context:c,arguments:{memoir:'beta',text:'Prepared beta remains usable',sources:'own account'}}))),{item:1,sources:'own account'});
+    assert.deepEqual(JSON.parse(text(await call(base,token,{command:'unsent',context:c,arguments:{memoir:'beta'}}))).items,[{item:1,kind:'report',text:'Prepared beta remains usable',sources:'own account'}]);
     assert.deepEqual(a.e.store.list('unsent_items'),[]);
     assert.equal(b.e.store.list('unsent_items').length,1);
     for(const backend of [a,b])assert.deepEqual(backend.e.store.list('batch'),[]);
@@ -172,12 +172,12 @@ test('MCP client membership changes preserve login but require a fresh reading c
     assert.equal(JSON.parse(text(stale)).error,'context_unknown');
     const expanded=await call(base,access,{command:'startup',arguments:{indexes:false}}),both=context(expanded);
     assert.match(text(expanded),/Memoir: alpha/);assert.match(text(expanded),/Memoir: beta/);
-    const unprepared=await call(base,access,{command:'contribute',context:both,arguments:{memoir:'beta',text:'Fictional unprepared item'}});
+    const unprepared=await call(base,access,{command:'contribute',context:both,arguments:{memoir:'beta',text:'Fictional unprepared item',sources:'own account'}});
     assert.equal(JSON.parse(text(unprepared)).error,'memoir_preparation');
     for(const backend of [a,b]){assert.deepEqual(backend.e.store.list('unsent_items'),[]);assert.deepEqual(backend.e.store.list('batch'),[]);}
     assert.match(text(await call(base,access,{command:'read',context:both,arguments:{memoir:'beta',page:'index'}})),/# beta \/ index/);
-    assert.deepEqual(JSON.parse(text(await call(base,access,{command:'contribute',context:both,arguments:{memoir:'beta',text:'Prepared expanded beta input'}}))),{item:1});
-    assert.deepEqual(JSON.parse(text(await call(base,access,{command:'unsent',context:both,arguments:{memoir:'beta'}}))).items,[{item:1,kind:'report',text:'Prepared expanded beta input'}]);
+    assert.deepEqual(JSON.parse(text(await call(base,access,{command:'contribute',context:both,arguments:{memoir:'beta',text:'Prepared expanded beta input',sources:'own account'}}))),{item:1,sources:'own account'});
+    assert.deepEqual(JSON.parse(text(await call(base,access,{command:'unsent',context:both,arguments:{memoir:'beta'}}))).items,[{item:1,kind:'report',text:'Prepared expanded beta input',sources:'own account'}]);
     const retained=b.e.store.list('unsent_items');assert.equal(retained.length,1);
     // Removal changes the configured authority; neither the same login nor its
     // old context may retain access to the removed connection.
@@ -189,8 +189,8 @@ test('MCP client membership changes preserve login but require a fresh reading c
     assert.equal(JSON.parse(text(await call(base,access,{command:'read',context:both,arguments:{memoir:'beta',page:'index'}}))).error,'context_unknown');
     assert.deepEqual(b.e.store.list('unsent_items'),retained);
     assert.deepEqual(JSON.parse(text(await call(base,access,{command:'unsent',context:onlyBeta,arguments:{memoir:'beta'}}))).items,[]);
-    assert.deepEqual(JSON.parse(text(await call(base,access,{command:'contribute',context:onlyBeta,arguments:{memoir:'beta',text:'Prepared reduced beta input'}}))),{item:1});
-    assert.deepEqual(JSON.parse(text(await call(base,access,{command:'unsent',context:onlyBeta,arguments:{memoir:'beta'}}))).items,[{item:1,kind:'report',text:'Prepared reduced beta input'}]);
+    assert.deepEqual(JSON.parse(text(await call(base,access,{command:'contribute',context:onlyBeta,arguments:{memoir:'beta',text:'Prepared reduced beta input',sources:'own account'}}))),{item:1,sources:'own account'});
+    assert.deepEqual(JSON.parse(text(await call(base,access,{command:'unsent',context:onlyBeta,arguments:{memoir:'beta'}}))).items,[{item:1,kind:'report',text:'Prepared reduced beta input',sources:'own account'}]);
     assert.deepEqual(b.e.store.get(retained[0].id),retained[0]);
     assert.equal(b.e.store.list('unsent_items').length,2);
     assert.deepEqual(a.e.store.list('unsent_items'),[]);

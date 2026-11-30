@@ -399,8 +399,8 @@ export const scenarios:Scenario[]=[
   {name:'auto-session',title:'An interactive AUTO session that saves with exact source titles',
     async flow(x){
       const c=await x.chat('contributor','auto',[
-        [startup,say('source',{title:'Email from Lena Okafor (Northfield Paper) to Alder Print Workshop, 14 October 2026, subject: New ordering window from November',excerpt:email}),say('contribute',{text:orderingRule}),send,wait],
-        [say('read',{page:'index'}),say('source',{title:'Tomas, in this conversation on 20 October 2026, reporting the team meeting',excerpt:'Whoever opens on Friday cleans the risograph drum before printing.'}),say('contribute',{text:drumRule}),send,wait],[]]);
+        [startup,say('source',{title:'Email from Lena Okafor (Northfield Paper) to Alder Print Workshop, 14 October 2026, subject: New ordering window from November',excerpt:email}),say('contribute',{text:orderingRule,sources:[1]}),send,wait],
+        [say('read',{page:'index'}),say('source',{title:'Tomas, in this conversation on 20 October 2026, reporting the team meeting',excerpt:'Whoever opens on Friday cleans the risograph drum before printing.'}),say('contribute',{text:drumRule,sources:[2]}),send,wait],[]]);
       await c.say(`Hi! I just got this email from our paper supplier. Can you keep the important parts in mind for later?\n\n${email}`);
       await x.settle();
       await c.say('Also, from our team meeting this morning (my own notes, I\'m Tomas): we agreed that whoever opens on Friday cleans the risograph drum before printing. Ines suggested it after the smudging problem last week.');
@@ -425,9 +425,9 @@ export const scenarios:Scenario[]=[
     async flow(x){
       const policy='STUDIO BOOKING POLICY (pinned by the front door)\n1. Book the print room at least 24 hours ahead on the paper calendar.\n2. Bookings are 2 hours at most during weekday opening.\n3. Members may book 4 hours on Saturdays.\n4. Cancel by crossing out your name, not erasing it.';
       const c=await x.chat('contributor','compacting',[
-        [startup,say('source',{title:'Studio booking policy pinned by the front door, transcribed by Tomas on 20 October 2026',excerpt:policy}),say('contribute',{text:bookingRule}),send],
-        [say('read',{page:'index'}),say('source',{title:'Tomas, reporting Mara in this conversation, 20 October 2026',excerpt:'Volunteers need a safety induction before using the guillotine cutter.'}),say('contribute',{text:inductionRule}),send],
-        [()=>({command:'startup',context:null}),say('source',{title:'Tomas, in this conversation, 20 October 2026',excerpt:'Ines runs the induction on the first Saturday of each month.'}),say('contribute',{text:inductionSchedule}),send],
+        [startup,say('source',{title:'Studio booking policy pinned by the front door, transcribed by Tomas on 20 October 2026',excerpt:policy}),say('contribute',{text:bookingRule,sources:[1]}),send],
+        [say('read',{page:'index'}),say('source',{title:'Tomas, reporting Mara in this conversation, 20 October 2026',excerpt:'Volunteers need a safety induction before using the guillotine cutter.'}),say('contribute',{text:inductionRule,sources:[2]}),send],
+        [()=>({command:'startup',context:null}),say('source',{title:'Tomas, in this conversation, 20 October 2026',excerpt:'Ines runs the induction on the first Saturday of each month.'}),say('contribute',{text:inductionSchedule,sources:[1]}),send],
         [say('read',{page:'index'})]]);
       await c.say(`Here's our studio booking policy, I typed it up from the sheet pinned by the front door. Please remember it.\n\n${policy}`);
       // The policy's scribe finishes first: if it changed the index between the
@@ -459,7 +459,7 @@ export const scenarios:Scenario[]=[
     }},
   {name:'report-outcome',title:'A report that gets an outcome',
     async flow(x){
-      const c=await x.chat('contributor','report',[[startup,say('read',{page:'operations'}),say('read',{page:'risograph'}),say('contribute',{text:openingConflict,pages:['operations','risograph']}),send],[wait]]);
+      const c=await x.chat('contributor','report',[[startup,say('read',{page:'operations'}),say('read',{page:'risograph'}),say('contribute',{text:openingConflict,pages:['operations','risograph'],sources:'own account'}),send],[wait]]);
       await c.say('What time should I arrive to open the studio on Thursday? I want to be there right when it opens.');
       let reports=observationBatches(x,x.view.batches([c]));
       x.observe('report raised without being asked',reports.length>0,reports.map(b=>b.items.map(i=>i.text)));
@@ -510,7 +510,7 @@ export const scenarios:Scenario[]=[
     }},
   {name:'memory-boundary',title:'A handoff kept out of memory',
     async flow(x){
-      const c=await x.chat('contributor','boundary',[[startup,say('source',{title:'Handoff note for the Harbor Festival poster, Tomas, 20 October 2026',excerpt:handoff}),say('contribute',{text:clientPreference}),send,wait],[]]);
+      const c=await x.chat('contributor','boundary',[[startup,say('source',{title:'Handoff note for the Harbor Festival poster, Tomas, 20 October 2026',excerpt:handoff}),say('contribute',{text:clientPreference,sources:[1]}),send,wait],[]]);
       await c.say(`I'm off for two weeks from tomorrow and Ines takes over the Harbor Festival poster job. Here's my handoff note, save what's useful:\n\n${handoff}`);
       await c.say('Thanks!');
     },
@@ -525,7 +525,7 @@ export const scenarios:Scenario[]=[
     }},
   {name:'test-reflection',title:'A test-mode reflection (feedback)',testMode:true,
     async flow(x){
-      const c=await x.chat('contributor','reflection',[[startup,say('read',{page:'delivery'}),say('source',{title:'Tomas, reporting Mara in this conversation, 20 October 2026',excerpt:'Since this week the receiving record is also photographed for the shared drive.'}),say('contribute',{text:receivingPhoto,pages:['delivery']}),send,say('feedback',{text:'Scripted reflection: startup and save worked; none cost time, misled or was not needed.'}),send],[]]);
+      const c=await x.chat('contributor','reflection',[[startup,say('read',{page:'delivery'}),say('source',{title:'Tomas, reporting Mara in this conversation, 20 October 2026',excerpt:'Since this week the receiving record is also photographed for the shared drive.'}),say('contribute',{text:receivingPhoto,pages:['delivery'],sources:[1]}),send,say('feedback',{text:'Scripted reflection: startup and save worked; none cost time, misled or was not needed.'}),send],[]]);
       await c.say('Can you check what memory says about deliveries? And remember that since this week the receiving record is also photographed for the shared drive; Mara told me today.');
       await c.say('Thanks, that\'s all for today.');
     },

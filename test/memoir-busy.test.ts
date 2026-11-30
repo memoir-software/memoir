@@ -32,8 +32,8 @@ const unchanged=(e:Engine)=>JSON.stringify(['records','events','receipts','credi
 test('a write lock held by another process is a transient memoir_busy that changed nothing; the same call then succeeds',async()=>{
   const f=fixture();try{
     await f.call('startup',{});
-    for(const [name,args] of [['contribute',{memoir:'personal',text:'Remember the fictional fact.',pages:['index']}],['source',{memoir:'personal',title:'Fictional note',excerpt:'A fictional excerpt.'}],
-      ['contribute',{memoir:'personal',text:'A fictional question.'}],['send',{memoir:'personal'}]] as [string,any][]){
+    for(const [name,args] of [['contribute',{memoir:'personal',text:'Remember the fictional fact.',pages:['index'],sources:'own account'}],['source',{memoir:'personal',title:'Fictional note',excerpt:'A fictional excerpt.'}],
+      ['contribute',{memoir:'personal',text:'A fictional question.',sources:[1]}],['send',{memoir:'personal'}]] as [string,any][]){
       const before=unchanged(f.e);
       const refused=await f.holding(()=>f.call(name,args));
       assert.equal(refused.isError,true,name);
@@ -58,7 +58,7 @@ test('a single-memoir connection answers the same memoir_busy',async()=>{
     const single=new MemoryBridge(f.e,f.a.token);
     assert.equal(single.call('startup',{},'single',key()).isError,undefined);
     const {memoir}=decode(single.call('status',{memoir:'memoir'},'single',key()));
-    const refused=await f.holding(()=>single.callAsync('contribute',{memoir,text:'Remember the fictional fact.'},'single',key()));
+    const refused=await f.holding(()=>single.callAsync('contribute',{memoir,text:'Remember the fictional fact.',sources:'own account'},'single',key()));
     assert.deepEqual(decode(refused),{error:'memoir_busy',message:busy,transient:true});
   }finally{f.close();}
 });
@@ -98,8 +98,8 @@ test('an unrecognized error stops its native memoir and is logged once without p
   const f=fixture();try{
     await f.call('startup',{});
     const logged:string[]=[];t.mock.method(console,'error',(line:string)=>{logged.push(line);});
-    t.mock.method(f.e.unsent,'add',()=>{throw new TypeError('Fictional defect');});
-    const result=await f.call('contribute',{memoir:'personal',text:'Private fictional text.',pages:['index']});
+    t.mock.method(f.e.unsent,'contribute',()=>{throw new TypeError('Fictional defect');});
+    const result=await f.call('contribute',{memoir:'personal',text:'Private fictional text.',pages:['index'],sources:'own account'});
     assert.deepEqual(decode(result),{error:'memoir_unavailable',message:unavailableMessage});
     assert.equal(logged.length,1);
     const line=JSON.parse(logged[0]);

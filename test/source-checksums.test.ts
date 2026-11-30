@@ -64,7 +64,7 @@ test('local bridge exposes checksum fields and denies foreign metadata exactly l
   const decode=(r:any)=>JSON.parse(r.content[0].text.split('\n')[0]);
   call('read',{memoir:'system',page:'index'});call('read',{memoir:'system',page:'external'});call('read',{page:'index'});
   assert.deepEqual(decode(call('source',{title:'Fictional bridged source',excerpt:content})),{source:1});
-  assert.deepEqual(decode(call('contribute',{text:'Retain the bridged fictional source.'})),{item:1});
+  assert.deepEqual(decode(call('contribute',{text:'Retain the bridged fictional source.',sources:[1]})),{item:1,sources:[1]});
   const sent=decode(call('send',{})),admitted=publishSource(e,m,sent.batches[0].batch);
   const file=join(dir,'bridged.txt');writeFileSync(file,content,'utf8');
   const read=decode(call('source_read',{source:admitted}));assert.equal(read.content,content);assert.deepEqual(metadata(read),localChecksum(file));

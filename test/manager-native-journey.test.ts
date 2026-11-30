@@ -66,7 +66,7 @@ for(const retry of [false,true])test(`native situation joins direct reviewed rep
     const waited=yield action('task_wait',{task:review.reviewers[0]});assert.equal(waited.state,'approved');assert.equal(waited.reviewFeedback.commitEligible,true);
     const publication=yield action('publication_commit',{token:review.token});observation.publication=publication.publication;
     const finished=yield action('task_wait',{task:review.reviewers[0]});assert.equal(finished.state,'finished');
-    yield action('contribute',{memoir:memory.memoir,text:decision});
+    yield action('contribute',{memoir:memory.memoir,text:decision,sources:'own account'});
     const sent=yield action('send',{memoir:memory.memoir});assert.equal(sent.batches.length,1);
     const reply=yield action('wait',{batch:sent.batches[0].batch});assert.equal(reply.progress,'completed');assert.match(reply.reply,/Item 1: saved/);observation.reply=reply.reply;
     const saved=yield* read(memory.index);assert.ok(saved.markdown.includes(decision));

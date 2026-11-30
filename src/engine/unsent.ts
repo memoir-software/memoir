@@ -7,7 +7,7 @@ import {Store,row,fail,MemoirError,type RecordRow} from '../store.ts';
 import {sourceLimit} from '../refusals.ts';
 import {release} from '../release.ts';
 import type {Page} from '../pages.ts';
-import {kinds,messageKinds,managing,addressee,type Message,type MessageKind,type MessageInput,type UnsentList,type RelevantPage} from './messages.ts';
+import {kinds,messageKinds,managing,addressee,ownAccount,type Message,type MessageKind,type MessageInput,type Support,type UnsentList,type RelevantPage} from './messages.ts';
 import {stageReportSource} from '../report-evidence.ts';
 import {shortId} from './batches.ts';
 import {checkOutwardReferences} from './outward.ts';
@@ -26,6 +26,8 @@ const activityResolutionMs=60_000;
  * `resolved` is when the person sent or discarded it (#713). */
 export interface Held extends UnsentList {frozen:string;refusal?:{code:string;message:string};result?:unknown;resolved?:string;}
 type Contents=Pick<UnsentList,'items'|'sources'|'sentSources'>;
+/** What an unsent item says it rests on, as its sender stated it. */
+const support=(m:Message):{sources?:Support}=>m.sources?.length?{sources:m.sources}:m.own?{sources:ownAccount}:{};
 export class UnsentItems {
   readonly core:Engine;
   readonly store:Store;
@@ -51,16 +53,43 @@ export class UnsentItems {
       // Feedback reports the work's own trouble, which can be stale preparation.
       this.core.ready(s,input.kind!=='feedback');return this.append(s,memoir,input);});
   }
-  private append(s:RecordRow<Context>,memoir:string,input:MessageInput) {
+  /** A contribution as an AI makes it. Wherever this context may add sources,
+   * it must say what the item rests on: the numbers of its sources, or its own
+   * account alone. Deciding which is the sender's check on itself, at the moment
+   * it writes, that what it read is not passed off as what it witnessed
+   * (Requests: Every contribution says what it rests on). */
+  contribute(token:string,memoir:string,input:{text:string;pages?:string[];sources?:unknown},key:string) {
+    const s=this.context(token,memoir);
+    return this.store.effect(s.id,key,['unsent_add',memoir,{kind:'report',...input}],()=>{
+      this.core.ready(s);return this.append(s,memoir,{...input,kind:'report',sources:this.stated(s,memoir,input.sources)},true);});
+  }
+  /** What a contribution says it rests on, read forgivingly; where the
+   * statement is owed, a missing or unreadable one is refused with both forms. */
+  private stated(s:RecordRow<Context>,memoir:string,given:unknown):Support|undefined {
+    const own=typeof given==='string'&&/^own[ _-]?account$/i.test(given.trim());
+    if(own)return ownAccount;
+    if(Array.isArray(given)&&given.length)return given as number[];
+    if(!this.numbersSources(s,memoir)){
+      // Elsewhere nothing can be named, so nothing is owed: an empty or absent statement is none.
+      if(given===undefined||Array.isArray(given))return undefined;
+      fail('item_source',{reason:'Only a contribution names sources, and only where this context may add them with source: an outside context, or the editor for its private editor memory.'});
+    }
+    const waiting=this.box(s,memoir).data.sources.map(x=>x.source);
+    return fail('item_support',{given:given===undefined?'nothing':Array.isArray(given)?'an empty list':'an unrecognized value',...(waiting.length?{unsentSources:waiting}:{})});
+  }
+  private append(s:RecordRow<Context>,memoir:string,input:MessageInput,stated=false) {
     const kind=kinds[input.kind];if(!messageKinds.includes(input.kind)||!kind.allowed(this.core,s,memoir))fail('message_kind',{kind:input.kind});
     nonempty(input.text);if(input.kind==='report')checkOutwardReferences(this.core,s,memoir,[input.text]);const to=addressee(this.core,s,memoir,input.kind,input.to);
     const box=this.box(s,memoir);
     const pages=[...new Map((input.pages??[]).map(page=>this.relevantPage(s,memoir,page)).map(p=>[p.page,p])).values()];
-    const sources=this.namedSources(s,memoir,box.data,input);
+    const own=input.sources===ownAccount&&input.kind==='report',sources=this.namedSources(s,memoir,box.data,input);
+    // Declared its own account while sources wait that no unsent item names: say so once, here.
+    const unnamed=own&&stated?box.data.sources.map(x=>x.source).filter(n=>!box.data.items.some(m=>m.sources?.includes(n))):[];
     const item=box.data.next.item++;
-    box.data.items.push({item,kind:input.kind,text:input.text,pages,added:this.core.now(),...(input.kind==='feedback'&&release?{intakeRelease:release}:{}),...(to?{to}:{}),...(sources.length?{sources}:{})});
+    box.data.items.push({item,kind:input.kind,text:input.text,pages,added:this.core.now(),...(input.kind==='feedback'&&release?{intakeRelease:release}:{}),...(to?{to}:{}),...(sources.length?{sources}:{}),...(own?{own:true as const}:{})});
     this.bound(box.data);this.touched(box);
-    return {item};
+    // A stated support is echoed, so the sender sees what was recorded with the item.
+    return {item,...(stated&&(own||sources.length)?{sources:own?ownAccount:sources}:{}),...(unnamed.length?{note:`Item ${item} is recorded as your own account. Source${unnamed.length>1?'s':''} ${unnamed.join(', ')} ${unnamed.length>1?'wait':'waits'} unsent and no item names ${unnamed.length>1?'them':'it'}: if item ${item} relies on ${unnamed.length>1?'one':'it'}, remove the item and add it again with the number in sources.`}:{})};
   }
   /** Numbered sources belong to outside contexts and, for its private editor
    * memory only, to the editor: internal reports name the memoir's own retained
@@ -73,7 +102,7 @@ export class UnsentItems {
    * batches. A number that never existed, was removed, or is kept only in a
    * held batch is refused with nothing added: the person decides a held batch. */
   private namedSources(s:RecordRow<Context>,memoir:string,o:UnsentList,input:MessageInput):number[] {
-    const named=[...new Set(input.sources??[])];
+    const named=[...new Set(Array.isArray(input.sources)?input.sources:[])];
     if(!named.length)return [];
     const refuse=(source:number|undefined,reason:string):never=>fail('item_source',{...(source===undefined?{}:{source}),reason});
     if(input.kind!=='report'||!this.numbersSources(s,memoir))refuse(undefined,'Only a contribution names sources, and only where this context may add them with source: an outside context, or the editor for its private editor memory.');
@@ -106,7 +135,7 @@ export class UnsentItems {
   }
   list(token:string,memoir:string) {
     const s=this.context(token,memoir);this.core.ready(s);const box=this.box(s,memoir).data;
-    return {items:box.items.map(m=>({item:m.item,kind:m.kind,text:m.text,...(m.to?{to:m.to}:{}),...(m.pages.length?{pages:m.pages.map(p=>p.name)}:{}),...(m.sources?.length?{sources:m.sources}:{})})),
+    return {items:box.items.map(m=>({item:m.item,kind:m.kind,text:m.text,...(m.to?{to:m.to}:{}),...(m.pages.length?{pages:m.pages.map(p=>p.name)}:{}),...support(m)})),
       sources:box.sources.map(x=>({source:x.source,title:x.title,characters:x.content.length})),characters:this.size(box),limit:batchLimit};
   }
   remove(token:string,memoir:string,input:{item?:number;source?:number},key:string) {

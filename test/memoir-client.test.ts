@@ -144,12 +144,12 @@ test('deferred indexes, progressive preparation and contribution destinations re
     const client=new MemoirClient([{name:'alpha',backend:a.backend},{name:'beta',backend:b.backend}]);
     const s=await client.call({command:'startup',arguments:{indexes:false}}),c=context(s);
     assert.doesNotMatch(text(s),/Exact fictional/);
-    const denied=await client.call({command:'contribute',context:c,arguments:{memoir:'beta',text:'Fictional contribution'}});
+    const denied=await client.call({command:'contribute',context:c,arguments:{memoir:'beta',text:'Fictional contribution',sources:'own account'}});
     assert.equal(decode(denied).error,'memoir_preparation');
     await client.call({command:'read',context:c,arguments:{memoir:'alpha',page:'index'}});
-    assert.equal(decode(await client.call({command:'contribute',context:c,arguments:{memoir:'beta',text:'Still unread'}})).error,'memoir_preparation');
+    assert.equal(decode(await client.call({command:'contribute',context:c,arguments:{memoir:'beta',text:'Still unread',sources:'own account'}})).error,'memoir_preparation');
     await client.call({command:'read',context:c,arguments:{memoir:'beta',page:'index'}});
-    assert.equal(decode(await client.call({command:'contribute',context:c,arguments:{memoir:'beta',text:'Now prepared'}})).item,1);
+    assert.equal(decode(await client.call({command:'contribute',context:c,arguments:{memoir:'beta',text:'Now prepared',sources:'own account'}})).item,1);
     const guide=await client.call({command:'read',context:c,arguments:{memoir:'system',page:'source-help'}});
     assert.match(text(guide),/# system \/ source-help/);
     const status=await client.call({command:'preparation',context:c,arguments:{memoir:'beta',page:'system:source-help'}});
@@ -232,7 +232,7 @@ test('uncertain mutations are not retried and a context serializes whole-result 
       return a.backend.command(request);
     }};
     const client=new MemoirClient([{name:'alpha',backend}]),c=context(await client.call({command:'startup'}));
-    const pending=client.call({command:'contribute',context:c,arguments:{memoir:'alpha',text:'Retained once despite response loss'}});
+    const pending=client.call({command:'contribute',context:c,arguments:{memoir:'alpha',text:'Retained once despite response loss',sources:'own account'}});
     const concurrent=await client.call({command:'read',context:c,arguments:{memoir:'alpha',page:'index'}});
     assert.equal(decode(concurrent).error,'context_busy');release();
     assert.equal((await pending).isError,true);assert.equal(calls,1);
@@ -272,7 +272,7 @@ test('an interrupted adapter write retains exact output until the host accepts i
   try{
     const client=new MemoirClient([{name:'alpha',backend:a.backend}]);
     const start=await client.prepare({command:'startup'}),c=context(start.result);
-    const retry=await client.prepare({command:'contribute',context:c,arguments:{memoir:'alpha',text:'Must not execute'}});
+    const retry=await client.prepare({command:'contribute',context:c,arguments:{memoir:'alpha',text:'Must not execute',sources:'own account'}});
     assert.equal(retry.delivery,start.delivery);assert.match(text(retry.result),/# system \/ purpose/);
     assert.match(text(retry.result),/newly requested operation has not run/);
     client.delivered(retry.delivery);
@@ -290,13 +290,13 @@ test('pending responses cannot be acknowledged across requests, payloads or cred
     const first=await api.command(a.a.token,request);
     assert.deepEqual(await api.command(a.a.token,request),JSON.parse(JSON.stringify(first)));
     await assert.rejects(api.command(a.a.token,{...request,input:{command:'read',arguments:{memoir:'alpha',page:'index'}}}),/request_conflict/);
-    const unacknowledged=await api.command(a.a.token,{contract,alias:'alpha',requestId:'fictional-second',acknowledge:'wrong',input:{command:'contribute',context:first.context,arguments:{memoir:'alpha',text:'Not executed'}}});
+    const unacknowledged=await api.command(a.a.token,{contract,alias:'alpha',requestId:'fictional-second',acknowledge:'wrong',input:{command:'contribute',context:first.context,arguments:{memoir:'alpha',text:'Not executed',sources:'own account'}}});
     assert.equal(unacknowledged.requestId,first.requestId);
     assert.equal(a.e.store.list('client-page-delivery').length,0);
     await api.command(a.a.token,{contract,alias:'alpha',requestId:'accepted-output',acknowledge:first.requestId,input:{command:'status',context:first.context,arguments:{memoir:'alpha'}}});
     assert.equal(a.e.store.list('client-page-delivery').length,0);
     assert.equal(a.e.store.list('client-pending').length,0);
-    await assert.rejects(api.command(a.a.token,{contract,alias:'alpha',requestId:'nested-context',input:{command:'contribute',arguments:{context:first.context,memoir:'alpha',text:'Must not bypass acknowledgement'}}}),/beside command/);
+    await assert.rejects(api.command(a.a.token,{contract,alias:'alpha',requestId:'nested-context',input:{command:'contribute',arguments:{context:first.context,memoir:'alpha',text:'Must not bypass acknowledgement',sources:'own account'}}}),/beside command/);
     const other=a.e.createAccount(a.m.memoir,'Other');
     const wrong=await api.command(other.token,{contract,alias:'alpha',requestId:'fictional-third',acknowledge:first.requestId,input:{command:'read',context:first.context,arguments:{memoir:'alpha',page:'index'}}});
     assert.equal(decode(wrong.result).error,'context_unknown');
@@ -314,7 +314,7 @@ test('a read that recovers a protected result does not claim the read ran',async
       return a.backend.command(request);
     }};
     const client=new MemoirClient([{name:'alpha',backend}]),c=context(await client.call({command:'startup'}));
-    assert.deepEqual(decode(await client.call({command:'contribute',context:c,arguments:{memoir:'alpha',text:'Fictional item'}})),{item:1});
+    assert.deepEqual(decode(await client.call({command:'contribute',context:c,arguments:{memoir:'alpha',text:'Fictional item',sources:'own account'}})),{item:1,sources:'own account'});
     const recovered=await client.call({command:'read',context:c,arguments:{memoir:'alpha',page:'index'}});
     assert.match(text(recovered),/Recovered an earlier protected result from alpha/);
     assert.match(text(recovered),/newly requested operation has not run/);
@@ -388,7 +388,7 @@ test('repeatable reads retain no source call or pending row and same-ID retry re
     assert.match(text((await api.command(f.a.token,request)).result),/LATEST AUTHORIZED CONTENT/);
     assert.equal(f.e.store.list('client-call').length,1);assert.equal(f.e.store.list('client-pending').length,0);
     assert.equal(f.e.store.list('client-page-delivery').length,0);
-    const write={contract,alias,requestId:'protected-memory',input:{command:'contribute',context:first.context,arguments:{memoir:alias,text:'Only one contribution'}}};
+    const write={contract,alias,requestId:'protected-memory',input:{command:'contribute',context:first.context,arguments:{memoir:alias,text:'Only one contribution',sources:'own account'}}};
     const effect=await api.command(f.a.token,write),pending=f.e.store.list('client-pending')[0];
     const blocked=await api.command(f.a.token,{...request,requestId:'unrelated-read',acknowledge:undefined});
     assert.equal(blocked.requestId,effect.requestId);assert.deepEqual(f.e.store.list('client-pending')[0],pending);
@@ -419,7 +419,7 @@ test('owner contributes private memory and makes native editorial work eligible 
     assert.equal((await call('read',{memoir,page:'index'})).isError,undefined);
     {
       const source=await call('source',{memoir,title:'Fictional owner direction',excerpt:'Keep local advice brief.'});assert.equal(decode(source).source,1);
-      assert.equal(decode(await call('contribute',{memoir,text:'The owner wants brief local advice.'})).item,1);
+      assert.equal(decode(await call('contribute',{memoir,text:'The owner wants brief local advice.',sources:[1]})).item,1);
       assert.equal(decode(await call('unsent',{memoir})).items.length,1);
       assert.equal((await call('send',{memoir})).isError,undefined);
       const batch=a.e.store.list('batch',{memoir:target})[0];assert.ok(batch);
@@ -448,7 +448,7 @@ test('owner contributes private memory and makes native editorial work eligible 
     assert.equal(a.e.store.list('scribe-launch').length,0);
     for(const memoir of ['personal-report-guidance','personal-writing-guidance']){
       assert.equal((await call('source',{memoir,title:'Retired target',excerpt:'No new guidance intake.'})).isError,true);
-      assert.equal((await call('contribute',{memoir,text:'No new guidance intake.'})).isError,true);
+      assert.equal((await call('contribute',{memoir,text:'No new guidance intake.',sources:'own account'})).isError,true);
     }
     assert.equal(b.e.store.list('batch').length,0);assert.equal(b.e.store.list('scribe-launch').length,0);assert.equal(b.e.store.list('message').length,0);
     const retired=decode(await call('send',{memoir:'personal',memory:'editor'}));assert.equal(retired.error,'invalid_arguments');assert.match(retired.message,/memory is retired/);
@@ -459,7 +459,7 @@ test('owner contributes private memory and makes native editorial work eligible 
     assert.equal(await denied('read',{memoir:'personal-editor-memory',page:'index'}),await denied('read',{memoir:'absent-memory',page:'index'}));
     const sid=a.e.store.list('batch',{memoir:target})[0].data.sources[0];
     assert.equal(await denied('source_read',{memoir:'personal',source:sid}),await denied('source_read',{memoir:'personal',source:'s_'+'f'.repeat(32)}));
-    await denied('contribute',{memoir:'personal-editor-memory',text:'No ordinary access to private saving.'});
+    await denied('contribute',{memoir:'personal-editor-memory',text:'No ordinary access to private saving.',sources:'own account'});
     await denied('message',{memoir:'personal',text:'No ordinary authority to direct the editor.'});
     const credential=a.e.store.get(digest(a.a.token))!;credential.state='revoked';a.e.store.put(credential);
     assert.equal((await call('unsent',{memoir:'personal-editor-memory'})).isError,true);

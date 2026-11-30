@@ -32,8 +32,8 @@ test('durable client preserves reading, exact unsent items, sources and one send
     p.revision=contentRevision(p);f.e.store.put(row('page',p.id,f.m.memoir,p));
     const index=f.e.store.get(f.m.index)!;index.data.links.push({target:p.id,door:false});index.data.body+='\n\n[[child]] explains the fictional child.';index.data.revision=contentRevision(index.data);f.e.store.put(index);
     const prepared=await client.call({command:'read',context:c,arguments:{memoir:'work',page:'index'}});assert.equal(prepared.isError,undefined,text(prepared));assert.match(text(prepared),/explains the fictional child/);
-    await client.call({command:'contribute',context:c,arguments:{memoir:'work',text:'Retained fictional knowledge.'}});
-    await client.call({command:'contribute',context:c,arguments:{memoir:'work',text:'Fictional report.'}});
+    await client.call({command:'contribute',context:c,arguments:{memoir:'work',text:'Retained fictional knowledge.',sources:'own account'}});
+    await client.call({command:'contribute',context:c,arguments:{memoir:'work',text:'Fictional report.',sources:'own account'}});
     await client.call({command:'feedback',context:c,arguments:{memoir:'work',text:'Fictional developer feedback.'}});
     await client.call({command:'source',context:c,arguments:{memoir:'work',title:'Fictional original',excerpt:'Exact café 東京 evidence.'}});
     const before=await client.call({command:'unsent',context:c,arguments:{memoir:'work'}}),sessions=f.e.store.list('session').length;
@@ -57,9 +57,9 @@ test('durable client preserves reading, exact unsent items, sources and one send
 test('an unaccepted complete output replays after restart without repeating its effect',async()=>{
   const f=fixture();try{
     let client=f.make();const c=context(await client.call({command:'startup'}));
-    const packet=await client.prepare({command:'contribute',context:c,arguments:{memoir:'work',text:'Only once.'}});
+    const packet=await client.prepare({command:'contribute',context:c,arguments:{memoir:'work',text:'Only once.',sources:'own account'}});
     client.close();client=f.make();
-    const replay=await client.prepare({command:'contribute',context:c,arguments:{memoir:'work',text:'Must not be added.'}});
+    const replay=await client.prepare({command:'contribute',context:c,arguments:{memoir:'work',text:'Must not be added.',sources:'own account'}});
     assert.deepEqual(replay.result.content.slice(0,-1),packet.result.content);assert.equal(replay.delivery,packet.delivery);
     client.delivered(replay.delivery);client.close();client=f.make();
     const unsent=await client.call({command:'unsent',context:c,arguments:{memoir:'work'}});
@@ -72,9 +72,9 @@ test('lost protected response keeps exact request ID across client restart',asyn
   const backend:CommandBackend={contract:f.backend.contract,command:async r=>{requests.push(structuredClone(r));const p=await f.backend.command(r);if(drop){drop=false;throw Error('lost response');}return p;}};
   try{
     let client=f.make(backend);const c=context(await client.call({command:'startup'}));drop=true;
-    assert.equal((await client.call({command:'contribute',context:c,arguments:{memoir:'work',text:'Original uncertain item.'}})).isError,true);
+    assert.equal((await client.call({command:'contribute',context:c,arguments:{memoir:'work',text:'Original uncertain item.',sources:'own account'}})).isError,true);
     const original=requests.at(-1)!;client.close();client=f.make(backend);
-    const recovered=await client.call({command:'contribute',context:c,arguments:{memoir:'work',text:'New item must wait.'}});
+    const recovered=await client.call({command:'contribute',context:c,arguments:{memoir:'work',text:'New item must wait.',sources:'own account'}});
     assert.equal(requests.at(-1)!.requestId,original.requestId);assert.match(text(recovered),/Recovered the earlier contribute/);
     const unsent=await client.call({command:'unsent',context:c,arguments:{memoir:'work'}});
     assert.match(text(unsent),/Original uncertain item/);assert.doesNotMatch(text(unsent),/New item must wait/);

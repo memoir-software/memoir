@@ -66,7 +66,7 @@ test('the background editor names private editor memory on the actual worker too
   assert.equal(tools.some(t=>['memory','editor_scribe_launch'].includes(t.name)),false,'Retired contribution and child-launch tools stay absent.');
   const excerpt='Keep topics brief.',item='The owner prefers brief topics.';
   assert.equal((await run('source',{memoir,title:'Fictional owner, October 18, 2026',excerpt})).source,1);
-  assert.equal((await run('contribute',{memoir,text:item})).item,1);
+  assert.equal((await run('contribute',{memoir,text:item,sources:[1]})).item,1);
   const unsent=await run('unsent',{memoir});assert.equal(unsent.items.length,1);assert.equal(unsent.items[0].text,item);
   const sent=await run('send',{memoir});assert.equal(sent.batches.length,1);
   const batch=sent.batches[0].batch,stored=e.store.get(batch)!;
@@ -90,7 +90,7 @@ test('the background editor names private editor memory on the actual worker too
   const before=baseline();
   for(const memoir of ['system','no-such-memoir','workshop-report-guidance','workshop-writing-guidance']){
    assert.equal((await run('source',{memoir,title:'Rejected source',excerpt:'Do not retain this.'})).error,'unavailable');
-   assert.equal((await run('contribute',{memoir,text:'Do not retain this.'})).error,'unavailable');
+   assert.equal((await run('contribute',{memoir,text:'Do not retain this.',sources:'own account'})).error,'unavailable');
    assert.equal((await run('send',{memoir})).error,'unavailable');
    assert.deepEqual(baseline(),before,'Invalid named destinations have no contribution or execution effects.');
   }

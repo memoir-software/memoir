@@ -123,7 +123,7 @@ try{
     const context=/Context ID: (c-[a-z0-9]+)/.exec(text(await call('startup')))![1];
     assert.match(text(await call('read',context,{memoir:connection.name,page:'index'})),/preserves useful knowledge/);
     const contribution='Fictional Linux service intake survives native reader restart.';
-    const {item}=JSON.parse(text(await call('contribute',context,{memoir:connection.name,text:contribution})));
+    const {item}=JSON.parse(text(await call('contribute',context,{memoir:connection.name,text:contribution,sources:'own account'})));
     assert.equal(item,1);
     const wrong=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer fictional-wrong'},body:JSON.stringify({operation:'contract'}),signal:AbortSignal.timeout(60000)});assert.equal(wrong.status,401);
     stopped(processor);assert.equal(existsSync(join(unit,'processing-owner.json')),false);

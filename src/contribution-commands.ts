@@ -2,15 +2,16 @@
  * Adapters add destination selection and enforce their actor's authority. The
  * retained item kind remains report: contribute is the operation, not a role. */
 import {Type} from 'typebox';
-import {sourceLimit} from './refusals.ts';
+import {sourceLimit,ownAccount} from './refusals.ts';
 const text=()=>Type.String({minLength:1});
 const number=()=>Type.Optional(Type.Integer({minimum:1}));
 export const contributionCommands={
   contribute:{
-    description:'Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.',
+    description:'Add knowledge, corrections or reader experience to the selected memoir’s unsent items. Reporting difficulties and successes is the main way memory improves. New knowledge needs supporting originals; your own witnessed experience is testimony; sources says which this item rests on. Send only material authorized for this destination. Its scribe receives the complete report. Readers can inspect evidence selected for publication. Useful page hints are strongly encouraged; placement stays with the scribe.',
     fields:{text:text(),pages:Type.Optional(Type.Array(text()))},
-    /** Wherever the context may add sources: an outside contribution, and the editor's to its private memory. */
-    sources:{sources:Type.Optional(Type.Array(Type.Integer({minimum:1}),{description:'Numbers of the sources this item relies on, as source returned them. A named source travels with this item even if an earlier send already took it.'}))},
+    /** What the item rests on, wherever the context may add sources: owed by an
+     * outside contribution, and by the editor's to its private memory. */
+    sources:()=>Type.Union([Type.Array(Type.Integer({minimum:1}),{minItems:1}),Type.Literal(ownAccount)],{description:`Required wherever this context can add sources with source. What this item rests on: either the numbers source returned for the originals it relies on, such as [1,2] (a named source travels with this item even if an earlier send already took it), or "${ownAccount}" when all of it is what you did, observed or concluded yourself. Anything you only read, such as a person’s words, an email or a file, needs its original as a source.`}),
   },
   feedback:{
     description:'Add test-mode feedback on Memoir’s software, tools or fixed instructions to this context’s unsent items for the developers. Developers receive the submitted text, independently of the memoir’s audience; exclude private names and content. Experience of a memoir’s knowledge or organization belongs with that memoir’s own reports and editorial work.',

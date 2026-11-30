@@ -117,7 +117,7 @@ test('unit reader process preserves authenticated reading and unsent input acros
     client=new MemoirClient([{name:'workshop',backend:new HttpCommandBackend(service.endpoint,connection.token)}]);
     const context=await preparedClientContext(client,['workshop']);
     assert.equal((await client.call({command:'read',context,arguments:{memoir:'workshop',page:'index'}})).isError,undefined);
-    assert.equal((await client.call({command:'contribute',context,arguments:{memoir:'workshop',text:'Fictional unsent observation retained across a reader restart.'}})).isError,undefined);
+    assert.equal((await client.call({command:'contribute',context,arguments:{memoir:'workshop',text:'Fictional unsent observation retained across a reader restart.',sources:'own account'}})).isError,undefined);
     const before=await client.call({command:'unsent',context,arguments:{memoir:'workshop'}});assert.equal(before.isError,undefined);assert.match(text(before),/Fictional unsent observation/);
     const endpoint=service.endpoint;await assert.rejects(()=>new HttpCommandBackend(endpoint,'fictional-wrong-credential').contract());
     const port=service.port;await service.stop();service=undefined;

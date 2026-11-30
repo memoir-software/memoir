@@ -17,7 +17,7 @@ For example, after reading the configured `personal` memoir's index:
 
 ```javascript
 source({memoir:"personal",title:"Fictional owner's message, 2026-10-12",excerpt:"Use plain language in all correspondence. Grant letters should also explain the requested research clearly."})
-contribute({memoir:"personal",text:"Preserve the owner's general correspondence guidance and the grant-letter guidance. Readers of grant-letter guidance need the general plain-language guidance first. Keep that preparation relationship if these subjects become separate pages."})
+contribute({memoir:"personal",text:"Preserve the owner's general correspondence guidance and the grant-letter guidance. Readers of grant-letter guidance need the general plain-language guidance first. Keep that preparation relationship if these subjects become separate pages.",sources:[1]})
 send({memoir:"personal"})
 ```
 

@@ -91,7 +91,7 @@ async function publish(f:Fixture,u:Unit,recommend:string,follow=true,update?:str
   const client=f.client(u),ctx=context(await client.call({command:'startup'})),excerpt=update??workshopContext(u.name),title=update?'Fictional local calibration update':'Fictional workshop charter';
   for(const [command,args] of [
     ['source',{title,excerpt}],
-    ['contribute',{text:update?'Keep the supplied update alongside the existing calibration context and retain its optional background.':`Keep the supplied local calibration context and recommend ${recommend} as optional background.`,pages:['index']}],
+    ['contribute',{text:update?'Keep the supplied update alongside the existing calibration context and retain its optional background.':`Keep the supplied local calibration context and recommend ${recommend} as optional background.`,pages:['index'],sources:[1]}],
     ['send',{}]
   ] as const){
     const result=await client.call({command,context:ctx,arguments:{memoir:u.name,...args}});assert.equal(result.isError,undefined,text(result));
@@ -172,7 +172,7 @@ for(const cohost of [true,false]){
         receipts:u.e.store.db.prepare('SELECT * FROM receipts ORDER BY actor,key').all()
       }));
       const counts=sourceState();
-      for(const [command,args] of [['contribute',{text:'Forbidden contribution',pages:['index']}],['source',{title:'Forbidden source',excerpt:'A fictional contribution must stay out of Gamma.'}],['send',{}]] as const){
+      for(const [command,args] of [['contribute',{text:'Forbidden contribution',pages:['index'],sources:'own account'}],['source',{title:'Forbidden source',excerpt:'A fictional contribution must stay out of Gamma.'}],['send',{}]] as const){
         const refused=await client.call({command,context:ctx,arguments:{memoir:'gamma',...args}});assert.equal(refused.isError,true,command);assert.equal(JSON.parse(text(refused)).error,'remote_read_only',text(refused));
       }
       const privatePage=f.c.e.store.get<Page>(f.c.unit.editor.root)!;

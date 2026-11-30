@@ -21,6 +21,7 @@ import {accountCommandNames} from '../src/account-commands.ts';
 import {MemoryBridge} from '../src/memory-bridge.ts';
 import {worker,prepare,markdown,fixtureScribe} from './helpers.ts';
 import {waitLimits} from '../src/batch-wait.ts';
+import {supportRule} from '../src/refusals.ts';
 
 const key=()=>crypto.randomUUID();
 const text=(r:any)=>r.content[0].text as string;
@@ -58,8 +59,8 @@ test('every former operation is reachable through the one memoir tool',async()=>
     await ok('find',{memoir:'memoir',query:'workshop'});
     await ok('source',{memoir:'memoir',title:'Fictional delivery note',excerpt:'Deliveries arrive before nine.'});
     await ok('source',{memoir:'memoir',excerpt:'Fictional notes',title:'Fictional captured notes, today'});
-    assert.deepEqual(decode(await ok('contribute',{memoir:'memoir',text:'Deliveries arrive before nine.',pages:['index']})),{item:1});
-    assert.deepEqual(decode(await ok('contribute',{memoir:'memoir',text:'Mistaken item.'})),{item:2});
+    assert.deepEqual(decode(await ok('contribute',{memoir:'memoir',text:'Deliveries arrive before nine.',pages:['index'],sources:[1]})),{item:1,sources:[1]});
+    assert.deepEqual(decode(await ok('contribute',{memoir:'memoir',text:'Mistaken item.',sources:[2]})),{item:2,sources:[2]});
     await ok('unsent',{memoir:'memoir',remove:{item:2}});
     assert.deepEqual(decode(await ok('unsent',{memoir:'memoir'})).items.map((i:any)=>i.item),[1]);
     const sent=decode(await ok('send',{memoir:'memoir'})),batch=sent.batches[0].batch,sentBatch=f.e.store.get(batch)!;
@@ -112,19 +113,23 @@ test('the wrapper refuses unknown commands and teaches the arguments of a refuse
     const unknown=await refusal('fund',{amount:1});
     assert.equal(unknown.error,'unknown_command');assert.ok(unknown.commands.includes('contribute'));
     assert.equal(dispatched,0);
-    const wrong=await refusal('contribute',{memoir:'memoir',});
+    const wrong=await refusal('contribute',{memoir:'memoir',sources:'own account'});
     assert.equal(wrong.error,'invalid_arguments');assert.equal(wrong.command,'contribute');
-    assert.deepEqual(wrong.required,['text','memoir']);assert.deepEqual(wrong.teaching,{memoir:'system',page:'report-help'});
+    assert.deepEqual(wrong.required,['text','sources','memoir']);assert.deepEqual(wrong.teaching,{memoir:'system',page:'report-help'});
     assert.equal(JSON.stringify(wrong).includes('_memoir'),false);
     assert.match(wrong.message,/below\. Missing argument: text\.$/);
+    // A contribution that does not say what it rests on gets the rule itself.
+    const unstated=await refusal('contribute',{memoir:'memoir',text:'A fact.'});
+    assert.equal(unstated.error,'invalid_arguments');assert.equal(unstated.message,supportRule+' Missing argument: sources.');
+    assert.ok((await refusal('contribute',{memoir:'memoir'})).message.startsWith(supportRule));
     // Missing arguments and wrong types are named, never their values.
     assert.match((await refusal('read',{memoir:'memoir'})).message,/below\. Missing argument: page\.$/);
     assert.match((await refusal('read',{})).message,/below\. Missing arguments: page, memoir\.$/);
     const typed=await refusal('read',{memoir:'memoir',page:5});
     assert.match(typed.message,/below\. Invalid value for page\.$/);assert.deepEqual(typed.required,['page','memoir']);
-    assert.match((await refusal('contribute',{memoir:'memoir',text:['A secret fact.']})).message,/below\. Invalid value for text\.$/);
-    assert.doesNotMatch(JSON.stringify(await refusal('contribute',{memoir:'memoir',text:['A secret fact.']})),/secret/);
-    assert.match((await refusal('contribute',{memoir:'memoir',text:'A fact.',page:'index'})).message,/below\. Unexpected argument: page\.$/);
+    assert.match((await refusal('contribute',{memoir:'memoir',text:['A secret fact.'],sources:'own account'})).message,/below\. Invalid value for text\.$/);
+    assert.doesNotMatch(JSON.stringify(await refusal('contribute',{memoir:'memoir',text:['A secret fact.'],sources:'own account'})),/secret/);
+    assert.match((await refusal('contribute',{memoir:'memoir',text:'A fact.',page:'index',sources:'own account'})).message,/below\. Unexpected argument: page\.$/);
     // A source's text is its excerpt; the earlier name is refused, not aliased (#501).
     const renamed=await refusal('source',{memoir:'memoir',title:'Fictional note',content:'Deliveries arrive before nine.'});
     assert.deepEqual(renamed.required,['title','excerpt','memoir']);assert.match(renamed.message,/Unexpected argument: content\.$/);
