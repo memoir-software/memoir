@@ -1,0 +1,217 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Engine} from '../src/engine/core.ts';
+import {MemoryBridge} from '../src/memory-bridge.ts';
+import {batchLimit} from '../src/engine/unsent.ts';
+import {sourceLimit,unansweredMemoryLimit} from '../src/refusals.ts';
+import {longIds} from '../src/handles.ts';
+import {setup,prepare,worker,editor,markdown,attachFixtureResources} from './helpers.ts';
+import {enrollDogfood} from '../src/test-feedback.ts';
+const key=()=>crypto.randomUUID(),minute=60_000;
+const opening='These workshop notes explain how volunteers prepare shared sessions and interpret the records left by earlier participants. Equipment, terminology and plans are recorded together with the conditions that make each detail useful, so a later reader can tell an observation from a general operating rule. The current guidance leads, while dated results and unsettled questions remain identifiable. People use these notes to coordinate practical work without assuming that a past arrangement still applies. The sections below organize the particular details and point to their supporting evidence where an original statement is available.';
+/** A memoir on a clock the test sets, with one outside context that has read the index. */
+function fixture(start='2026-10-19T09:00:00.000Z'){
+  const f=setup();f.e.close();let now=Date.parse(start);
+  const e=new Engine(f.path,()=>new Date(now).toISOString(),{unit:f.unit}),host=attachFixtureResources(e,f.hostPath);e.attachFeedbackState(host);
+  prepare(e,f.s.token,f.m.index);
+  return {...f,e,advance:(ms:number)=>{now+=ms;}};
+}
+const sourcesOf=(e:Engine,batch:string)=>(e.store.get(batch)!.data.sources as string[]).map(id=>e.store.get(id)!).filter(r=>!/^AI testimony: /.test(r.data.description));
+const refusal=(code:string,reason:RegExp,source?:number)=>(error:any)=>{
+  const detail=JSON.parse(error.message);
+  return error.code===code&&reason.test(detail.reason)&&detail.source===source;
+};
+
+test('a source an item names travels with that item after an idle send took it, and the notice says which sources left',()=>{
+  const f=fixture(),{e,m,s}=f;try{
+    // The collector's path: evidence for two items is waiting when the context goes quiet.
+    assert.deepEqual(e.unsent.source(s.token,m.memoir,{title:'Fictional venue email, 2026-10-18',content:'Deliveries end at 17:00.'},key()),{source:1});
+    assert.deepEqual(e.unsent.source(s.token,m.memoir,{title:'Fictional caretaker note, 2026-10-18',content:'The side gate is locked on Sundays.'},key()),{source:2});
+    assert.deepEqual(e.unsent.add(s.token,m.memoir,{kind:'report',text:'The venue email says deliveries end at 17:00.',sources:[1]},key()),{item:1});
+    assert.deepEqual(e.unsent.list(s.token,m.memoir).items.map(i=>[i.item,i.sources]),[[1,[1]]]);
+    f.advance(30*minute);assert.equal(e.unsent.idleDue([m.memoir]).length,1);
+    const [first]=e.store.list('batch'),[notice]=e.unsent.activity([s.session]);
+    assert.match(notice,/^At 2026-10-19T09:30Z, after 30 minutes without a call to this memoir, Memoir sent this context's unsent items for /);
+    assert.match(notice,new RegExp(`batch ${first.id} \\(report item 1\\)\\. Follow a batch with wait\\. Sources 1, 2 went with that batch\\. An item added later that relies on one of them names the number in contribute's sources: its batch then carries that source again\\. See system:unsent\\.$`));
+    assert.deepEqual(sourcesOf(e,first.id).map(r=>r.data.content),['Deliveries end at 17:00.','The side gate is locked on Sundays.']);
+    assert.deepEqual(e.unsent.list(s.token,m.memoir).sources,[]);
+    // The later item names the source that left; a third source is new.
+    assert.deepEqual(e.unsent.source(s.token,m.memoir,{title:'Fictional rota, 2026-10-19',content:'Mara opens on Sundays.'},key()),{source:3});
+    assert.deepEqual(e.unsent.add(s.token,m.memoir,{kind:'report',text:'The caretaker note says the side gate is locked on Sundays; the rota says Mara opens then.',sources:[3,2,2]},key()),{item:2});
+    assert.deepEqual(e.unsent.list(s.token,m.memoir).items[0].sources,[2,3]);
+    assert.deepEqual(e.unsent.list(s.token,m.memoir).sources.map(x=>x.source),[3],'only unsent sources are listed');
+    const second=e.store.get(e.unsent.send(s.token,m.memoir,key()).batches[0].batch)!;
+    const carried=sourcesOf(e,second.id);
+    assert.deepEqual(carried.map(r=>[r.data.description,r.data.content,r.kind,r.parent]),[
+      ['Fictional caretaker note, 2026-10-18','The side gate is locked on Sundays.','report-source',second.id],
+      ['Fictional rota, 2026-10-19','Mara opens on Sundays.','report-source',second.id]]);
+    // The copy is a separate restricted record of the second batch; the first batch keeps its own.
+    const original=sourcesOf(e,first.id)[1];assert.notEqual(carried[0].id,original.id);assert.equal(original.parent,first.id);
+    assert.equal(carried[0].data.captured,original.data.captured);
+    assert.deepEqual(second.data.items[0].sources,carried.map(r=>r.id));
+    // The second scribe reads its item's named sources; the first batch's scribe cannot read the copy.
+    const scribe=worker(e,m.memoir,second.id);prepare(e,scribe.token,m.index);
+    const view=longIds(e.store,JSON.parse(e.batches.read(scribe.token).text));
+    assert.deepEqual(view.items[0].sources,carried.map(r=>r.id));
+    assert.deepEqual(view.sources.slice(0,2).map((x:any)=>[x.source,x.title]),carried.map(r=>[r.id,r.data.description]));
+    assert.equal(e.sourceRead(scribe.token,carried[0].id).content,'The side gate is locked on Sundays.');
+    assert.throws(()=>e.sourceRead(scribe.token,original.id),{code:'unavailable'});
+    // A number stays nameable after any number of sends.
+    e.unsent.add(s.token,m.memoir,{kind:'report',text:'The rota also covers the Sunday gate.',sources:[2,3]},key());
+    const third=e.store.get(e.unsent.send(s.token,m.memoir,key()).batches[0].batch)!;
+    assert.deepEqual(sourcesOf(e,third.id).map(r=>r.data.content),['The side gate is locked on Sundays.','Mara opens on Sundays.']);
+  }finally{e.close();}
+});
+
+test('a sender who names nothing sends exactly as before, and an idle send of a source-less box mentions no source',()=>{
+  const f=fixture(),{e,m,s}=f;try{
+    e.unsent.source(s.token,m.memoir,{title:'Fictional notice',content:'The workshop closes at five.'},key());
+    e.unsent.add(s.token,m.memoir,{kind:'report',text:'The workshop closes at five.'},key());
+    const box=e.store.get(`unsent:${s.session}:${m.memoir}`)!;
+    assert.deepEqual(Object.keys(box.data.items[0]).sort(),['added','item','kind','pages','text']);
+    const sent=e.unsent.send(s.token,m.memoir,key());assert.deepEqual(Object.keys(sent).sort(),['batches','delivered']);
+    const batch=e.store.get(sent.batches[0].batch)!;
+    assert.deepEqual(Object.keys(batch.data.items[0]).sort(),['item','kind','pages','text']);
+    assert.equal(batch.data.sources.length,2);
+    const scribe=worker(e,m.memoir,batch.id);prepare(e,scribe.token,m.index);
+    assert.deepEqual(Object.keys(JSON.parse(e.batches.read(scribe.token).text).items[0]).sort(),['item','kind','text']);
+    // An empty list is no naming.
+    e.unsent.add(s.token,m.memoir,{kind:'report',text:'The hours page seems stale.',sources:[]},key());
+    assert.equal(e.unsent.list(s.token,m.memoir).items[0].sources,undefined);
+    f.advance(30*minute);e.unsent.idleDue([m.memoir]);
+    const [notice]=e.unsent.activity([s.session]);
+    assert.match(notice,/\(report item 2\)\. Follow a batch with wait\. See system:unsent\.$/);assert.doesNotMatch(notice,/went with that batch/);
+  }finally{e.close();}
+});
+
+test('an idle send that only delivers feedback tells no one to wait for a batch',()=>{
+  const f=fixture(),{e,m,s}=f;try{
+    enrollDogfood(e,s.session,'named-sources');
+    e.unsent.source(s.token,m.memoir,{title:'Fictional notice',content:'The workshop closes at five.'},key());
+    e.unsent.add(s.token,m.memoir,{kind:'feedback',text:'The fictional interface was clear.'},key());
+    f.advance(30*minute);e.unsent.idleDue([m.memoir]);
+    const [notice]=e.unsent.activity([s.session]);
+    assert.match(notice,/delivered item 1\. See system:unsent\.$/);
+    // No report left, so the source still waits for its item.
+    assert.deepEqual(e.unsent.list(s.token,m.memoir).sources.map(x=>x.source),[1]);
+  }finally{e.close();}
+});
+
+test('naming is refused, with nothing added, for a number never issued, a removed source, a held source, another context, and outside contributions',()=>{
+  const f=fixture(),{e,m,s,a}=f;try{
+    const add=(sources:number[],token=s.token,kind:'report'|'feedback'='report')=>e.unsent.add(token,m.memoir,{kind,text:'A fictional claim.',sources},key());
+    assert.throws(()=>add([1]),refusal('item_source',/added no source with that number.*Add the excerpt with source first/,1));
+    e.unsent.source(s.token,m.memoir,{title:'Fictional notice',content:'The workshop closes at five.'},key());
+    e.unsent.source(s.token,m.memoir,{title:'Fictional wrong notice',content:'The workshop closes at four.'},key());
+    e.unsent.remove(s.token,m.memoir,{source:2},key());
+    assert.throws(()=>add([1,2]),refusal('item_source',/can no longer be named: it was removed, or it is kept in a held batch/,2));
+    assert.throws(()=>add([0]),refusal('item_source',/number its source call returned/,0));
+    assert.deepEqual(e.unsent.list(s.token,m.memoir).items,[]);
+    // Another context of the same account has its own numbers.
+    const other=e.contexts.open(a.token,'second');prepare(e,other.token,other.entry);
+    assert.throws(()=>add([1],other.token),refusal('item_source',/added no source with that number/,1));
+    // Feedback never carries a source to the developers.
+    enrollDogfood(e,s.session,'named-sources');
+    assert.throws(()=>add([1],s.token,'feedback'),refusal('item_source',/Only a contribution names sources, and only where this context may add them/));
+    // An internal worker has no numbered sources to name.
+    const scribe=worker(e,m.memoir);prepare(e,scribe.token,m.index);
+    assert.throws(()=>add([1],scribe.token),refusal('item_source',/Only a contribution names sources, and only where this context may add them/));
+    // A source kept only in a held batch was never sent: the person decides it.
+    for(let i=0;i<unansweredMemoryLimit;i++){e.unsent.add(s.token,m.memoir,{kind:'report',text:`Fact ${i}.`},key());e.unsent.send(s.token,m.memoir,key());}
+    // Source 1 left with the first of those batches, so it can be named; source 3 will only be held.
+    e.unsent.source(s.token,m.memoir,{title:'Fictional gate notice',content:'The gate closes at six.'},key());
+    add([1,3]);
+    f.advance(30*minute);e.unsent.idleDue([m.memoir]);
+    const [held]=e.store.list('held');assert.deepEqual(held.data.items.map((i:any)=>i.sources),[[1,3]]);
+    assert.throws(()=>add([3]),refusal('item_source',/kept in a held batch that the person has not sent/,3));
+    assert.deepEqual(add([1]),{item:12});
+  }finally{e.close();}
+});
+
+test('a held batch the person sends carries its items\' named sources, both those it holds and those sent before it',()=>{
+  const f=fixture(),{e,m,s,a}=f;try{
+    e.unsent.source(s.token,m.memoir,{title:'Fictional notice',content:'The workshop closes at five.'},key());
+    for(let i=0;i<unansweredMemoryLimit;i++){e.unsent.add(s.token,m.memoir,{kind:'report',text:`Fact ${i}.`},key());e.unsent.send(s.token,m.memoir,key());}
+    e.unsent.source(s.token,m.memoir,{title:'Fictional gate notice',content:'The gate closes at six.'},key());
+    e.unsent.add(s.token,m.memoir,{kind:'report',text:'Closing times of the workshop and the gate.',sources:[1,2]},key());
+    f.advance(30*minute);e.unsent.idleDue([m.memoir]);
+    const [held]=e.store.list('held');
+    // One earlier report is answered, so the held batch can go.
+    const [answered]=e.store.list('batch');answered.state='replied';e.store.put(answered);
+    const sent=e.unsent.heldSend(a.token,held.id) as any,batch=e.store.get(sent.batches[0].batch)!;
+    assert.deepEqual(sourcesOf(e,batch.id).map(r=>r.data.content),['The workshop closes at five.','The gate closes at six.']);
+    assert.deepEqual(batch.data.items[0].sources,sourcesOf(e,batch.id).map(r=>r.id));
+    assert.deepEqual(e.unsent.heldSend(a.token,held.id),sent,'a repeated held send returns the same result and stages nothing more');
+    assert.equal(e.store.list('report-source').filter(r=>r.parent===batch.id).length,3);
+  }finally{e.close();}
+});
+
+test('an unsent item keeps the source it names: the source is removed only after its items',()=>{
+  const f=fixture(),{e,m,s}=f;try{
+    e.unsent.source(s.token,m.memoir,{title:'Fictional notice',content:'The workshop closes at five.'},key());
+    e.unsent.add(s.token,m.memoir,{kind:'report',text:'The workshop closes at five.',sources:[1]},key());
+    e.unsent.add(s.token,m.memoir,{kind:'report',text:'Closing at five is new this year.',sources:[1]},key());
+    assert.throws(()=>e.unsent.remove(s.token,m.memoir,{source:1},key()),(error:any)=>error.code==='unsent_entry'&&/^Nothing was removed: items 1, 2 name source 1 as support\. Remove those items first, then the source\.$/.test(JSON.parse(error.message).message));
+    e.unsent.remove(s.token,m.memoir,{item:1},key());
+    assert.throws(()=>e.unsent.remove(s.token,m.memoir,{source:1},key()),(error:any)=>/item 2 names source 1 as support\. Remove that item first/.test(JSON.parse(error.message).message));
+    e.unsent.remove(s.token,m.memoir,{item:2},key());
+    assert.deepEqual(e.unsent.remove(s.token,m.memoir,{source:1},key()),{removed:{source:1}});
+  }finally{e.close();}
+});
+
+test('a named source an earlier batch took counts toward one scribe\'s size bound',()=>{
+  const f=fixture(),{e,m,s}=f;try{
+    e.unsent.source(s.token,m.memoir,{title:'Excerpt 1 of a fictional archive',content:'x'.repeat(sourceLimit)},key());
+    e.unsent.add(s.token,m.memoir,{kind:'report',text:'Keep the first excerpt.',sources:[1]},key());e.unsent.send(s.token,m.memoir,key());
+    const fill=Math.floor(batchLimit/sourceLimit);
+    for(let n=0;n<fill;n++)e.unsent.source(s.token,m.memoir,{title:`Excerpt ${n+2} of a fictional archive`,content:'y'.repeat(sourceLimit)},key());
+    // The box is exactly full: one more source read again by the same scribe would pass the bound.
+    assert.throws(()=>e.unsent.add(s.token,m.memoir,{kind:'report',text:'Both.',sources:[1,2]},key()),(error:any)=>error.code==='batch_size'&&JSON.parse(error.message).characters===batchLimit+sourceLimit&&/names its number in sources/.test(JSON.parse(error.message).message));
+    assert.deepEqual(e.unsent.add(s.token,m.memoir,{kind:'report',text:'The second only.',sources:[2]},key()),{item:2});
+  }finally{e.close();}
+});
+
+test('through the outside tools: contribute offers sources, message and feedback do not, and a scribe saves the later item from the carried source',()=>{
+  const {e,m,a}=setup();try{
+    const b=new MemoryBridge(e,a.token,true),call=(name:string,args:any)=>JSON.parse(b.call(name,{memoir:'memoir',...args},'bridge',key()).content[0].text);
+    const tools=Object.fromEntries(b.list().map(t=>[t.name,t]));
+    assert.deepEqual(Object.keys(tools.contribute.inputSchema.properties).sort(),['memoir','pages','sources','text']);
+    for(const name of ['message','feedback'])assert.equal(Object.hasOwn(tools[name].inputSchema.properties,'sources'),false,name);
+    assert.match(tools.contribute.inputSchema.properties.sources.description,/travels with this item even if an earlier send already took it/);
+    b.call('startup',{},'bridge',key());b.call('read',{memoir:'memoir',page:'index'},'bridge',key());
+    assert.deepEqual(call('source',{title:'Fictional owner message, 2026-10-19',excerpt:'Yes, close at five.'}),{source:1});
+    assert.deepEqual(call('contribute',{text:'The owner confirmed a change of hours.',sources:[1]}),{item:1});
+    assert.deepEqual(call('unsent',{}).items[0].sources,[1]);
+    call('send',{});
+    assert.deepEqual(call('contribute',{text:'I asked the owner whether the workshop should close at five; they said yes.',sources:[1]}),{item:2});
+    const refused=call('contribute',{text:'x',sources:[4]});
+    assert.equal(refused.error,'item_source');assert.equal(refused.source,4);assert.match(refused.message,/^Nothing was added\. Check reason/);assert.match(refused.reason,/added no source with that number/);
+    const batch=call('send',{}).batches[0].batch,p=e.store.get(batch)!;
+    const [owner,item]=p.data.sources as string[];assert.equal(e.store.get(owner)!.data.content,'Yes, close at five.');
+    // The scribe of the later batch cites the carried source and saves the claim.
+    const w=worker(e,m.memoir,batch);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
+    e.draft(w.token,m.index,markdown('Index',opening+'\n\nThe owner\'s AI reports asking whether to close at five; the owner said yes.[^1][^2]\n\n[^1]: '+item+' The AI\'s question.\n[^2]: '+owner+' The owner\'s answer.'),key());
+    e.publish(w.token,e.review(w.token,'Closing time','Fictional.',[owner,item],key()).token,key());
+    e.batches.confirm(w.token,{item:2,result:'saved',pages:['index']},key());e.tasks.finish(w.token,'success','Saved.',key());
+    assert.equal(e.store.get(owner)!.kind,'source');assert.match(e.store.get<any>(m.index)!.data.body,new RegExp(`\\[\\^2\\]: ${owner}`));
+    // A published copy can still be named; the first batch's own record stays restricted.
+    assert.deepEqual(call('contribute',{text:'The five o\'clock closing also applies on Sundays, per the same message.',sources:[1]}),{item:3});
+    const third=e.store.get(call('send',{}).batches[0].batch)!;
+    assert.equal(e.store.get(third.data.sources[0])!.data.content,'Yes, close at five.');assert.equal(e.store.get(third.data.sources[0])!.parent,third.id);
+  }finally{e.close();}
+});
+
+test('the editor names sources for its private memory only, with the same field as outside contexts',()=>{
+  const {e,m,a}=setup();try{
+    const mgr=editor(e,m.memoir,a.token);
+    assert.deepEqual(e.unsent.source(mgr.token,m.editor,{title:'Fictional owner message, 2026-10-19',content:'Keep the tools page short.'},key()),{source:1});
+    assert.deepEqual(e.unsent.add(mgr.token,m.editor,{kind:'report',text:'The owner wants the tools page kept short.',sources:[1]},key()),{item:1});
+    const first=e.unsent.sendNow(mgr.token,key(),m.editor).batches[0].batch;
+    // After its own early send, a later conclusion still names the owner's message.
+    e.unsent.add(mgr.token,m.editor,{kind:'report',text:'Short pages were the owner\'s reason for splitting the tools page.',sources:[1]},key());
+    const second=e.store.get(e.unsent.sendNow(mgr.token,key(),m.editor).batches[0].batch)!;
+    assert.equal(e.store.get(second.data.sources[0])!.data.content,'Keep the tools page short.');assert.equal(e.store.get(second.data.sources[0])!.parent,second.id);assert.notEqual(second.id,first);
+    // Ordinary contributions refer to evidence the memoir already retains.
+    assert.throws(()=>e.unsent.add(mgr.token,m.memoir,{kind:'report',text:'A fictional observation.',sources:[1]},key()),refusal('item_source',/only where this context may add them with source/));
+  }finally{e.close();}
+});

@@ -25,7 +25,7 @@ const activityResolutionMs=60_000;
 /** Frozen unsent items: the account's held batch, never edited, never expiring.
  * `resolved` is when the person sent or discarded it (#713). */
 export interface Held extends UnsentList {frozen:string;refusal?:{code:string;message:string};result?:unknown;resolved?:string;}
-type Contents=Pick<UnsentList,'items'|'sources'>;
+type Contents=Pick<UnsentList,'items'|'sources'|'sentSources'>;
 export class UnsentItems {
   readonly core:Engine;
   readonly store:Store;
@@ -56,16 +56,43 @@ export class UnsentItems {
     nonempty(input.text);if(input.kind==='report')checkOutwardReferences(this.core,s,memoir,[input.text]);const to=addressee(this.core,s,memoir,input.kind,input.to);
     const box=this.box(s,memoir);
     const pages=[...new Map((input.pages??[]).map(page=>this.relevantPage(s,memoir,page)).map(p=>[p.page,p])).values()];
+    const sources=this.namedSources(s,memoir,box.data,input);
     const item=box.data.next.item++;
-    box.data.items.push({item,kind:input.kind,text:input.text,pages,added:this.core.now(),...(input.kind==='feedback'&&release?{intakeRelease:release}:{}),...(to?{to}:{})});
+    box.data.items.push({item,kind:input.kind,text:input.text,pages,added:this.core.now(),...(input.kind==='feedback'&&release?{intakeRelease:release}:{}),...(to?{to}:{}),...(sources.length?{sources}:{})});
     this.bound(box.data);this.touched(box);
     return {item};
   }
+  /** Numbered sources belong to outside contexts and, for its private editor
+   * memory only, to the editor: internal reports name the memoir's own retained
+   * sources in their text. */
+  private numbersSources(s:RecordRow<Context>,memoir:string) {
+    return !internal(s.data.role)||s.data.role==='editor'&&this.core.memoir(memoir).data.kind==='editor'&&managing(this.core,s,memoir);
+  }
+  /** The sources a report item names as its support: this context's own
+   * numbered sources for this memoir, unsent or already taken by one of its
+   * batches. A number that never existed, was removed, or is kept only in a
+   * held batch is refused with nothing added: the person decides a held batch. */
+  private namedSources(s:RecordRow<Context>,memoir:string,o:UnsentList,input:MessageInput):number[] {
+    const named=[...new Set(input.sources??[])];
+    if(!named.length)return [];
+    const refuse=(source:number|undefined,reason:string):never=>fail('item_source',{...(source===undefined?{}:{source}),reason});
+    if(input.kind!=='report'||!this.numbersSources(s,memoir))refuse(undefined,'Only a contribution names sources, and only where this context may add them with source: an outside context, or the editor for its private editor memory.');
+    for(const n of named){
+      if(!Number.isSafeInteger(n)||n<1)refuse(n,'A source is named by the number its source call returned.');
+      if(o.sources.some(x=>x.source===n)||this.sentSource(s,o,n))continue;
+      refuse(n,n>=o.next.source?'This context has added no source with that number for this memoir. Add the excerpt with source first; it returns the number.'
+        :'That source can no longer be named: it was removed, or it is kept in a held batch that the person has not sent. Add the excerpt again with source and name its new number.');
+    }
+    return named.sort((a,b)=>a-b);
+  }
+  /** The staged record of a source number one of this context's batches took. */
+  private sentSource(s:RecordRow<Context>,o:Contents,source:number) {
+    const record=this.store.get(o.sentSources?.[source]??'');
+    return record&&['report-source','source'].includes(record.kind)&&record.actor===s.actor?record:undefined;
+  }
   source(token:string,memoir:string,input:{title:string;content:string},key:string) {
     const s=this.context(token,memoir);
-    // Internal reports name the memoir's own retained sources in their text;
-    // the editor may add evidence to its private editor memory.
-    if(internal(s.data.role)&&!(s.data.role==='editor'&&this.core.memoir(memoir).data.kind==='editor'&&managing(this.core,s,memoir)))fail('unavailable');
+    if(!this.numbersSources(s,memoir))fail('unavailable');
     return this.store.effect(s.id,key,['source',memoir,input],()=>{
       this.core.ready(s);nonempty(input.title);nonempty(input.content);
       checkOutwardReferences(this.core,s,memoir,[input.title,input.content]);
@@ -79,7 +106,7 @@ export class UnsentItems {
   }
   list(token:string,memoir:string) {
     const s=this.context(token,memoir);this.core.ready(s);const box=this.box(s,memoir).data;
-    return {items:box.items.map(m=>({item:m.item,kind:m.kind,text:m.text,...(m.to?{to:m.to}:{}),...(m.pages.length?{pages:m.pages.map(p=>p.name)}:{})})),
+    return {items:box.items.map(m=>({item:m.item,kind:m.kind,text:m.text,...(m.to?{to:m.to}:{}),...(m.pages.length?{pages:m.pages.map(p=>p.name)}:{}),...(m.sources?.length?{sources:m.sources}:{})})),
       sources:box.sources.map(x=>({source:x.source,title:x.title,characters:x.content.length})),characters:this.size(box),limit:batchLimit};
   }
   remove(token:string,memoir:string,input:{item?:number;source?:number},key:string) {
@@ -90,6 +117,9 @@ export class UnsentItems {
       const list:{item?:number;source?:number}[]=input.item!==undefined?box.data.items:box.data.sources;
       const at=list.findIndex(x=>input.item!==undefined?x.item===input.item:x.source===input.source);
       if(at<0)fail('unsent_entry');
+      // An unsent item keeps the support it names: its item goes first.
+      const naming=input.source===undefined?[]:box.data.items.filter(m=>m.sources?.includes(input.source!)).map(m=>m.item);
+      if(naming.length)fail('unsent_entry',{message:`Nothing was removed: item${naming.length>1?'s':''} ${naming.join(', ')} name${naming.length>1?'':'s'} source ${input.source} as support. Remove ${naming.length>1?'those items':'that item'} first, then the source.`});
       list.splice(at,1);this.touched(box);
       return {removed:input.item!==undefined?{item:input.item}:{source:input.source}};
     });
@@ -133,19 +163,33 @@ export class UnsentItems {
    * and each contribution as a source too: its sender's testimony of what it
    * witnessed (Evidence: Capturing outside evidence). Every other item is
    * delivered. Refusals come before any effect. Sent items leave the
-   * contents; sources travel with batches, else wait for a later send. */
+   * contents; sources travel with batches, else wait for a later send. A
+   * source an item names that an earlier batch of this context took is
+   * admitted again, as a copy for this batch's scribe, so a send the sender
+   * did not choose cannot part an item from its support. */
   private dispatch(s:RecordRow<Context>,memoir:string,o:Contents,held?:string) {
     for(const kind of messageKinds)kinds[kind].sendCheck?.(this.core,s,memoir,o as UnsentList,o.items.filter(m=>m.kind===kind));
     const dropped=this.resolveDrafts(o);
     const items=o.items.filter(m=>m.kind==='report');
     const batch=items.length?shortId(this.store,'b'):undefined;
     const admit=(title:string,content:string)=>stageReportSource(this.store,batch!,memoir,s.actor,title,content,this.core.now());
-    const sources=batch?o.sources.map(x=>admit(x.title,x.content)):[];
+    const staged=new Map<number,string>();
+    if(batch){
+      for(const n of new Set(items.flatMap(m=>m.sources??[]))){
+        const earlier=o.sources.some(x=>x.source===n)?undefined:this.sentSource(s,o,n);
+        if(earlier)staged.set(n,stageReportSource(this.store,batch,memoir,s.actor,earlier.data.description,earlier.data.content,earlier.data.captured));
+      }
+      for(const x of o.sources)staged.set(x.source,admit(x.title,x.content));
+    }
+    const sources=[...staged].sort(([a],[b])=>a-b).map(([,id])=>id);
     const testimony=items.map(m=>admit(this.testimonyTitle(s,m),m.text));
-    const batches=items.length?[{batch:this.core.batches.create(s,memoir,'report',items,[...sources,...testimony],held,batch),kind:'report' as const,items:items.map(m=>m.item)}]:[];
+    const named=(m:Message)=>(m.sources??[]).flatMap(n=>staged.get(n)??[]);
+    const batches=items.length?[{batch:this.core.batches.create(s,memoir,'report',items.map(m=>({...m,named:named(m)})),[...sources,...testimony],held,batch),kind:'report' as const,items:items.map(m=>m.item)}]:[];
     const delivered=o.items.filter(m=>kinds[m.kind].route==='deliver');
     for(const m of delivered)kinds[m.kind].deliver!(this.core,s,memoir,m);
-    o.items=[];if(items.length)o.sources=[];
+    o.items=[];
+    // A source number stays nameable after its first batch: later copies leave that record as it is.
+    if(items.length){if(staged.size)o.sentSources={...Object.fromEntries(staged),...o.sentSources};o.sources=[];}
     return {batches,delivered:delivered.map(m=>m.item),...(dropped.length?{unpublishedPagesDropped:dropped}:{})};
   }
   /** A memory item's source title: its sender and when it was written. */
@@ -232,7 +276,7 @@ export class UnsentItems {
     for(const due of this.idle(memoirs).filter(o=>o.deadline<=now))this.store.transaction(()=>{
       const box=this.store.get<UnsentList>(due.id);
       if(box?.state!=='open'||Date.parse(box.data.lastCall)+due.minutes*60_000>now)return;
-      const s=this.core.record<Context>(box.parent,'session'),name=this.core.memoir(box.memoir).data.name,idle=`${due.minutes} minutes without a Memoir call`;
+      const s=this.core.record<Context>(box.parent,'session'),name=this.core.memoir(box.memoir).data.name,idle=`${due.minutes} minutes without a call to this memoir`,at=this.core.now().slice(0,16)+'Z';
       // A kind whose send would be refused, such as memory beyond the
       // unanswered-batch bound, is kept as a held batch; the other kinds still go out.
       const refused=new Map<MessageKind,{code:string;message:string}>();
@@ -247,11 +291,13 @@ export class UnsentItems {
       if(box.data.items.length){
         const sent=this.dispatch(s,box.memoir,box.data);
         const parts=[...sent.batches.map(p=>`batch ${p.batch} (${p.kind} item${p.items.length>1?'s':''} ${p.items.join(', ')})`),...(sent.delivered.length?[`delivered item${sent.delivered.length>1?'s':''} ${sent.delivered.join(', ')}`]:[])];
-        notices.push(`After ${idle}, Memoir sent this context's unsent items for ${name}: ${parts.join('; ')}. Follow a batch with wait.`);
+        // The batch took every waiting source: say which, and how a later item keeps one.
+        const took=sent.batches.length&&sources.length?` Source${sources.length>1?'s':''} ${sources.map(x=>x.source).join(', ')} went with that batch. An item added later that relies on ${sources.length>1?'one of them':'it'} names the number in contribute's sources: its batch then carries that source again.`:'';
+        notices.push(`At ${at}, after ${idle}, Memoir sent this context's unsent items for ${name}: ${parts.join('; ')}.${sent.batches.length?' Follow a batch with wait.':''}${took}`);
       }
       if(held.length){
         box.data.items=held;box.data.sources=sources;const [refusal]=refused.values(),batch=this.freeze(s,box,refusal);
-        notices.push(`After ${idle}, Memoir could not send item${held.length>1?'s':''} ${held.map(m=>m.item).join(', ')} of this context's unsent items for ${name}: ${refusal.message} ${held.length>1?'They are':'It is'} kept as held batch ${batch} in the account's inbox for the person to discard; add what is still needed as unsent items again.`);
+        notices.push(`At ${at}, after ${idle}, Memoir could not send item${held.length>1?'s':''} ${held.map(m=>m.item).join(', ')} of this context's unsent items for ${name}: ${refusal.message} ${held.length>1?'They are':'It is'} kept as held batch ${batch} in the account's inbox for the person to discard; add what is still needed as unsent items again.`);
       }
       box.data.notice=`${notices.join(' ')} See system:unsent.`;
       this.persist(box);handled.push(box.id);
@@ -359,7 +405,10 @@ export class UnsentItems {
   }
   private size(o:UnsentList) {
     const pages=new Set(o.items.flatMap(m=>m.pages.map(p=>p.page)));
-    return o.sources.reduce((n,x)=>n+x.content.length,0)+[...pages].reduce((n,page)=>n+(this.store.get<Page>(page)?.data.body.length??0),0);
+    // A named source an earlier batch took is read again by this batch's scribe.
+    const again=[...new Set(o.items.flatMap(m=>m.sources??[]))].filter(n=>!o.sources.some(x=>x.source===n));
+    return o.sources.reduce((n,x)=>n+x.content.length,0)+again.reduce((n,source)=>n+(this.store.get(o.sentSources?.[source]??'')?.data.content.length??0),0)
+      +[...pages].reduce((n,page)=>n+(this.store.get<Page>(page)?.data.body.length??0),0);
   }
   private bound(o:UnsentList) {
     const characters=this.size(o);
