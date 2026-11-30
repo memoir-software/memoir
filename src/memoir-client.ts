@@ -9,7 +9,7 @@ import {randomUUID} from 'node:crypto';
 import {beforeDeadline,clientTimeouts,deadlineAfter,ConnectionTimeout} from './client-deadline.ts';
 import {refuseIdArguments} from './presentation.ts';
 import {compatible,validContract,releaseRank} from './command-contract.ts';
-import {repeatableRead} from './command-contract.ts';
+import {repeatableRead,heldObservation} from './command-contract.ts';
 import type {CommandContract,CommandDiscovery,CommandInput,CommandPacket,CommandRequest} from './command-api.ts';
 import type {JWK} from 'jose';
 import type {AuthorizationRequest,DelegatedAuthorization} from './delegated-read-auth.ts';
@@ -36,6 +36,8 @@ interface ClientContext {metadata:Map<string,CommandDiscovery>;source?:string;sh
 const text=(value:string)=>({type:'text' as const,text:value});
 const refusal=(error:string,message:string)=>({isError:true,content:[text(JSON.stringify({error,message}))]});
 const matches=compatible;
+/** A wait that missed its deadline. Nothing is retained for it. */
+class WaitTimeout extends Error {constructor(){super('connection_timeout');}}
 /** A timed-out replay of this connection's earlier request; the new one never ran. */
 class EarlierRequestTimeout extends Error {
   readonly earlier:CommandInput;readonly requested:CommandInput;
@@ -139,12 +141,18 @@ export class MemoirClient {
     const contract:CommandContract={api:metadata.api,teaching:metadata.teaching,...(metadata.version!==undefined?{version:metadata.version}:{})};
     if(!validContract(contract)||state.contract&&!matches(state.contract,contract))throw Error('contract_mismatch');
     this.discovery(state,connection,metadata);
-    const interrupted=state.inflight.get(connection.name);
+    // A failed wait is never retained, and one an earlier client release
+    // retained is dropped: it would be retried first under this call's
+    // deadline, which its held observation cannot meet.
+    let interrupted=state.inflight.get(connection.name);
+    if(interrupted&&heldObservation(interrupted.input)){state.inflight.delete(connection.name);interrupted=undefined;}
     const request=interrupted??{contract,alias:connection.name,input,received:[...state.teaching.values()],...(state.sharedTeaching.length?{sharedTeaching:state.sharedTeaching}:{}),...(teaching?{teachingView:teaching.view,teachingTest:!!teaching.testing,...(teaching.reuse?{reuseTeaching:true}:{}),...(teaching.page?{teachingPage:teaching.page}:{})}:{}),...(startupBudget!==undefined?{startupBudget}:{}),requestId:randomUUID(),acknowledge:state.receivedAcks.get(connection.name)??state.acknowledged.get(connection.name)};
-    state.inflight.set(connection.name,request);
+    const observation=heldObservation(request.input);
+    if(!observation)state.inflight.set(connection.name,request);
     this.checkpoint(state);
     let sent=false;
     const packet=await beforeDeadline(deadline,signal=>{sent=true;return connection.backend.command(request,signal);}).catch(error=>{
+      if(observation&&error instanceof ConnectionTimeout)throw new WaitTimeout();
       if(sent&&interrupted&&error instanceof ConnectionTimeout&&JSON.stringify(interrupted.input)!==JSON.stringify(input))throw new EarlierRequestTimeout(interrupted.input,input);
       throw error;
     });
@@ -215,6 +223,8 @@ export class MemoirClient {
     if(error instanceof Error&&['invalid_arguments','invalid_request','unknown_command','unknown_tool'].includes(error.message))return refusal(error.message,`${connection} rejected this request as ${error.message}. Its installed API may not support this command or MCP client request. Check its release and update guidance; no alternative destination was tried.`);
     if(error instanceof Error&&['command_result_removed','effect_result_removed'].includes(error.message))return refusal(error.message,`${connection}'s acknowledged result was retired by a private lifecycle operation. The operation will not run again. Start a fresh context and inspect retained effects before any new contribution.`);
     if(error instanceof Error&&error.message==='command_incomplete')return refusal('command_incomplete',`${connection} has no complete result for the previous request yet. It may still be running or may have been interrupted. A later call to this connection can recover its result before new work. If it remains unavailable, inspect retained effects from a fresh context; do not repeat the contribution blindly.`);
+    if(error instanceof WaitTimeout)return refusal('connection_timeout',
+      `${connection} did not answer this wait within the call's deadline. A wait only observes a batch: nothing was changed or lost, and the batch's work continues either way. Call wait again with the same batch to keep waiting, or sent to check it without waiting. Your next call to ${connection} runs as asked. Other prepared destinations remain usable.`);
     if(error instanceof EarlierRequestTimeout)return refusal('connection_timeout',
       `${connection} is still finishing this context's earlier ${described(error.earlier)}, which was retried first and again missed this call's deadline. The requested ${described(error.requested)} has not run. Other prepared destinations remain usable. A later call to this connection retries the earlier request before new work; do not resubmit an uncertain contribution in a fresh context.`);
     if(error instanceof Error&&error.message==='connection_timeout')return refusal('connection_timeout',

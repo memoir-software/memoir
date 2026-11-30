@@ -233,8 +233,20 @@ export class ConnectionBridge {
   }
   async callAsync(name:string,input:unknown,context:string,key:string):Promise<any>{
     if(name==='startup')return this.callStartup(input,context,key);
+    return this.route(name,input,context,(args,labels)=>this.bridge.callAsync(name,args,context,key,labels));
+  }
+  /** A local command other than wait and find has no asynchronous operation.
+   * Canonical command delivery encloses a protected one and its complete
+   * response in one transaction, as it does for startup. */
+  callSync(name:string,input:unknown,context:string,key:string):any {
+    if(name==='startup')return this.callStartup(input,context,key);
+    return this.route(name,input,context,(args,labels)=>this.bridge.call(name,args,context,key,labels));
+  }
+  private route<T>(name:string,input:unknown,context:string,invoke:(args:any,labels:Record<string,string>)=>T):T {
     const pages:any[]=[];
     let routed=false;
+    const failed=(error:unknown)=>this.packet(error instanceof MemoirError&&routed
+      ?this.bridge.hostFailure(context,error,this.labels(context)):this.failure(error,name),pages,true);
     try{
       const tool=this.list().find(t=>t.name===name),current=currentArguments(name,input);
       if(!tool||!Check(tool.inputSchema,current))fail('invalid_arguments');
@@ -245,16 +257,15 @@ export class ConnectionBridge {
       this.reader(context);
       this.assertRoute(route,context);
       const {memoir:_,...rest}=args;
-      const result=await this.bridge.callAsync(name,{...rest,memoir:route.localName},context,key,this.labels(context));
-      if(name==='read')this.discover(context);
-      if(!result.isError&&name==='status'){
-        const data=JSON.parse(result.content[0].text);result.content[0].text=JSON.stringify({...data,memoir:args.memoir,startup:{status:(this.startupOutcome(context,state) as any)?.status??'not_started',memoirs:[this.name]}});
-      }
-      return result;
-    }catch(error){
-      const result=error instanceof MemoirError&&routed
-        ?this.bridge.hostFailure(context,error,this.labels(context)):this.failure(error,name);
-      return this.packet(result,pages,true);
-    }
+      const finish=(result:any)=>{
+        if(name==='read')this.discover(context);
+        if(!result.isError&&name==='status'){
+          const data=JSON.parse(result.content[0].text);result.content[0].text=JSON.stringify({...data,memoir:args.memoir,startup:{status:(this.startupOutcome(context,state) as any)?.status??'not_started',memoirs:[this.name]}});
+        }
+        return result;
+      };
+      const result=invoke({...rest,memoir:route.localName},this.labels(context));
+      return (result instanceof Promise?result.then(finish).catch(failed):finish(result)) as T;
+    }catch(error){return failed(error) as T;}
   }
 }

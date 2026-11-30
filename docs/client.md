@@ -217,7 +217,10 @@ A backend's HTTP 503 `memoir_unavailable` refusal keeps that safe category. The
 client supplies a fixed explanation that an administrator needs to repair
 Memoir, without relaying the backend's diagnostic text. Earlier effects remain
 preserved; the refusal authorizes neither repeating an uncertain contribution
-nor clearing a stop. Other prepared memoirs remain usable. Ordinary refusals
+nor clearing a stop. A protected command refused by the stop took no effect and
+left no reservation on the server. The client keeps that exact request; after the
+administrator's repair, the next call to that connection delivers its result once,
+before new work. Other prepared memoirs remain usable. Ordinary refusals
 inside successful command packets keep their original result and guidance.
 
 A timeout aborts the HTTP exchange when possible, but it does not roll back a
@@ -228,6 +231,14 @@ read against current authorized contents before executing newly requested work. 
 retry again misses the deadline, the refusal names the earlier request and says the newly
 requested one has not run. Independent prepared destinations can be used after
 the timed-out call returns. No timer polls or retries in the background.
+
+A `wait` is the exception. It only observes a batch: the server credits no reading
+and retains no response for it, so a failed one leaves nothing to recover. The
+client does not retain it, and drops one that an earlier client release retained.
+Its timeout says that nothing was changed or lost, to call `wait` again or use
+`sent`, and that the next call runs as asked. Retrying a fifty-second hold first,
+under an ordinary call's five-second budget, could never finish; it left a context
+unable to use that connection while its batch stayed in progress.
 
 An explicit `wait` keeps a seventy-second total budget, allowing the server's
 fifty-second held wait plus transport time. It still occupies its client context:
@@ -281,16 +292,17 @@ Servers retain complete responses for protected effects and startup. Their exact
 request-ID replay returns that result; a changed payload refuses. A context must
 acknowledge its prior protected result before another operation executes, clearing
 the pending pointer without page-delivery proof. Lost startup recovers the same
-backend context. A protected request without a complete result remains uncertain;
-inspect its effects if recovery never obtains a completed result.
+backend context. A protected command commits its reservation, local effects and
+complete packet in one transaction, so a failed or interrupted one leaves nothing
+and its exact request can execute after repair.
 New canonical backend startups commit their local context, reading preparation
 and complete packet in one transaction. If that transaction fails, the new state
 rolls back. The client keeps its exact request and can execute it after repair;
 it never needs a replacement context or request ID. Once committed, the complete
 packet replays unchanged, including a returned partial or refusal outcome.
-Earlier packetless startup records still return
-`command_incomplete` and require administrator investigation, as do uncertain
-protected contributions. This does not release an incident or repeat a mutation.
+Packetless records written by an earlier release still return
+`command_incomplete` and require administrator investigation. This does not
+release an incident or repeat a mutation.
 Optional [update-check metadata](update-availability.md) remains in a separate
 host sidecar: a check or notice suppression can survive startup rollback.
 

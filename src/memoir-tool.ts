@@ -82,7 +82,7 @@ export class MemoirTool {
     let definitions=await this.definitions();
     if(!definitions.some(d=>d.name===name)||(name==='help'&&args.command!==undefined&&!definitions.some(d=>d.name===args.command)))definitions=await this.definitions(true);
     const commands=definitions.map(d=>d.name);
-    const unknown=()=>refusal('unknown_command',{message:'That command is not available on this connection. Use one of commands; the pages startup delivers explain them.',commands,teaching:page('help')});
+    const unknown=()=>unknownCommand(commands);
     const definition=definitions.find(d=>d.name===name);
     if(!definition)return unknown();
     if(name==='help'){
@@ -95,6 +95,14 @@ export class MemoirTool {
   }
 }
 
+export const unknownCommand=(commands:string[])=>refusal('unknown_command',{message:'That command is not available on this connection. Use one of commands; the pages startup delivers explain them.',commands,teaching:page('help')});
+/** A protected local command runs inside its delivery transaction: the same
+ * lookup and argument guidance as `call`, with nothing awaited. */
+export function localCommand(definitions:any[],name:string,args:any,execute:()=>any){
+  const definition=definitions.find(d=>d.name===name);
+  if(!definition)return unknownCommand([...definitions.map(d=>d.name),helpDefinition.name]);
+  return commandResult(name,definition,args,execute());
+}
 /** Keep argument-schema guidance identical for async commands and local startup. */
 export function commandResult(name:string,definition:any,args:any,result:any){
   if(!result?.isError)return result;

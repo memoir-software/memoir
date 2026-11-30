@@ -19,6 +19,12 @@ export function repeatableRead(input:CommandInput){
   return repeatableReads.has(input.command)||input.command==='unsent'&&!Object.hasOwn(args,'remove')||input.command==='held'&&!Object.hasOwn(args,'send')&&!Object.hasOwn(args,'discard');
 }
 
+/** A held wait only observes a batch: it credits no reading and the server
+ * retains no response for it. After a failed one a client has nothing to
+ * recover, and a fifty-second hold retried under an ordinary call's shorter
+ * deadline could never finish. */
+export function heldObservation(input:CommandInput){return input.command==='wait';}
+
 /** Maximum whole-page delivery advertised by the Memoir tool. */
 export const pageHeadroom=200_000;
 

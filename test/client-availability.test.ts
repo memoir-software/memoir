@@ -156,6 +156,57 @@ test('intentional wait retains its long deadline and the existing context serial
   assert.equal(error(await pending),'connection_timeout');assert.ok(signal!.aborted);
 });
 
+test('a wait that misses its deadline is not retained: later calls run as asked',async t=>{
+  // Reports of November 26 and 29, 2026: after one wait failed, every later
+  // call to that memoir retried the wait first under its own five-second
+  // deadline, which a fifty-second hold could never meet.
+  const healthy=peer(t,'Healthy'),client=new MemoirClient([{name:'healthy',backend:healthy.backend}]);
+  const c=context(await client.call({command:'startup'})),advance=clock(t),command=healthy.backend.command;
+  const sent:CommandRequest[]=[];
+  healthy.backend.command=async(request,s)=>{
+    sent.push(request);
+    return request.input.command==='wait'?new Promise<CommandPacket>(()=>{}):command(request,s);
+  };
+  const pending=client.call({command:'wait',context:c,arguments:{memoir:'healthy',batch:'b-fiction'}});
+  await nextTurn();await advance(clientTimeouts.waitMs);
+  const timedOut=await pending,message=JSON.parse(text(timedOut)).message;
+  assert.equal(error(timedOut),'connection_timeout');
+  assert.match(message,/^healthy did not answer this wait within the call's deadline\. A wait only observes a batch: nothing was changed or lost/);
+  assert.match(message,/Call wait again with the same batch to keep waiting, or sent to check it without waiting\. Your next call to healthy runs as asked\./);
+  assert.doesNotMatch(message,/retried first|recovers any pending result|fresh context/);
+  const read=await client.call({command:'read',context:c,arguments:{memoir:'healthy',page:'index'}});
+  assert.equal(read.isError,undefined,text(read));assert.match(text(read),/# healthy \/ index/);assert.doesNotMatch(text(read),/Retried|Recovered|has not run/);
+  const saved=await client.call({command:'contribute',context:c,arguments:{memoir:'healthy',text:'Fictional note after the wait.',sources:'own account'}});
+  assert.equal(saved.isError,undefined,text(saved));
+  assert.deepEqual(sent.map(r=>r.input.command),['wait','read','contribute'],'the failed wait was sent once and never again');
+  // A second wait is a new request: it is not confused with the first.
+  const again=client.call({command:'wait',context:c,arguments:{memoir:'healthy',batch:'b-fiction'}});
+  await nextTurn();await advance(clientTimeouts.waitMs);assert.equal(error(await again),'connection_timeout');
+  assert.notEqual(sent[3].requestId,sent[0].requestId);
+  assert.equal(healthy.engine.store.list('unsent_items')[0].data.items.length,1);
+});
+
+test('a wait retained by an earlier client release is dropped, while a retained contribution is still recovered first',async t=>{
+  const healthy=peer(t,'Healthy'),client=new MemoirClient([{name:'healthy',backend:healthy.backend}]);
+  const c=context(await client.call({command:'startup'})),command=healthy.backend.command;
+  const sent:CommandRequest[]=[];let lose=true;
+  healthy.backend.command=async(request,s)=>{
+    sent.push(request);const packet=await command(request,s);
+    if(request.input.command==='contribute'&&lose){lose=false;throw Error('connection_timeout');}
+    return packet;
+  };
+  const state=(client as any).contexts.get(c),backendContext=state.contexts.get('healthy');
+  state.inflight.set('healthy',{contract:await healthy.backend.contract(),alias:'healthy',received:[],requestId:'wait-from-earlier-release',input:{command:'wait',context:backendContext,arguments:{memoir:'healthy',batch:'b-fiction'}}});
+  const read=await client.call({command:'read',context:c,arguments:{memoir:'healthy',page:'index'}});
+  assert.equal(read.isError,undefined,text(read));assert.doesNotMatch(text(read),/Retried|has not run/);
+  assert.deepEqual(sent.map(r=>r.input.command),['read']);assert.equal(state.inflight.size,0);
+  // Unchanged: a protected request whose response was lost is recovered before new work, also by a wait.
+  assert.equal(error(await client.call({command:'contribute',context:c,arguments:{memoir:'healthy',text:'Fictional retained once.',sources:'own account'}})),'connection_timeout');
+  const recovered=await client.call({command:'wait',context:c,arguments:{memoir:'healthy',batch:'b-fiction'}});
+  assert.match(text(recovered),/Recovered the earlier contribute result from healthy\. The newly requested operation has not run/);
+  assert.deepEqual(sent.map(r=>r.input.command),['read','contribute','contribute']);assert.equal(sent[1].requestId,sent[2].requestId);
+  assert.equal(healthy.engine.store.list('unsent_items')[0].data.items.length,1);
+});
 
 test('an executing source request remains recoverable after timeout and an early recovery attempt',async t=>{
   const source=peer(t,'Source'),client=new MemoirClient([{name:'source',backend:source.backend}]);
