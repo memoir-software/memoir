@@ -247,7 +247,7 @@ An outside assistant MAY ask for a page together with its required pages. `read_
 
 *Why: canonical ancestors are mandatory whatever the reader thinks of them, so a reader that has already decided on a page gains nothing from one call per ancestor. The choice stays with the reader: a chain arrives together only on request, and reading one page at a time still lets it reconsider after each.*
 
-The teaching that names this command to outside readers MUST present the cost first: a plain `read` of a page whose preparation is missing delivers nothing and shows the total, `find` shows it for each match, and the command is offered as the step after the reader has seen that total. The withheld result itself does not name the command.
+The `reading` page, which startup delivers to every outside reader and which is where that reader learns this command, MUST present the cost first: a plain `read` of a page whose preparation is missing or changed delivers nothing and shows the total, `find` shows it for a match as stated above, and the command is offered as the step after the reader has seen that total. The `commands` catalogue only lists the command. The withheld result itself does not name it.
 
 *Why: a reader taught the command without that order calls it first for any page it did not walk to, and so pays for a chain whose size it never saw. Taught the cost first, it asks, reads the total, and then reads on, takes the pages together, or stops.*
 
