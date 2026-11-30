@@ -16,6 +16,7 @@ import {clientCallKey} from '../src/command-delivery.ts';
 import {workerTools} from '../src/runner.ts';
 import {MemoirError,row} from '../src/store.ts';
 import {proseLength,contentRevision} from '../src/pages.ts';
+import {encodeJson,refsCell} from '../src/content.ts';
 import {setup,worker,prepare,markdown} from './helpers.ts';
 
 const key=()=>crypto.randomUUID();
@@ -60,7 +61,13 @@ const reads=(e:Engine,page:string)=>e.store.list('page-day').filter(r=>r.parent=
 const delivered=(e:Engine,page:string)=>e.store.db.prepare("SELECT json_extract(data,'$.session') session FROM events WHERE type='page_delivered' AND json_extract(data,'$.page')=?").all(page).filter(r=>outsideSessions(e).has(String(r.session))).length;
 /** What a delivery leaves for each page: credits, counted reads and delivery events. */
 const counts=(e:Engine,pages:string[])=>({credits:credits(e,pages),reads:pages.map(page=>reads(e,page)),delivered:pages.map(page=>delivered(e,page))});
-const none={credits:[0,0,0],reads:[0,0,0],delivered:[0,0,0]};
+const none={credits:[0,0,0],reads:[0,0,0],delivered:[0,0,0]},once={credits:[1,1,1],reads:[1,1,1],delivered:[1,1,1]};
+const tooLarge='These pages together are too large for one result, so none was delivered; read them one at a time.';
+/** A retained page larger than one result leaves room for. */
+function oversize(e:Engine,page:string) {
+  const p=e.store.get(page)!;p.data.body+='\n\n'+'Fictional retained detail. '.repeat(8000);p.data.revision=contentRevision(p.data);e.store.put(p);
+  assert.ok(proseLength(p.data.body)>pageHeadroom-8192);
+}
 
 test('an outside withheld read keeps each missing page\'s size, the page it prepares and the total still to deliver',t=>{
   const f=fixture(t),{e,m,labels,shipping,size}=f,o=outside(e,f.reader.token);
@@ -196,19 +203,30 @@ test('a parent changed since the target was read is delivered again before the t
 });
 
 test('pages too large for one result deliver nothing: the plain read\'s list, its sizes and one sentence',t=>{
-  const f=fixture(t),{e,m,labels,shipping,size}=f,o=outside(e,f.reader.token);
-  // A retained oversized parent: larger than one result leaves room for.
-  const parent=e.store.get(labels)!;parent.data.body+='\n\n'+'Fictional retained detail. '.repeat(8000);parent.data.revision=contentRevision(parent.data);e.store.put(parent);
-  assert.ok(size(labels)>pageHeadroom-8192);
-  const before=[credits(e,[m.index,labels,shipping]),reads(e,m.index),delivered(e,m.index)];
+  const f=fixture(t),{e,m,labels,shipping,size}=f,o=outside(e,f.reader.token),pages=[m.index,labels,shipping];
+  oversize(e,labels);
   const plain=json(o.call('read',{page:'shipping'})),answer=o.call('read_with_preparation',{page:'shipping'});
   assert.equal(answer.isError,undefined);
   const {message,...rest}=json(answer);
   assert.deepEqual(rest,plain);assert.equal(rest.remainingDelivery.proseCharacters,size(m.index)+size(labels)+size(shipping));
-  assert.equal(message,'These pages together are too large for one result, so none was delivered; read them one at a time.');
-  assert.deepEqual([credits(e,[m.index,labels,shipping]),reads(e,m.index),delivered(e,m.index)],before,'no credit, usage row or event survives');
+  assert.equal(message,tooLarge);
+  assert.deepEqual(counts(e,pages),none,'no credit, usage row or event survives for any of the pages');
   // One at a time still works, including the oversized page itself.
   for(const page of ['index','labels','shipping'])assert.equal(o.call('read',{page}).isError,undefined);
+  assert.deepEqual(counts(e,pages),once);
+});
+
+test('a page with nothing left to prepare is delivered whatever its size, as its plain read delivers it',t=>{
+  const f=fixture(t),{e,m,labels,shipping}=f,o=outside(e,f.reader.token);
+  oversize(e,labels);
+  const [,alone]=['index','labels'].map(page=>text(o.call('read',{page})));
+  // The size check is for pages delivered together. Asked for by itself, the oversized page is one ordinary read.
+  const lone=o.call('read_with_preparation',{page:'labels'});
+  assert.equal(lone.isError,undefined);assert.equal(text(lone),`Requested read: read({"memoir":"memoir","page":"labels"})\n\n${alone}`);
+  assert.deepEqual(counts(e,[m.index,labels,shipping]),{credits:[1,1,0],reads:[1,2,0],delivered:[1,2,0]});
+  // The same page as a parent still to deliver is too large to arrive with its child.
+  const other=outside(e,f.reader.token);other.call('read',{page:'index'});
+  assert.equal(json(other.call('read_with_preparation',{page:'shipping'})).message,tooLarge);
 });
 
 test('read_with_preparation refuses system pages and offers its exact arguments and teaching page',async t=>{
@@ -339,4 +357,77 @@ test('a bundle that meets a corrupt published path stops service exactly as a pl
   assert.equal(read.ownerNotices,1);assert.equal(read.events,1);assert.deepEqual(read.delivered,none);
   assert.equal(read.answer.isError,true);assert.equal(json(read.answer).error,'memoir_unavailable');assert.deepEqual(read.next,{refused:'memoir_unavailable'});
   assert.deepEqual(bundle,read,'the same halt row, incident, answer and refusal of the next read');
+});
+
+test('through the command API a bundle refused while loading undoes the pages before it, and a resend receives that refusal',async t=>{
+  const f=fixture(t),{e,m,labels,shipping}=f,d=await direct(e,f.reader.token),pages=[m.index,labels,shipping];
+  // The second inner read delivers its page and then answers withheld, as it would had preparation changed since the plan.
+  const original=e.read.bind(e);let inner=0;
+  const mock=t.mock.method(e,'read',(token:string,page:string,names?:Record<string,string>)=>{
+    const result=original(token,page,names);return ++inner===2?{status:'withheld',missing:[],nextRead:{},remainingDelivery:{pages:0,proseCharacters:0}}:result;});
+  const refused=await d.send('bundle','start','read_with_preparation','shipping');
+  assert.equal(refused.result.isError,true);assert.equal(inner,2,'two pages had been delivered inside the command\'s transaction');
+  assert.deepEqual(json(refused.result),{error:'preparation_changed',message:'Preparation changed while loading. Nothing was delivered; read the pages one at a time.'});
+  assert.deepEqual(counts(e,pages),none,'no credit, usage row or event survives for any page');
+  // The refusal is the protected call's retained answer: the same request receives it again and reads nothing.
+  assert.deepEqual(await d.resend('bundle','start','read_with_preparation','shipping'),received(refused));
+  mock.mock.restore();assert.equal(inner,2);assert.deepEqual(counts(e,pages),none);
+  // Asked again as a new request, the pages arrive together and are credited once.
+  const again=await d.send('again','bundle','read_with_preparation','shipping');
+  assert.match(text(again.result),/# memoir \/ index[\s\S]*# memoir \/ labels[\s\S]*# memoir \/ shipping/);assert.deepEqual(counts(e,pages),once);
+});
+
+test('through the command API pages too large for one result leave only the retained answer, which a resend receives',async t=>{
+  const f=fixture(t),{e,m,labels,shipping}=f,d=await direct(e,f.reader.token),pages=[m.index,labels,shipping];
+  oversize(e,labels);
+  const withheld=json((await d.send('plain','start','read','shipping')).result);
+  const rows=()=>['events','credits','receipts','config'].map(table=>Number(e.store.db.prepare(`SELECT COUNT(*) n FROM ${table}`).get()!.n));
+  const records=()=>e.store.db.prepare('SELECT id,kind FROM records').all().map(r=>[String(r.id),String(r.kind)]);
+  const before=rows(),known=new Set(records().map(([id])=>id));
+  const answer=await d.send('bundle','start','read_with_preparation','shipping'),{message,...rest}=json(answer.result);
+  assert.equal(answer.result.isError,undefined);assert.deepEqual(rest,withheld);assert.equal(message,tooLarge);
+  assert.deepEqual(counts(e,pages),none,'the reads made inside the command\'s transaction are undone for every page');
+  // Nothing else was written: only the protected call's row, with its answer, and the context's pointer to it.
+  assert.deepEqual(rows(),before);assert.deepEqual(records().filter(([id])=>!known.has(id)).map(([,kind])=>kind).sort(),['client-call','client-pending']);
+  assert.equal(e.store.list('client-call').filter(r=>r.data.command==='read_with_preparation'&&r.data.packet).length,1);
+  assert.deepEqual(await d.resend('bundle','start','read_with_preparation','shipping'),received(answer));
+  assert.deepEqual(counts(e,pages),none);
+  // One at a time still works, including the oversized page itself.
+  for(const [i,page] of ['index','labels','shipping'].entries())assert.equal((await d.send(`read-${i}`,'bundle','read',page)).result.isError,undefined);
+  assert.deepEqual(counts(e,pages),once);
+});
+
+test('a bundle answer lost in transit: the client resends the same request and the pages arrive once',async t=>{
+  const f=fixture(t),{e,m,labels,shipping}=f,s=served(f),pages=[m.index,labels,shipping];let lose=true;
+  // The server runs the bundle and commits; its answer never reaches the client.
+  const backend:CommandBackend={...s.backend,command:async request=>{
+    const packet=await s.backend.command(request);
+    if(lose&&request.input.command==='read_with_preparation'){lose=false;throw Error('connection_unavailable');}
+    return packet;}};
+  const client=new MemoirClient([{name:'memoir',backend}]),c=contextOf(await client.call({command:'startup',arguments:{indexes:false}}));
+  const lost=await client.call({command:'read_with_preparation',context:c,arguments:{memoir:'memoir',page:'shipping'}});
+  assert.equal(lost.isError,true);assert.equal(json(lost).error,'connection_unavailable');assert.doesNotMatch(text(lost),/# memoir \//);
+  assert.deepEqual(counts(e,pages),once,'the server had read and credited every page');
+  // Whatever the assistant asks next, the client first recovers the pages its context was credited for.
+  const next=text(await client.call({command:'read',context:c,arguments:{memoir:'memoir',page:'shipping'}}));
+  assert.deepEqual([...next.matchAll(/^(\w+) read: read\((.+)\)$/gm)].map(match=>[match[1],JSON.parse(match[2]).page]),[['Preparation','index'],['Preparation','labels'],['Requested','shipping']]);
+  assert.match(next,/# memoir \/ index[\s\S]*# memoir \/ labels[\s\S]*# memoir \/ shipping[\s\S]*Recovered the earlier read_with_preparation result from memoir\. The newly requested operation has not run/);
+  assert.deepEqual(counts(e,pages),once,'the resend replayed the stored answer: nothing was read twice, and the new read did not run');
+  const sent=s.requests.filter(r=>r.input.command==='read_with_preparation').map(r=>r.requestId);
+  assert.equal(sent.length,2);assert.equal(sent[0],sent[1],'the client resent the same request ID');
+  assert.equal(s.requests.filter(r=>r.input.command==='read').length,0);
+});
+
+test('an update notice leads a bundle once, is replayed with it and is not told again',async t=>{
+  const f=fixture(t),{e}=f,d=await direct(e,f.reader.token);
+  // A release revised teaching this context read at startup.
+  const p=e.store.get('sys_external')!;p.data.body+=' Updated role teaching.';p.data.revision=contentRevision(p.data);
+  e.store.updateCorpus(()=>{const {json,refs}=encodeJson(e.store.db,p.data);e.store.db.prepare('UPDATE records SET state=?,data=?,refs=? WHERE id=?').run(p.state,json,refsCell(refs),p.id);e.store.generation++;});
+  const first=await d.send('bundle','start','read_with_preparation','shipping'),body=text(first.result);
+  assert.match(body,/^Memoir was updated since [^\n]*\[\[system:external\]\]\.\n\nPreparation read: read\(\{"memoir":"memoir","page":"index"\}\)\n\n# memoir \/ index/);
+  assert.equal(body.split('Memoir was updated').length-1,1,'one notice for the result, not one for each page');
+  assert.match(body,/# memoir \/ labels[\s\S]*Requested read: read\(\{"memoir":"memoir","page":"shipping"\}\)\n\n# memoir \/ shipping/);
+  assert.deepEqual(await d.resend('bundle','start','read_with_preparation','shipping'),received(first),'a resend receives the notice with the pages');
+  const next=await d.send('after','bundle','read','shipping');
+  assert.equal(next.result.isError,undefined);assert.doesNotMatch(text(next.result),/Memoir was updated/);
 });
