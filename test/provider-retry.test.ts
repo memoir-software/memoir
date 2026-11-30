@@ -6,14 +6,14 @@ import {openUnitEngine} from '../src/unit.ts';
 import {setupUnit} from './native-helpers.ts';
 import type {Dispatcher} from '../src/dispatcher.ts';
 import {accountMonitor} from '../src/account-monitor.ts';
-import {temporaryProviderFailure,nextProviderRetry,TEMPORARY_HTTP_STATUSES} from '../src/provider-retry.ts';
+import {temporaryProviderFailure,knownProviderFailure,nextProviderRetry,visibleRecovery,TEMPORARY_HTTP_STATUSES,PROVIDER_RECOVERY_MS,VISIBLE_RECOVERY_ATTEMPT,type ProviderRetry} from '../src/provider-retry.ts';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {accessToken,listModels,writeProtected} from '../src/chatgpt-auth.ts';
 import {AuthUnavailable,CatalogUnavailable} from '../src/connection-error.ts';
 import {attachFixtureResources,runWorker,fixtureScribe,dispatcher,holding} from './helpers.ts';
-import type {InferenceStream} from '../src/inference-attempt.ts';
+import type {AttemptFact,InferenceStream} from '../src/inference-attempt.ts';
 import {modelInputEvent} from '../src/model-input.ts';
 import {createModels} from '@earendil-works/pi-ai';
 import {openaiProvider} from '@earendil-works/pi-ai/providers/openai';
@@ -43,6 +43,93 @@ test('classification separates ordinary overload from abort, auth and ambiguous 
  assert.equal(temporaryProviderFailure(m,[]),false);
  let previous;const at='2026-01-01T00:00:00.000Z';
  for(const delay of [30000,60000,120000,240000,300000,300000]){previous=nextProviderRetry(at,previous);assert.equal(Date.parse(previous.nextRetryAt)-Date.parse(at),delay);}
+});
+
+// Decided by Sébastien Martin on November 30, 2026: a request that got no
+// answer from the provider is retried whatever its network error, within the
+// ordinary thirty-minute window (docs/provider-recovery.md).
+test('a request the provider never answered is temporary whatever the network error; an answer, a verdict or a diagnosis is classified as before',()=>{
+ const m={...failure(),errorMessage:'Connection error.'};
+ const route:AttemptFact[]=[{type:'subscription_route'},{type:'transport_invoked'}];
+ const terminal:AttemptFact={type:'terminal',event:'error',usagePresent:false,errorCode:null};
+ for(const rejected of [{type:'transport_rejected',name:'TypeError',code:'EPIPE'},{type:'transport_rejected',name:'TypeError',code:'EHOSTDOWN'},
+  {type:'transport_rejected',name:'TypeError'},{type:'transport_rejected',name:'AbortError'},{type:'transport_rejected'}] as AttemptFact[]){
+  const name=JSON.stringify(rejected);
+  for(const facts of [[...route,rejected],[rejected]]){
+   assert.equal(temporaryProviderFailure(m,facts),true,name);assert.equal(knownProviderFailure(m,facts),true,name);
+   // Migration of a retained hold reads the facts without the response.
+   assert.equal(knownProviderFailure(undefined,facts),true,name);
+   // The error's own text decides nothing here; only an explicit diagnosis does (below).
+   assert.equal(temporaryProviderFailure({...m,errorMessage:'Unexpected EOF'},facts),true,name);
+  }
+  // Anything the provider did say is its answer: this rule adds nothing to
+  // a response of any status or to a terminal stream event.
+  for(const status of [200,400,404,409])for(const facts of [[...route,rejected,{type:'http_response',status}],[...route,{type:'http_response',status},{type:'stream_open'},rejected]] as AttemptFact[][]){
+   assert.equal(temporaryProviderFailure(m,facts),false,`${name} ${status}`);
+   assert.equal(knownProviderFailure(undefined,facts),false,`${name} ${status}`);
+  }
+  assert.equal(temporaryProviderFailure(m,[...route,rejected,terminal]),false,name);assert.equal(knownProviderFailure(undefined,[...route,rejected,terminal]),false,name);
+  // A temporary status stays temporary by its own rule, and an identity verdict stays a known lasting failure.
+  assert.equal(temporaryProviderFailure(m,[...route,rejected,{type:'http_response',status:503}]),true,name);
+  for(const status of [401,403]){
+   const facts:AttemptFact[]=[...route,rejected,{type:'http_response',status}];
+   assert.equal(temporaryProviderFailure(m,facts),false,`${name} ${status}`);assert.equal(knownProviderFailure(m,facts),true,`${name} ${status}`);
+  }
+  // An explicit quota, billing, identity or permission diagnosis wins: held, and known.
+  for(const errorMessage of ['insufficient_quota','You exceeded your current quota.','Billing hard limit reached.','Invalid API key','Permission denied','connection_auth_failed']){
+   assert.equal(temporaryProviderFailure({...m,errorMessage},[...route,rejected]),false,`${name} ${errorMessage}`);
+   assert.equal(knownProviderFailure({...m,errorMessage},[...route,rejected]),true,`${name} ${errorMessage}`);
+  }
+  // A stopped session is not a failed request.
+  assert.equal(temporaryProviderFailure({...m,stopReason:'aborted'},[...route,rejected]),false,name);
+ }
+ // No fact from the fetch boundary: an error's text alone never makes a network failure.
+ for(const errorMessage of ['Connection error.','fetch failed','EPIPE','TypeError: fetch failed (cause: EPIPE)'])for(const facts of [[],route,[{type:'subscription_route'}]] as AttemptFact[][]){
+  assert.equal(temporaryProviderFailure({...m,errorMessage},facts),false,errorMessage);
+  assert.equal(knownProviderFailure({...m,errorMessage},facts),false,errorMessage);assert.equal(knownProviderFailure(undefined,facts),false,errorMessage);
+ }
+});
+
+test('a recovery is shown from its second failure as one aggregate, and a stale record shows nothing',()=>{
+ const start=Date.parse('2026-01-01T00:00:00.000Z'),at=(ms:number)=>new Date(start+ms).toISOString(),minutes=(n:number)=>n*60000;
+ assert.equal(VISIBLE_RECOVERY_ATTEMPT,2);
+ assert.equal(visibleRecovery([],at(0)),null);assert.equal(visibleRecovery([undefined,undefined],at(0)),null);
+ // The first failure and the wait for its first retry stay quiet, and so does that retry while it is made.
+ const first=nextProviderRetry(at(0));
+ for(const now of [0,29999,30000,minutes(5)])assert.equal(visibleRecovery([first],at(now)),null,String(now));
+ // The first retry failed too: shown with the start of the recovery, the attempt and the pending retry time.
+ const second=nextProviderRetry(at(30000),first);
+ assert.deepEqual(second,{attempt:2,at:at(30000),startedAt:at(0),nextRetryAt:at(90000)});
+ assert.deepEqual(visibleRecovery([second],at(30000)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
+ assert.deepEqual(visibleRecovery([second],at(89999)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
+ // Its time has passed: the retry is being made or waits for a slot. Still shown, without a time, while the window is open.
+ assert.deepEqual(visibleRecovery([second],at(90000)),{since:at(0),attempt:2});
+ assert.deepEqual(visibleRecovery([second],at(PROVIDER_RECOVERY_MS-1)),{since:at(0),attempt:2});
+ // Past its window with its retry time passed, nothing is trying: an idle memoir shows no old recovery.
+ assert.equal(visibleRecovery([second],at(PROVIDER_RECOVERY_MS)),null);assert.equal(visibleRecovery([second],at(minutes(600))),null);
+ // The last retry of a window is scheduled at its end and shown until then.
+ const last=nextProviderRetry(at(minutes(27.5)),{...second,attempt:8,at:at(minutes(22.5)),nextRetryAt:at(minutes(27.5))});
+ assert.equal(last.nextRetryAt,at(PROVIDER_RECOVERY_MS));
+ assert.deepEqual(visibleRecovery([last],at(PROVIDER_RECOVERY_MS-1)),{since:at(0),attempt:9,nextRetryAt:at(PROVIDER_RECOVERY_MS)});
+ assert.equal(visibleRecovery([last],at(PROVIDER_RECOVERY_MS)),null);
+ // Suspended time extends the window, as it does for exhaustion.
+ const slept:ProviderRetry={...second,suspendedMs:minutes(16)};
+ assert.deepEqual(visibleRecovery([slept],at(PROVIDER_RECOVERY_MS+minutes(16)-1)),{since:at(0),attempt:2});
+ assert.equal(visibleRecovery([slept],at(PROVIDER_RECOVERY_MS+minutes(16))),null);
+ // A record without `startedAt` began at its own failure.
+ assert.deepEqual(visibleRecovery([{attempt:2,at:at(5000),nextRetryAt:at(65000)}],at(6000)),{since:at(5000),attempt:2,nextRetryAt:at(65000)});
+ // Several recoveries are one entry: the earliest start, the highest attempt
+ // and the earliest retry time still ahead. Quiet and stale records add nothing.
+ const o1=nextProviderRetry(at(10000)),o2=nextProviderRetry(at(40000),o1),o3=nextProviderRetry(at(100000),o2);
+ assert.deepEqual(o3,{attempt:3,at:at(100000),startedAt:at(10000),nextRetryAt:at(220000)});
+ const earlier:ProviderRetry={attempt:1,at:at(-minutes(1)),startedAt:at(-minutes(1)),nextRetryAt:at(-30000)};
+ const stale:ProviderRetry={attempt:7,at:at(-minutes(60)),startedAt:at(-minutes(80)),nextRetryAt:at(-minutes(55))};
+ assert.deepEqual(visibleRecovery([undefined,o2,earlier,second,stale,o1],at(50000)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
+ assert.deepEqual(visibleRecovery([o3,second],at(110000)),{since:at(0),attempt:3,nextRetryAt:at(220000)});
+ assert.deepEqual(visibleRecovery([second,o3],at(220000)),{since:at(0),attempt:3});
+ // The older recovery has gone stale; the younger one is still under way.
+ assert.deepEqual(visibleRecovery([second,o3],at(PROVIDER_RECOVERY_MS)),{since:at(10000),attempt:3});
+ assert.equal(visibleRecovery([second,o3],at(PROVIDER_RECOVERY_MS+10000)),null);
 });
 
 test('an observed socket interruption retries only an open nonterminal Responses call',()=>{
@@ -126,6 +213,10 @@ test('durable same-run retry waits across restart, backs off shared resource, re
   t.mock.timers.tick(1);await supervisor.idle();assert.equal(calls,2);
   assert.equal(e.store.get(run)!.data.providerRetry.attempt,2);
   assert.equal(e.store.get(run)!.data.providerRetry.nextRetryAt,'2026-01-01T00:01:30.000Z');
+  // The first retry failed too: from now on the monitor shows the recovery, once, for the run and its shared resource.
+  const recovering=(accountMonitor(e,f.a.token,{view:'open'}) as any).processingHealth;
+  assert.equal(recovering.state,'retry_scheduled');
+  assert.deepEqual(recovering.problems,[{scope:'provider_recovery',state:'retry_scheduled',since:'2026-01-01T00:00:00.000Z',attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'}]);
   const sent=e.store.db.prepare("SELECT * FROM events WHERE subject=? AND type='model_request' ORDER BY seq").all(task).map(ev=>modelInputEvent(e.store.db,{...ev,data:JSON.parse(String(ev.data))} as any).messages);
   assert.equal(sent.length,2);assert.deepEqual(sent[1]!.slice(0,sent[0]!.length),sent[0],'the retry continues the same conversation');
   supervisor.dispose();supervisor=undefined;

@@ -68,9 +68,12 @@ function assertEditorCycle(p:LocalProcessing,f:Awaited<ReturnType<typeof editorC
   recordEvidence('editor-cycle.json',{tasks,reviews,verdicts,publications,freezes:e.store.list('freeze'),batches,runs,summary:p.summary()});
 }
 
-// Before any session, a peer's refresh outlasting the wait is a temporary
-// catalog failure with the shared retry; the other failures stop processing.
-for(const [failure,code] of [['lock',null],['catalog','connection_catalog_failed'],['model','connection_model_unavailable'],['unknown','processing_error']] as const){
+// Before any session, a peer's refresh outlasting the wait and a catalog
+// request the provider never answered (whatever the network error, decided
+// November 30, 2026) are temporary catalog failures with the shared retry.
+// The other failures stop processing: `catalog` is an answer Memoir does not
+// understand.
+for(const [failure,code] of [['lock',null],['unanswered',null],['catalog','connection_catalog_failed'],['model','connection_model_unavailable'],['unknown','processing_error']] as const){
  test(`pre-session ${failure} failure keeps pending work and exposes only a safe code`,async t=>{
   const {dir}=fixture();await intake(dir);
   const root=mkdtempSync(join(tmpdir(),'memoir-fake-connection-')),directory=join(root,'chatgpt');mkdirSync(directory);
@@ -79,7 +82,7 @@ for(const [failure,code] of [['lock',null],['catalog','connection_catalog_failed
   // A young lock of another host's live refresh, which this host cannot check.
   const lock=join(directory,'auth.lock'),holder=JSON.stringify({pid:1,host:'fictional-other-host',purpose:'refresh'});
   if(failure==='lock'){writeFileSync(lock,holder);const wait=authLockLimits.waitMs;authLockLimits.waitMs=300;t.after(()=>{authLockLimits.waitMs=wait;});}
-  let fetches=0;t.mock.method(globalThis,'fetch',async()=>{fetches++;if(failure==='lock')assert.fail('Locked startup must not fetch.');if(failure==='catalog')throw new Error('FAKE-PROVIDER-SECRET '+directory);return Response.json({models:[]});});
+  let fetches=0;t.mock.method(globalThis,'fetch',async()=>{fetches++;if(failure==='lock')assert.fail('Locked startup must not fetch.');if(failure==='unanswered')throw new Error('FAKE-PROVIDER-SECRET '+directory);if(failure==='catalog')return new Response('FAKE-PROVIDER-SECRET '+directory,{status:400});return Response.json({models:[]});});
   const runtime=parseRuntimeConfig(JSON.parse(readFileSync(new URL('../runtime.json',import.meta.url),'utf8'))),connections=localConnections(runtime,root,createModels());
   if(failure==='unknown')connections.set(runtime.workloads.scribe.connection,{resolve:async()=>{throw Object.assign(new Error('FAKE-PROVIDER-SECRET '+directory),{code:'FAKE-UNTRUSTED-CODE'});}});
   // Two turns let the dispatcher start both scribes before the first failure stops it.
@@ -87,18 +90,21 @@ for(const [failure,code] of [['lock',null],['catalog','connection_catalog_failed
   try{
    const sessions=p.engine.store.list('session');const result=await p.drain();
    const tasks=p.engine.store.list('task');assert.equal(tasks.length,2);assert.ok(tasks.every(task=>task.state==='pending'&&!task.data.activeSession));
-   if(failure==='lock'){assert.equal(result.reason,'drained');assert.deepEqual(result.errors,[]);assert.ok(p.engine.resource(fixtureConfig.resource)!.data.providerRetry);}
+   const temporary=failure==='lock'||failure==='unanswered';
+   if(temporary){assert.equal(result.reason,'drained');assert.deepEqual(result.errors,[]);assert.equal(p.engine.resource(fixtureConfig.resource)!.data.providerRetry.attempt,1);}
    else if(failure==='unknown'){assert.equal(result.reason,'error');assert.ok(result.errors.length>0);assert.ok(result.errors.every(e=>e.code===code));}
    else{assert.equal(result.reason,'drained');assert.deepEqual(result.errors,[]);}
    assert.equal(result.calls,0);assert.equal(p.engine.store.list('runner').length,0);assert.deepEqual(p.engine.store.list('session'),sessions);
    assert.equal(p.engine.store.list('publication').length,0);
    const incidents=p.engine.store.list('incident',{state:'active'});
-   if(failure==='lock'){assert.equal(incidents.length,0);assert.equal(memoirAvailability(p.engine.store),null);}
+   if(temporary){assert.equal(incidents.length,0);assert.equal(memoirAvailability(p.engine.store),null);}
    else{assert.ok(incidents.length>0);assert.equal(memoirAvailability(p.engine.store)?.state,failure==='model'?'processing_paused':'unavailable');
     assert.ok(incidents.every(i=>i.data.code===(failure==='unknown'?'unexpected_error':code)));}
    const evidence=JSON.stringify(result)+JSON.stringify(p.engine.store.db.prepare('SELECT data FROM records').all())+JSON.stringify(p.engine.store.db.prepare('SELECT data FROM events').all());
    for(const secret of ['FAKE-',directory])assert.ok(!evidence.includes(secret));
    if(failure==='lock'){assert.equal(fetches,0);assert.equal(readFileSync(lock,'utf8'),holder);}
+   // Both scribes shared one catalog request, and nothing asked again before the retry time.
+   if(failure==='unanswered')assert.equal(fetches,1);
   }finally{await p.close();}
  });
 }

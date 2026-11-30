@@ -54,11 +54,18 @@ test('different credential directories refresh independently while one is held',
  try{assert.equal(await accessToken(two.directory),'FAKE-NEW-ACCESS');assert.equal(calls,2);}finally{release.release();await pending;}
 });
 
-test('shared failed refresh preserves credentials, sanitizes errors and permits a later explicit caller',async t=>{
+// An unanswered token request is temporary whatever its error (decided
+// November 30, 2026); a refusal the identity origin did send still needs sign-in.
+for(const [failure,code] of [['unanswered','connection_auth_unavailable'],['refused','connection_auth_failed']] as const)
+test(`shared ${failure} refresh preserves credentials, sanitizes errors and permits a later explicit caller`,async t=>{
  const {directory}=fixture(t),path=join(directory,'profile.json'),before=readFileSync(path),entered=gate(),release=gate();let calls=0;
- t.mock.method(globalThis,'fetch',async()=>{calls++;if(calls===1){entered.release();await release.promise;throw new Error('sensitive-provider-body FAKE-REFRESH-SECRET '+directory);}return refresh();});
+ const secret='sensitive-provider-body FAKE-REFRESH-SECRET '+directory;
+ t.mock.method(globalThis,'fetch',async()=>{calls++;if(calls===1){entered.release();await release.promise;if(failure==='refused')return new Response(secret,{status:400});throw new Error(secret);}return refresh();});
  const first=accessToken(directory);await entered.promise;const second=accessToken(directory);const results=Promise.allSettled([first,second]);release.release();
- for(const result of await results){assert.equal(result.status,'rejected');if(result.status==='rejected')safeFailure(result.reason,'connection_auth_failed',directory);}
+ for(const result of await results){assert.equal(result.status,'rejected');if(result.status==='rejected'){
+  safeFailure(result.reason,code,directory);assert.equal(result.reason instanceof AuthUnavailable,failure==='unanswered');
+  if(result.reason instanceof AuthUnavailable){assert.equal(result.reason.status,null);assert.equal(result.reason.retryAfterMs,0);}
+ }}
  assert.equal(calls,1);assert.deepEqual(readFileSync(path),before);assert.equal(existsSync(join(directory,'auth.lock')),false);
  assert.equal(await accessToken(directory),'FAKE-NEW-ACCESS');assert.equal(calls,2);
 });
@@ -100,6 +107,49 @@ test('signing-key fetch the identity origin never answered is temporary; a bad s
  t.mock.method(globalThis,'fetch',identity(()=>Response.json({keys:[jwk]})));
  await assert.rejects(accessToken(directory),error=>!(error instanceof AuthUnavailable)&&safeFailure(error,'connection_auth_failed',directory));
  assert.deepEqual(readFileSync(path),before);
+});
+
+// Decided by Sébastien Martin on November 30, 2026: a request that got no
+// answer is no verdict, whatever the network error was.
+test('a refresh whose token, identity-configuration or signing-key request got no response is temporary whatever the error; every answer keeps its verdict',async t=>{
+ const {directory}=fixture(t),path=join(directory,'profile.json'),before=readFileSync(path);
+ const {publicKey,privateKey}=await generateKeyPair('RS256'),jwk={...await exportJWK(publicKey),kid:'fake-key'};
+ const idToken=await new SignJWT({}).setProtectedHeader({alg:'RS256',kid:'fake-key'}).setIssuer('https://auth.openai.com').setAudience('fake-client').setSubject('fake-person').setExpirationTime('5m').sign(privateKey);
+ const stages=['token','configuration','keys'] as const;
+ /** A whole valid refresh, except that `stage` answers with `at()`. */
+ const identity=(stage:typeof stages[number]|null,at:()=>Response)=>async(input:any)=>{
+  const url=String(input),here=url.endsWith('/oauth/token')?'token':url.endsWith('/.well-known/openid-configuration')?'configuration':'keys';
+  if(here===stage)return at();
+  if(here==='token')return Response.json({access_token:'FAKE-NEW-ACCESS',refresh_token:'FAKE-NEW-REFRESH',expires_in:3600,id_token:idToken});
+  if(here==='configuration')return Response.json({issuer:'https://auth.openai.com',jwks_uri:'https://auth.openai.com/fake-jwks'});
+  assert.equal(url,'https://auth.openai.com/fake-jwks');return Response.json({keys:[jwk]});
+ };
+ const unanswered=[()=>new TypeError('fetch failed',{cause:{code:'EPIPE'}}),()=>new TypeError('fetch failed',{cause:{code:'EHOSTDOWN'}}),()=>new TypeError('fetch failed'),
+  ()=>Object.assign(new Error('stop'),{name:'AbortError'}),()=>new Error('sensitive-provider-body invalid_grant unauthorized '+directory)];
+ for(const stage of stages)for(const error of unanswered){
+  const mock=t.mock.method(globalThis,'fetch',identity(stage,()=>{throw error();}));
+  await assert.rejects(accessToken(directory),e=>e instanceof AuthUnavailable&&e.status===null&&e.retryAfterMs===0&&safeFailure(e,'connection_auth_unavailable',directory),`${stage} ${error()}`);
+  // The catalog route reports it as its temporary failure, never a sign-in problem.
+  await assert.rejects(listModels(directory),(e:unknown)=>e instanceof CatalogUnavailable&&e.status===null,`${stage} ${error()}`);mock.mock.restore();
+  assert.deepEqual(readFileSync(path),before);assert.equal(existsSync(join(directory,'auth.lock')),false);
+ }
+ // What the identity origin did answer keeps its old handling at every stage:
+ // a refusal, a success that is not JSON, and a body cut after the headers
+ // with an error on no list.
+ const cut=()=>new Response(new ReadableStream({start(c){c.error(new TypeError('fetch failed',{cause:{code:'EPIPE'}}));}}));
+ for(const stage of stages)for(const answer of [()=>new Response('sensitive-provider-body',{status:401}),()=>new Response('sensitive-provider-body',{status:403}),()=>new Response('sensitive-provider-body not json'),cut]){
+  const mock=t.mock.method(globalThis,'fetch',identity(stage,answer));
+  await assert.rejects(accessToken(directory),e=>!(e instanceof AuthUnavailable)&&safeFailure(e,'connection_auth_failed',directory),stage);
+  await assert.rejects(listModels(directory),(e:unknown)=>e instanceof ConnectionError&&!(e instanceof CatalogUnavailable)&&e.code==='connection_auth_failed',stage);mock.mock.restore();
+  assert.deepEqual(readFileSync(path),before);assert.equal(existsSync(join(directory,'auth.lock')),false);
+ }
+ // An identity configuration that names another issuer is a verdict too.
+ const mock=t.mock.method(globalThis,'fetch',identity('configuration',()=>Response.json({issuer:'https://fictional.invalid',jwks_uri:'https://auth.openai.com/fake-jwks'})));
+ await assert.rejects(accessToken(directory),e=>!(e instanceof AuthUnavailable)&&safeFailure(e,'connection_auth_failed',directory));mock.mock.restore();
+ assert.deepEqual(readFileSync(path),before);
+ // The same fixture with every request answered refreshes: the stages above were reached.
+ t.mock.method(globalThis,'fetch',identity(null,()=>assert.fail('unused')));
+ assert.equal(await accessToken(directory),'FAKE-NEW-ACCESS');
 });
 
 test('identity origin Retry-After in seconds or as an HTTP date travels with the temporary refresh failure',async t=>{
@@ -179,7 +229,8 @@ test('catalog transport and selected-model capabilities have safe distinct codes
  const {root,directory}=fixture(t);writeProtected(join(directory,'profile.json'),profile(Date.now()+3600000));const c=runtime(),connections=localConnections(c,root,createModels());
  let mode='transport';
  t.mock.method(globalThis,'fetch',async()=>{if(mode==='transport')throw new Error('sensitive-provider-body FAKE-ACCESS-SECRET '+directory);return Response.json({models:mode==='unavailable'?[]:[{slug:'fictional-unsupported',display_name:'Fictional unsupported',visibility:'list'}]});});
- await assert.rejects(resolveInference(c,'scribe',connections),error=>safeFailure(error,'connection_catalog_failed',directory));
+ // An unanswered catalog request carries the catalog code as its temporary kind.
+ await assert.rejects(resolveInference(c,'scribe',connections),error=>error instanceof CatalogUnavailable&&safeFailure(error,'connection_catalog_failed',directory));
  mode='unavailable';await assert.rejects(resolveInference(c,'scribe',connections),error=>safeFailure(error,'connection_model_unavailable',directory));
  mode='unsupported';c.workloads.scribe.model='fictional-unsupported';await assert.rejects(resolveInference(c,'scribe',connections),error=>safeFailure(error,'connection_model_unsupported',directory));
 });

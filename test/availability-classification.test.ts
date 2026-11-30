@@ -69,3 +69,37 @@ test('explicit catalog quota or billing rejection pauses processing without expo
   }finally{e.close();}
  }
 });
+
+// Decided by Sébastien Martin on November 30, 2026 (docs/provider-recovery.md).
+test('a catalog request the provider never answered schedules the shared retry whatever the network error; an answer Memoir does not understand still stops the memoir',async t=>{
+ const config=parseRuntimeConfig({version:1,connections:{fictional:{adapter:'api-key',provider:'openai',credentialRef:'fictional'}},workloads:Object.fromEntries(['scribe','editor','system-test'].map(role=>[role,{connection:'fictional',model:'fixture',thinkingLevel:'medium'}]))});
+ const start=(dir:string,e:Engine,memoir:string)=>{
+  writeProtected(join(dir,'profile.json'),{scopes:['chatgpt.tokens.use.direct'],expires:Date.now()+3600000,accessToken:'fictional'});
+  const task=fixtureScribe(e,memoir,{assignment:'Fictional catalog test.'}).task;
+  const connections=new Map([['fictional',{resolve:async()=>{await listModels(dir);throw Error('catalog must reject');}}]]);
+  return {task,run:()=>runConfiguredWorker(e,task,config,connections,()=>{throw Error('must not start');})};
+ };
+ for(const error of [new TypeError('fetch failed',{cause:{code:'EPIPE'}}),new TypeError('fetch failed',{cause:{code:'EHOSTDOWN'}}),new TypeError('fetch failed'),new Error('FICTIONAL-PROVIDER-TEXT')]){
+  const {e,m,dir}=setup();try{
+   const mock=t.mock.method(globalThis,'fetch',async()=>{throw error;});
+   const {task,run}=start(dir,e,m.memoir);
+   await assert.rejects(run(),{code:'resource_pause'});mock.mock.restore();
+   assert.deepEqual(e.store.list('incident'),[]);assert.equal(memoirAvailability(e.store,m.memoir),null);
+   assert.equal(e.resource('simulation')!.data.providerRetry.attempt,1);
+   const scheduled=e.store.db.prepare("SELECT data FROM events WHERE subject=? AND type='catalog_retry_scheduled'").all(task).map(r=>JSON.parse(String(r.data)));
+   assert.equal(scheduled.length,1);assert.equal(scheduled[0].status,null);
+   assert.equal(e.tasks.status(task).state,'pending');assert.equal(e.store.list('runner').length,0);assert.equal(e.store.list('usage').length,0);
+   assert.ok(!JSON.stringify(e.store.db.prepare('SELECT data FROM events').all()).includes('FICTIONAL-PROVIDER-TEXT'));
+  }finally{e.close();}
+ }
+ for(const answer of [()=>new Response('bad request',{status:400}),()=>new Response('not json'),()=>new Response('{}')]){
+  const {e,m,dir}=setup();try{
+   const mock=t.mock.method(globalThis,'fetch',async()=>answer());
+   const {task,run}=start(dir,e,m.memoir);
+   await assert.rejects(run(),{code:'memoir_unavailable'});mock.mock.restore();
+   const incidents=e.store.list('incident');assert.equal(incidents.length,1);assert.equal(incidents[0].data.code,'connection_catalog_failed');
+   assert.equal(memoirAvailability(e.store,m.memoir)?.state,'unavailable');assert.equal(e.resource('simulation')!.data.providerRetry,undefined);
+   assert.equal(e.tasks.status(task).state,'pending');assert.equal(e.store.list('runner').length,0);
+  }finally{e.close();}
+ }
+});
