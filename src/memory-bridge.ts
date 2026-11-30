@@ -235,10 +235,17 @@ export class MemoryBridge {
     if(name==='source_reference')return {page:result.page,reference:result.reference,source:{...result.source,origin:undefined}};
     if(['source_locate','source_passage','source_read'].includes(name))return {...result,origin:undefined};
     if(name==='read'&&result.status==='withheld'){
-      const missing=result.missing.map((p:any)=>({...located(p.id),...(p.changed?{changed:true}:{})}));
-      return {status:'withheld',missing,...(missing.length?{nextRead:{operation:'read',arguments:located(result.missing[0].id)}}:{})};
+      // Each missing page keeps its size and the page it prepares, and the
+      // result its total, so the reader can weigh the read before making it.
+      const missing=result.missing.map((p:any)=>({...located(p.id),proseCharacters:p.proseCharacters,
+        ...(p.because?{because:{relation:p.because.relation,of:page(p.because.of)}}:{}),...(p.changed?{changed:true}:{})}));
+      return {status:'withheld',missing,remainingDelivery:result.remainingDelivery,...(missing.length?{nextRead:{operation:'read',arguments:located(result.missing[0].id)}}:{})};
     }
-    if(name==='find')return {...result,matches:result.matches.map((p:any)=>({...p,id:undefined,revision:undefined,page:page(p.id)}))};
+    if(name==='find'){
+      // What a read of each match would still deliver, as a withheld read of it reports.
+      const remaining=this.engine.remainingDeliveries(reader.token,result.matches.map((p:any)=>p.id));
+      return {...result,matches:result.matches.map((p:any,i:number)=>({...p,id:undefined,revision:undefined,page:page(p.id),...(remaining[i]?{remainingDelivery:remaining[i]}:{})}))};
+    }
     return result;
   }
   /** A reader's names in a call on `memoir`: its pages by name, others as

@@ -35,7 +35,10 @@ test('ordinary bridge and internal tools follow displayed links; preparation sti
   assert.equal(plan.at(-1).page,'care-findings');assert.equal(e.store.writes,writes);
   assert.equal(plan.at(-1).proseCharacters,proseLength(e.store.get(child)!.data.body),'Sizes give a breadcrumb before a deep read (#357).');
   const missing=call('main','read',{page:'care-findings'});assert.equal(missing.status,'withheld');
-  assert.deepEqual(missing.missing,[{memoir:'memoir',page:'orientation'}]);
+  // The outside list keeps each page's size, the page it prepares and the total still to deliver.
+  const size=(page:string)=>proseLength(e.store.get(page)!.data.body);
+  assert.deepEqual(missing.missing,[{memoir:'memoir',page:'orientation',proseCharacters:size(requirement),because:{relation:'parent',of:'care-findings'}}]);
+  assert.deepEqual(missing.remainingDelivery,{pages:2,proseCharacters:size(requirement)+size(child)});
   assert.match(call('main','read',{page:'orientation'}).markdown,/# memoir \/ orientation/);
   assert.match(call('main','read',{page:'care-findings'}).markdown,/# memoir \/ care-findings/);
   assert.equal(call('helper','read',{page:'care-findings'}).error,'system_preparation');

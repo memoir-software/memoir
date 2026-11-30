@@ -751,6 +751,35 @@ export class Engine {
   private remainingDelivery(pages:Page[]) {
     return {pages:pages.length,proseCharacters:pages.reduce((n,p)=>n+proseLength(p.body),0)};
   }
+  /** The pages of a read target's preparation this context has not received
+   * at their current revision, in order. `known` remembers each answer for one
+   * call that asks about several targets under the same ancestors. */
+  private undelivered(s:RecordRow<Context>,target:Page,preparation:Page[],known?:Map<string,boolean>) {
+    return preparation.filter(q=>{
+      let delivered=known?.get(q.id);
+      if(delivered===undefined){delivered=this.systemPrepared(s,q,target.memoir==='system');known?.set(q.id,delivered);}
+      return !delivered;
+    });
+  }
+  /** For an outside search: what a read of each ordinary page would still
+   * deliver, the `remainingDelivery` a withheld read of it reports, so a
+   * reader sees a match's cost before asking for it; `pages:1` is the page
+   * alone. A search never fails or stops service because of this estimate:
+   * the walk runs inside a read transaction, where a corrupt published path
+   * records no integrity halt (a later read of that page still does), and a
+   * page whose path cannot be walked, or a system page, whose preparation
+   * depends on the teaching view of the read, gets undefined. */
+  remainingDeliveries(token:string,pages:string[]):({pages:number;proseCharacters:number}|undefined)[] {
+    try{
+      const s=this.session(token),known=new Map<string,boolean>(),boundary=this.sharedSystemBoundary(s);
+      return this.store.snapshot(()=>pages.map(page=>{
+        try{
+          const p=this.accessiblePage(s,page);if(p.memoir==='system')return undefined;
+          return this.remainingDelivery([...this.undelivered(s,p,this.preparation(s,p.id,undefined,boundary).slice(0,-1),known),p]);
+        }catch{return undefined;}
+      }));
+    }catch{return pages.map(()=>undefined);}
+  }
   /** Only a source of the memoir being written can be cited or attached there.
    * The refusal echoes the caller's own ID, which shows a mistyped or run-on
    * citation (#261). A source this session may read through a connection gets
@@ -969,11 +998,17 @@ export class Engine {
       if(p.memoir!=='system')requireAvailable(this.store,p.memoir);
       const preparation=this.preparation(s,page,branch,p.memoir!=='system'&&this.sharedSystemBoundary(s)).slice(0,-1);
       if(p.memoir!=='system') this.ready(s,false,preparation);
-      const missing=preparation.filter(q=>!this.systemPrepared(s,q,p.memoir==='system'));
-      if(missing.length) return {status:'withheld' as const,
-        missing:this.missingList(s,missing).map((m,i)=>({...m,...(branch?{page:this.pageSpelling(s.memoir,m.id,branch)}:{}),proseCharacters:proseLength(missing[i].body)})),
-        nextRead:{operation:'read',arguments:{page:branch?this.pageSpelling(s.memoir,missing[0].id,branch):missing[0].id}},
-        remainingDelivery:this.remainingDelivery([...missing,p])};
+      const missing=this.undelivered(s,p,preparation);
+      if(missing.length){
+        const listed=this.missingList(s,missing).map((m,i)=>({...m,...(branch?{page:this.pageSpelling(s.memoir,m.id,branch)}:{}),proseCharacters:proseLength(missing[i].body)}));
+        // An outside assistant on this server also learns why each page is
+        // needed. Workers and remote readers keep the result they had.
+        const outside=s.data.role==='external'&&!s.data.delegatedAuthorization&&!s.data.remoteCredentialHash;
+        return {status:'withheld' as const,
+          missing:outside?this.preparationReasons(listed,[...preparation,p]):listed,
+          nextRead:{operation:'read',arguments:{page:branch?this.pageSpelling(s.memoir,missing[0].id,branch):missing[0].id}},
+          remainingDelivery:this.remainingDelivery([...missing,p])};
+      }
       const shown=s.data.role==='external'&&names?this.linkSpelling(s,this.systemView(s,p),names):this.linkSpelling(s,this.systemView(s,p));
       const markdown=this.readMarkdown(s,p,names);
       const presentation=comparison?.(s,p,markdown)??{markdown};

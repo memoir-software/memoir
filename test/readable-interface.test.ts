@@ -8,7 +8,7 @@ import {loadSystem} from '../src/system.ts';
 import {ConnectionBridge} from '../src/connection-bridge.ts';
 import {MemoryBridge} from '../src/memory-bridge.ts';
 import {contentRevision} from '../src/pages.ts';
-import {renderPage} from '../src/pages.ts';
+import {renderPage,proseLength} from '../src/pages.ts';
 import {row} from '../src/store.ts';
 
 const key=()=>crypto.randomUUID(), text=(r:any)=>r.content.filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n\n') as string;
@@ -106,7 +106,7 @@ for(const multi of [false,true])test(`${multi?'connection':'memory'} bridge uses
     const title='Bootstrap: intake/review',pageName='bootstrap:-intake/review';
     const page=f.child(f.personal.memoir,f.personal.index,title,'Fictional intake guidance.'),foreign='p_'+'f'.repeat(32);
     f.alter(f.personal.index,{body:`Personal context.\n\n[[${page}]] explains intake.`,links:[{target:page,door:false}]});
-    if(!multi){const missing=json(await call('read',{memoir,page:pageName}));assert.equal(missing.status,'withheld');assert.deepEqual(missing.missing,[{memoir,page:'index',changed:true}]);}
+    if(!multi){const missing=json(await call('read',{memoir,page:pageName}));assert.equal(missing.status,'withheld');assert.deepEqual(missing.missing,[{memoir,page:'index',proseCharacters:proseLength(f.e.store.get(f.personal.index)!.data.body),because:{relation:'parent',of:pageName},changed:true}]);}
     assert.equal(json(await call('preparation',{memoir,page:pageName})).at(-1).page,pageName);
     assert.equal((await call('read',{memoir,page:'index'})).isError,undefined);
     const source=f.e.admitSource(f.personal.memoir,'fixture','Fictional source','Keep complete intake notes.');
