@@ -2,6 +2,10 @@
 name: reading
 title: Read prepared memory
 requires: ["purpose"]
+views:
+  - readers: [external]
+    replace: "Missing or changed preparation is listed without bodies; read those pages individually, then request the target again."
+    with: "Missing or changed preparation is listed without bodies, with each page's size and the total still to deliver; read those pages individually, then request the target again. One page at a time is the default: after each page you can reconsider what to open next. When you have decided you want a page whatever its parents say, `read_with_preparation({memoir,page})` delivers its unread required pages in order, then the page, in one result. `find` shows the same total for each match."
 ---
 # Read prepared memory
 
