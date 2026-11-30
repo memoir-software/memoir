@@ -21,6 +21,12 @@ export function temporaryProviderFailure(message:AssistantMessage,facts:AttemptF
   if(facts.some(f=>f.type==='http_response'&&[401,403].includes(f.status)))return false;
   if(explicitProviderDiagnosis(message.errorMessage??''))return false;
   if(facts.some(f=>f.type==='transport_unavailable'))return true;
+  // The processor saw this process frozen while the request was in flight, or
+  // just before it started. Whatever shape the failure took, its cause is local
+  // and known; an identity verdict or explicit diagnosis above still wins. So
+  // does anything the provider did say: a response with another status, or a
+  // stream's terminal event, is an answer, classified below like any other.
+  if(facts.some(f=>f.type==='host_suspended')&&!facts.some(f=>f.type==='http_response'&&f.status!==200||f.type==='terminal'))return true;
   if(facts.some(f=>f.type==='http_response'&&TEMPORARY_HTTP_STATUSES.includes(f.status)))return true;
   // OpenAI Responses failure after HTTP 200 and an opened stream.
   const responses=message.api==='openai-responses'&&
@@ -78,12 +84,25 @@ export function overloadSignal(message:AssistantMessage,facts:AttemptFact[]):boo
   return /overloaded|temporarily unavailable|^service unavailable/i.test(message.errorMessage?.trim()??'');
 }
 export const PROVIDER_RECOVERY_MS=30*60*1000;
-export interface ProviderRetry {attempt:number;at:string;startedAt?:string;nextRetryAt:string;scope?:'task';catalogWaitMs?:number;}
+/** `suspendedMs`: time within this recovery during which the processor saw
+ * its host suspended (host-suspension.ts). It does not count against the
+ * window: nothing could have been retried then. Absent on a host that never
+ * sleeps, whose records and deadlines are unchanged. */
+export interface ProviderRetry {attempt:number;at:string;startedAt?:string;nextRetryAt:string;scope?:'task';catalogWaitMs?:number;suspendedMs?:number;}
 const retryDelay=(attempt:number)=>Math.min(300000,30000*2**Math.min(attempt-1,4));
-export function nextProviderRetry(now:string,previous?:ProviderRetry):ProviderRetry {
+/** When this recovery's window ends: thirty minutes after its first failure,
+ * plus the suspended time observed since. */
+export function recoveryEnds(retry:ProviderRetry):number {
+  return Date.parse(retry.startedAt??retry.at)+PROVIDER_RECOVERY_MS+(retry.suspendedMs??0);
+}
+/** `suspendedMs`: suspended time newly observed since `previous.at`. */
+export function nextProviderRetry(now:string,previous?:ProviderRetry,suspendedMs=0):ProviderRetry {
   const attempt=Math.min((previous?.attempt??0)+1,1000000);
   const startedAt=previous?.startedAt??previous?.at??now;
-  return {attempt,at:now,startedAt,nextRetryAt:new Date(Math.min(Date.parse(startedAt)+PROVIDER_RECOVERY_MS,Date.parse(now)+retryDelay(attempt))).toISOString()};
+  const asleep=previous?(previous.suspendedMs??0)+Math.max(0,suspendedMs):0;
+  const retry:ProviderRetry={attempt,at:now,startedAt,nextRetryAt:'',...(asleep?{suspendedMs:asleep}:{})};
+  retry.nextRetryAt=new Date(Math.min(recoveryEnds(retry),Date.parse(now)+retryDelay(attempt))).toISOString();
+  return retry;
 }
 /**
  * Pre-inference catalog lookups spend their budget on scheduled waits. A late
@@ -116,13 +135,16 @@ export function retryPending(retry:{nextRetryAt?:unknown}|undefined,now:string):
 export function pauseHolds(pause:{next?:unknown;nextRetryAt?:unknown}|undefined,now:string):boolean {
   return !!pause&&(pause.next!=='automatic_retry'||retryPending(pause,now));
 }
-/** A restart or another task's success cannot reset this recovery window. */
-export function retryExhausted(retry:ProviderRetry|undefined,now:string){
-  return !!retry&&Date.parse(now)-Date.parse(retry.startedAt??retry.at)>=PROVIDER_RECOVERY_MS;
+/** A restart or another task's success cannot reset this recovery window.
+ * `suspendedMs`: suspended time newly observed since `retry.at`. */
+export function retryExhausted(retry:ProviderRetry|undefined,now:string,suspendedMs=0){
+  return !!retry&&Date.parse(now)-Math.max(0,suspendedMs)>=recoveryEnds(retry);
 }
 
 /** Only the trusted fetch boundary calls this; arbitrary assistant error text
- * cannot manufacture a network failure. AbortError remains an operator stop. */
+ * cannot manufacture a network failure. An AbortError has no code here: the
+ * boundary tells an operator stop from the client's own request deadline by
+ * whose signal aborted (inference-attempt.ts). */
 export function temporaryTransportCode(error:unknown):string|null {
   const e=error as {name?:string;code?:unknown;cause?:{code?:unknown}}|null;
   if(e?.name==='AbortError')return null;

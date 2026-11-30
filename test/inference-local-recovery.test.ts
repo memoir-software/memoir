@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createAssistantMessageEventStream,type Model,type Api,type AssistantMessage} from '@earendil-works/pi-ai';
 import {LocalProcessing,type ExecuteWorker} from '../src/local-processing.ts';
+import {HostSuspension} from '../src/host-suspension.ts';
 import {InferenceNotDispatched} from '../src/inference-attempt.ts';
 import {fixtureConfig} from './fixtures/local-processing-script.ts';
 import {prepare,setup,runWorker,sendMemory,fixtureScribe,worker} from './helpers.ts';
@@ -145,6 +146,22 @@ test('watch stays alive through an overload delay and resumes the same run to a 
   assert.equal(p.engine.store.get(run.id)!.data.inferenceAttention,undefined);assert.equal(p.engine.store.get(run.parent)!.data.processingPause,undefined);
   p.stop('operator_stop');assert.equal((await watching).reason,'operator_stop');
  }finally{p.stop();await watching;await p.close();}
+});
+
+test('the processor holds work for the settle period after a suspension and gives each session its monitor',async t=>{
+ const f=fixture(t);let offset=0,calls=0;const seen:unknown[]=[];
+ const suspension=new HostSuspension({now:()=>Date.now()+offset,tickMs:0,settleMs:400});
+ const execute:ExecuteWorker=(e,task,limits)=>{seen.push(limits.suspension);return runWorker(e,task,{...limits,model,thinkingLevel:'medium',stream:()=>{
+  calls++;const s=createAssistantMessageEventStream();e.pauseProcessing();s.push({type:'done',reason:'toolUse',message:output()});return s;
+ }});};
+ const p=new LocalProcessing(f.dir,config,execute,{unitHostState:processingHostState(f.dir),suspension});
+ try{
+  // The process did not run for a minute.
+  offset=60000;const began=Date.now();
+  await p.drain();
+  assert.equal(calls,1);assert.ok(Date.now()-began>=350,String(Date.now()-began));
+  assert.deepEqual(seen,[suspension]);assert.equal(suspension.recorded().length,1);
+ }finally{await p.close();}
 });
 
 test('automatic retries produce no attention notices; administrator review remains visible',()=>{

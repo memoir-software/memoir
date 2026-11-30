@@ -384,6 +384,10 @@ LaunchAgents for reading and processing, so closing a terminal or AI app does
 not stop the server. It promises neither pre-login/logged-out service nor
 availability during sleep. Intact processes resume on wake; existing durable
 recovery remains authoritative, without wake polling or keeping the Mac awake.
+The processor observes that its host was suspended, and treats a model request
+the suspension interrupted as a known temporary failure whose time asleep does
+not count against the recovery window; the
+[recovery guide](../docs/provider-recovery.md#a-suspended-host) gives the rule.
 An explicit unit target reuses the native reader and processor admission paths.
 Its processor requires an existing private host-resource state file. Preparing
 service files neither activates a unit nor enables its provider resource.

@@ -346,6 +346,56 @@ test(`an interrupted subscription report in ${audience} memory can be settled on
  }finally{e.close();}
 });
 
+test('a report faulted by the client request deadline before any response can be settled once while retaining its drafts',async()=>{
+ const {e,m,s,directory,unit}=setup();
+ prepare(e,s.token,unit.ordinary.root);
+ e.unsent.add(s.token,unit.ordinary.scope,{kind:'report',text:'Retain fictional workshop notes.',pages:['index']},'report');
+ const batch=e.unsent.send(s.token,unit.ordinary.scope,'send').batches[0].batch;
+ const task=e.tasks.launchBatch(batch,'launch').task;
+ let calls=0,deadline=true;
+ const inference=await connection();
+ // Releases up to 8803ac7 recorded no fact when the SDK's own request deadline
+ // aborted the fetch (a call the host slept through), and raised the alarm.
+ // Dropping the facts later releases record for a rejected fetch recreates
+ // that stored record.
+ const stream:InferenceStream=(model,context,o,observe)=>inference.stream(model,context,{...o,fetch:async()=>{
+   calls++;
+   if(calls===1)return tool('read',{page:unit.ordinary.root},calls);
+   if(calls<=4)return tool('draft_write',{page:null,markdown:markdown('Workshop '+calls,workshopOpening)},calls);
+   if(deadline)throw new DOMException('This operation was aborted','AbortError');
+   throw new TypeError('fetch failed',{cause:{code:'UNCLASSIFIED'}});
+  }},fact=>{if(!['transport_unavailable','transport_rejected'].includes(fact.type))observe?.(fact);});
+ try{
+  const result=await runWorker(e,task,{...options,stream});
+  assert.equal(result.state,'fault');
+  const incident=e.store.list('incident')[0].id;
+  const failure=e.store.get(result.run)!.data.inferenceFailure;
+  assert.deepEqual(failure.facts.map((fact:any)=>fact.type),['subscription_route','transport_invoked']);
+  const message=JSON.parse(String(e.store.db.prepare("SELECT data FROM events WHERE subject=? AND type='model_message' ORDER BY seq DESC LIMIT 1").get(task)!.data));
+  assert.equal(message.errorMessage,'Request timed out.');
+  const drafts=e.store.list('draft');assert.equal(drafts.length,3);
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'processing_paused');
+  const preview:any=await localRecovery(['stream-fault-preview','--unit',directory,task,incident]);
+  assert.deepEqual(preview.blockers,[]);assert.equal(preview.eligible,true);assert.equal(preview.retainedDrafts,3);
+  const apply=['stream-fault-apply','--unit',directory,task,incident,preview.review,'Fictional host asleep through the call; three drafts reviewed.','settle-deadline',
+   '--processes-stopped','--effects-reviewed','--cause-repaired'];
+  const receipt:any=await localRecovery(apply);
+  assert.deepEqual(receipt.answered,[batch]);assert.equal(receipt.relaunched,false);assert.equal(receipt.retainedDrafts,3);
+  assert.deepEqual(await localRecovery(apply),receipt);
+  assert.equal(e.store.get(task)!.state,'failed');assert.equal(e.store.get(batch)!.data.reply.failed,true);
+  assert.deepEqual(e.store.list('draft'),drafts);assert.equal(e.store.list('publication').length,0);
+  assert.equal(e.store.get(incident)!.state,'resolved');assert.equal(memoirAvailability(e.store,m.memoir),null);
+  assert.equal(e.store.list('task').filter(t=>t.data.batch===batch).length,1);
+  // Any other failure with no response keeps its investigation: only the SDK's
+  // exact deadline text with these two facts is admitted.
+  deadline=false;
+  const other=e.tasks.launchBatch(sendReport(e,s.token,'A second fictional request.').batch,'second-report').task;
+  assert.equal((await runWorker(e,other,{...options,stream})).state,'fault');
+  const unknown=e.store.list('incident').find(i=>i.state==='active')!.id;
+  assert.deepEqual(streamFaultPlan(e.store.db,other,unknown).blockers,['stream_fault_unverified_attempt']);
+ }finally{e.close();}
+});
+
 for(const audience of ['ordinary','editor'] as const)
 test(`a held ${audience} report survives restart while the next report finishes with one processing slot`,async()=>{
  const f=setup();let e=f.e;

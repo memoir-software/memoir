@@ -7,6 +7,12 @@ export type AttemptFact =
   | {type:'api_key_route'}
   | {type:'transport_invoked'}
   | {type:'transport_unavailable';code:string}
+  /** Evidence only: `fetch` rejected before any response, the caller did not
+   * abort, and the failure is on no list. Never classifies by itself. */
+  | {type:'transport_rejected';name?:string;code?:string}
+  /** Added by the runner, not the adapter: the processor observed its host
+   * suspended while this attempt was in flight (host-suspension.ts). */
+  | {type:'host_suspended'}
   | {type:'stream_interrupted';code:string}
   | {type:'http_response';status:number;retryAfter?:true}
   | {type:'stream_open'}
@@ -67,7 +73,27 @@ export function observedTransport(options:StreamOptions|undefined,observe?:(fact
           cancel(reason){return reader.cancel(reason);}
         },{highWaterMark:0});
         return new Response(body,{status:response.status,statusText:response.statusText,headers:response.headers});
-      }catch(error){const code=temporaryTransportCode(error);if(code)observe?.({type:'transport_unavailable',code});throw error;}
+      }catch(error){
+        const code=temporaryTransportCode(error);
+        if(code)observe?.({type:'transport_unavailable',code});
+        // The caller's signal is the session's: a stopping processor aborts it,
+        // and that stays an operator stop with no fact.
+        else if(!options?.signal?.aborted){
+          const e=error as {name?:unknown;code?:unknown;cause?:{code?:unknown}}|null;
+          const request=args[1]?.signal ?? (args[0] instanceof Request ? args[0].signal : undefined);
+          // The provider SDK enforces its request deadline by aborting the
+          // request's own controller. Nothing else aborts it before a response,
+          // so this is a connection timeout, however long the process was
+          // frozen before the timer could fire.
+          if(e?.name==='AbortError'&&request?.aborted)observe?.({type:'transport_unavailable',code:'client_deadline'});
+          else{
+            const identifier=(v:unknown)=>typeof v==='string'&&/^[A-Za-z0-9_]{1,64}$/.test(v)?v:undefined;
+            const name=identifier(e?.name),rejected=identifier(e?.cause?.code??e?.code);
+            observe?.({type:'transport_rejected',...(name?{name}:{}),...(rejected?{code:rejected}:{})});
+          }
+        }
+        throw error;
+      }
     },
     onResponse:async(response,model)=>{observe?.({type:'stream_open'});await options?.onResponse?.(response,model);},
     onProviderStreamEvent:async(event,model)=>{
