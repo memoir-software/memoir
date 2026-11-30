@@ -641,7 +641,7 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
       const temporary=a.notDispatched?['connection_auth_unavailable','connection_auth_locked'].includes(a.notDispatched.code):temporaryProviderFailure(message,a.facts);
       // Time the host was suspended since the last failure of this recovery
       // does not count against its window.
-      const asleep=r.data.providerBackoff&&options.suspension?options.suspension.suspendedMs(Date.parse(r.data.providerBackoff.at),Date.parse(e.now())):0;
+      const asleep=r.data.providerBackoff&&options.suspension?options.suspension.suspendedSince(Date.parse(r.data.providerBackoff.at),Date.parse(e.now())):0;
       const exhausted=retryExhausted(r.data.providerBackoff,e.now(),asleep);
       const recoverable=usage?.state==='known'&&temporary&&!exhausted;
       if(exhausted)failure.recoveryExhausted=true;

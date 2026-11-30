@@ -101,10 +101,10 @@ export class LocalProcessing {
   private readonly durable:DurableHost;
   /** Sleep, a paused machine or SIGSTOP: observed here, used by the dispatcher
    * and by each session's failure handling. */
-  readonly suspension:HostSuspension;private readonly ownsSuspension:boolean;
+  readonly suspension!:HostSuspension;private readonly ownsSuspension:boolean;
   constructor(directory:string,config:ProcessingConfig,execute:ExecuteWorker,options:{unitHostState:string;onHold?:(held:HeldTask)=>void;testMode?:boolean;feedback?:unknown;feedbackTransport?:unknown;suspension?:HostSuspension}){
     this.config=parseProcessingConfig(config);this.execute=execute;this.onHold=options?.onHold;
-    this.ownsSuspension=!options?.suspension;this.suspension=options?.suspension??new HostSuspension();
+    this.ownsSuspension=!options?.suspension;
     if(options?.feedback||options?.feedbackTransport)fail('unit_processing_feedback_unsupported');
     requireCallCeilings(this.config.limits);
     if(!options?.unitHostState)fail('host_state_missing');
@@ -150,6 +150,9 @@ export class LocalProcessing {
         }
       }
       this.stopped=new Promise(resolve=>{this.stoppedResolve=resolve;});
+      // Observation begins here, after this constructor's own synchronous
+      // work, which is not a suspension however long it took.
+      this.suspension=options.suspension??new HostSuspension({onSuspension:i=>console.log(JSON.stringify({processing:'host_suspended',from:new Date(i.from).toISOString(),to:new Date(i.to).toISOString(),ms:i.to-i.from}))});
       this.dispatcher=new Dispatcher(engine,{memoirs:[...this.memoirs],ordinary:this.ordinaryMemoirs,
         capacity:this.parallelTurns,perMemoir:this.perMemoirLimit,orphans,run:(task,resumeRun)=>this.run(task,resumeRun),onError:(task,error)=>this.error(task,error),
         onLoad:()=>this.loadChanged(),suspension:this.suspension});
@@ -167,7 +170,7 @@ export class LocalProcessing {
       this.version=engine.store.db.prepare('PRAGMA data_version').get()!.data_version;
       this.recovery=setInterval(()=>{void this.checkChanges().catch(e=>this.error('',e));},config.limits.recoveryIntervalMs);
       if(config.limits.durationMs!==null)this.deadline=setTimeout(()=>this.stop('duration_limit'),config.limits.durationMs);
-    }catch(error){if(this.ownsSuspension)this.suspension.stop();this.dispatcher?.dispose();if(this.loadBeat)clearInterval(this.loadBeat);this.watcher?.close();this.hostWatcher?.close();engine?.close();this.host?.close();this.releaseOwner();throw error;}
+    }catch(error){if(this.ownsSuspension)this.suspension?.stop();this.dispatcher?.dispose();if(this.loadBeat)clearInterval(this.loadBeat);this.watcher?.close();this.hostWatcher?.close();engine?.close();this.host?.close();this.releaseOwner();throw error;}
   }
   /** Rewrites the load snapshot when it changed, at most every two seconds. */
   private loadChanged(){
@@ -314,7 +317,13 @@ export class LocalProcessing {
       await this.settle();
       await new Promise(resolve=>setImmediate(resolve));
       await this.checkChanges();
-      if(!this.running.size&&previous===this.engine.store.writes)break;
+      if(!this.running.size&&previous===this.engine.store.writes){
+        // Work the dispatcher holds for the settle period after a suspension
+        // is still currently runnable work.
+        const settle=this.stopReason?0:this.suspension.settleRemainingMs();
+        if(!settle)break;
+        await new Promise(resolve=>setTimeout(resolve,settle));await this.dispatcher!.reconcile();
+      }
       previous=this.engine.store.writes;
     }
     return this.summary();

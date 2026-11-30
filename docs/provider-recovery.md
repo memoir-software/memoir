@@ -75,8 +75,8 @@ uncertain tool boundary does not qualify for automatic retry.
 
 ## A suspended host
 
-A laptop that sleeps, a paused virtual machine and a process stopped with
-SIGSTOP all freeze the processor while clocks keep running. At the thaw every
+A laptop that sleeps and a process that is stopped (SIGSTOP) or frozen by its
+container both freeze the processor while clocks keep running. At the thaw every
 timer is overdue at once, connections are dead and elapsed-time budgets are
 spent, so whatever was in flight fails in a shape that was collected on no
 awake host. Four pauses of one memoir in six days (November 25 to 30, 2026) had
@@ -92,30 +92,39 @@ system sleep on macOS. It does not count Linux suspend-to-RAM, where timers do
 not come due during the suspension either. It is not the wall clock: setting
 the clock is never read as a suspension. The observation lives in the
 processor's memory; a suspension while the processor is not running is not
-seen, and that time counts as before.
+seen, and that time counts as before. The processor log has one
+`host_suspended` line for each suspension recorded.
 
-Three behaviours use it. Each is inert on a host that is never suspended.
+Three behaviours use it. None acts on a host that is never suspended, with one
+exception: an event loop blocked for more than ten seconds is recorded as a
+suspension too. That holds new work for fifteen seconds and lets a request
+that got no answer in that time be resent once more than it otherwise would.
 
 - **A request in flight across a suspension is resent.** When a model request
   fails and a suspension lay between its admission and its failure, or ended
-  less than fifteen seconds before it was admitted (the network is still coming
+  at most fifteen seconds before it was admitted (the network is still coming
   up), the runner adds the trusted fact `host_suspended` to the attempt. That
-  fact makes the failure temporary whatever its shape, after the two checks
-  that always win: an HTTP 401 or 403, and an explicit quota, billing, identity,
-  permission or model diagnosis. The independent proofs are unchanged: a known
-  charge and no dispatched tool are still required before any retry, and the
-  retry resends the same input. A request that fails again on an awake host
-  takes the ordinary path.
+  fact makes the failure temporary whatever its shape, provided the provider
+  said nothing: no HTTP response with a status other than 200, and no terminal
+  stream event. What the provider did answer is classified as on an awake
+  host, and an HTTP 401 or 403 or an explicit quota, billing, identity,
+  permission or model diagnosis always wins. The independent proofs are
+  unchanged: a known charge and no dispatched tool are still required before
+  any retry, and the retry resends the same input. A request that fails again
+  on an awake host takes the ordinary path.
 - **Suspended time does not count against the thirty-minute window.** Each
   failure adds the suspended time observed since the previous failure of the
   same recovery to `suspendedMs` on the retry record, and the window ends at
-  `startedAt` plus thirty minutes plus that total. A lid closed overnight no
+  `startedAt` plus thirty minutes plus that total. The two clocks are compared
+  by their present difference, so a wall clock corrected since the processor
+  started costs no credit. A lid closed overnight no
   longer exhausts a recovery that had thirty seconds of running time; a
   processor that is awake and failing on schedule still pauses after thirty
   minutes.
 - **Nothing starts until the process has run for fifteen seconds since the
   last suspension.** The dispatcher starts and resumes no work during that
-  settle period. A two-second maintenance wake then puts no catalog read, token
+  settle period; it still freezes or sends idle unsent items, which touches the
+  database alone. A drain waits the period out before it concludes. A two-second maintenance wake then puts no catalog read, token
   refresh or model request in flight for the next sleep to cut. A session that
   was already running continues: its next request can still start inside a
   short wake, and is covered by the first rule.

@@ -80,12 +80,14 @@ export class Dispatcher {
     return this.pending;
   }
   private pass(){
-    const settle=this.options.suspension?.settleRemainingMs()??0;
-    // The one timer: this pass, with its own deadlines, runs when it fires.
-    if(settle>0){this.wake(settle);return;}
     const usable=(memoir:string)=>memoirAvailability(this.engine.store,memoir)?.state!=='unavailable';
     const memoirs=this.options.memoirs.filter(usable),ordinary=this.options.ordinary.filter(usable),deadlines:string[]=[];
     try{this.engine.unsent.idleDue(memoirs);}catch(error){this.options.onError('',error);}
+    // Idle unsent items are settled above, in the database alone. Nothing that
+    // reaches a provider starts yet. The one timer: this pass, with its own
+    // deadlines, runs again when it fires.
+    const settle=this.options.suspension?.settleRemainingMs()??0;
+    if(settle>0){this.wake(settle);return;}
     let queue;
     try{queue=this.engine.work.pending(memoirs,ordinary,this.orphans);}catch(error){this.options.onError('',error);return;}
     for(const id of this.orphans)if(this.engine.store.get(id)?.state!=='running')this.orphans.delete(id);

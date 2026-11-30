@@ -24,9 +24,9 @@ async function connection(){
 const bind=(inference:Awaited<ReturnType<typeof connection>>,fetch:typeof globalThis.fetch,extra:Record<string,unknown>={}):InferenceStream=>(m,c,o,observe)=>inference.stream(m,c,{...o,...extra,fetch},observe);
 const minutes=(n:number)=>n*60000;
 /** One clock for the engine and the monitor, moved by the test. */
-function clock(start='2026-01-01T00:00:00.000Z'){
- let at=Date.parse(start);
- const monitor=new HostSuspension({now:()=>at,tickMs:0});
+function clock(settleMs?:number){
+ let at=Date.parse('2026-01-01T00:00:00.000Z');
+ const monitor=new HostSuspension({now:()=>at,tickMs:0,settleMs});
  return {now:()=>new Date(at).toISOString(),ms:()=>at,monitor,
   /** The process runs for `ms`, its heartbeat observing every second. */
   awake(ms:number){for(let left=ms;left>0;left-=1000){at+=Math.min(left,1000);monitor.check();}},
@@ -60,9 +60,25 @@ test('the monitor records a gap far above one tick, and nothing shorter',()=>{
 });
 
 test('the real heartbeat sees no suspension on a running process and stops with its owner',async()=>{
- const monitor=new HostSuspension({tickMs:20,thresholdMs:500});
+ const seen:unknown[]=[],monitor=new HostSuspension({tickMs:20,thresholdMs:5000,onSuspension:i=>seen.push(i)});
  await new Promise(resolve=>setTimeout(resolve,120));
- assert.deepEqual(monitor.recorded(),[]);monitor.stop();
+ assert.deepEqual(monitor.recorded(),[]);assert.deepEqual(seen,[]);monitor.stop();
+});
+
+test('the default clock records whole milliseconds, as retained records require',()=>{
+ const seen:unknown[]=[],monitor=new HostSuspension({tickMs:0,thresholdMs:50,onSuspension:i=>seen.push(i)});
+ const from=monitor.clock(),until=performance.now()+150;
+ // The event loop is blocked: to the monitor, the process did not run.
+ while(performance.now()<until);
+ const ms=monitor.suspendedMs(from,monitor.clock());
+ assert.ok(Number.isSafeInteger(ms)&&ms>=140&&ms<5000,String(ms));
+ assert.equal(seen.length,1);assert.deepEqual(seen,monitor.recorded());
+ // Asked from a recorded wall-clock time, however far the two clocks stand apart.
+ assert.equal(monitor.suspendedSince(Date.now()-60000,Date.now()),ms);
+ assert.equal(monitor.suspendedSince(Date.now()-60000+86400000,Date.now()+86400000),ms);
+ assert.equal(monitor.suspendedSince(Date.now(),Date.now()),0);
+ const retry=nextProviderRetry(new Date().toISOString(),nextProviderRetry(new Date(Date.now()-1000).toISOString()),ms);
+ assert.ok(Number.isSafeInteger(retry.suspendedMs));
 });
 
 test('suspended time does not count against the thirty-minute recovery window; awake time does',()=>{
@@ -102,6 +118,12 @@ test('a suspension makes a failure temporary only after an identity verdict or e
  assert.equal(temporaryProviderFailure(message('terminated'),[...suspended,{type:'http_response',status:200},{type:'stream_open'}]),true);
  assert.equal(temporaryProviderFailure(message('Connection error.'),suspended.slice(0,2)),false);
  assert.equal(temporaryProviderFailure(message('Forbidden'),[...suspended,{type:'http_response',status:403}]),false);
+ // Whatever the provider did answer is still its answer, classified as on an awake host.
+ assert.equal(temporaryProviderFailure(message('Invalid request.'),[...suspended,{type:'http_response',status:400}]),false);
+ assert.equal(temporaryProviderFailure(message('Service unavailable'),[...suspended,{type:'http_response',status:503}]),true);
+ assert.equal(temporaryProviderFailure(message('The prompt was refused.'),[...suspended,{type:'http_response',status:200},{type:'stream_open'},{type:'terminal',event:'response.failed',usagePresent:false,errorCode:'invalid_prompt'}]),false);
+ // A stopped session is not a failed request.
+ assert.equal(temporaryProviderFailure({...message('Request was aborted.'),stopReason:'aborted'},suspended),false);
  assert.equal(temporaryProviderFailure(message('You exceeded your current quota.'),[...suspended,{type:'http_response',status:429}]),false);
  // Evidence of an unlisted rejection alone classifies nothing.
  assert.equal(temporaryProviderFailure(message('Connection error.'),[{type:'transport_invoked'},{type:'transport_rejected',name:'TypeError',code:'EPIPE'}]),false);
@@ -194,11 +216,12 @@ test('a recovery that spans a night of sleep is not exhausted, and an identity v
   }
   assert.ok(Date.parse(c.now())-Date.parse(started)>PROVIDER_RECOVERY_MS);
   assert.equal(failureFacts(e).every((f:string[])=>f.includes('host_suspended')),true);
-  // The provider's own refusal is a verdict, suspended or not.
+  // What the provider does answer is a verdict, suspended or not.
+  c.awake(SUSPENSION_SETTLE_MS+1000);
   result=await runWorker(e,task,{...options,suspension:c.monitor,resumeRun:result.run,stream:bind(inference,async()=>{
-   c.suspend(minutes(16));return new Response(JSON.stringify({error:{message:'Forbidden'}}),{status:403,headers:{'content-type':'application/json'}});})});
-  assert.equal(e.store.get(result.run)!.data.providerRetry,undefined);
-  assert.equal(e.store.get(task)!.data.processingPause.next,'administrator_review');assert.equal(e.store.list('incident').length,1);
+   c.suspend(minutes(16));return new Response(JSON.stringify({error:{message:'Unsupported parameter.'}}),{status:400,headers:{'content-type':'application/json'}});})});
+  assert.equal(failureFacts(e).at(-1).join(),'subscription_route,transport_invoked,http_response,host_suspended');
+  assert.equal(e.store.get(result.run)!.data.providerRetry,undefined);assert.equal(e.store.list('incident').length,1);
  }finally{e.close();}
 });
 
@@ -231,5 +254,20 @@ test('the dispatcher starts nothing until the process has run for the settle per
   c.awake(SUSPENSION_SETTLE_MS-1);await d.reconcile();await d.idle();assert.deepEqual(started,[]);
   c.awake(1);await d.reconcile();await d.idle();
   assert.equal(started.length,1);assert.deepEqual(errors,[]);
+ }finally{d.dispose();e.close();}
+});
+
+test('held work starts by itself when the settle period ends',async()=>{
+ const c=clock(40),{e,s,m}=setup(c.now);
+ const started:string[]=[];
+ const d=dispatcher(e,m.memoir,async task=>{started.push(task);e.tasks.start(task,crypto.randomUUID(),crypto.randomUUID());},()=>{},{suspension:c.monitor});
+ try{
+  c.suspend(minutes(16));
+  sendReport(e,s.token,'Remember the fictional glaze order.');
+  await d.reconcile();await d.idle();assert.deepEqual(started,[]);
+  // No further call to the dispatcher: its own timer picks the work up.
+  c.awake(1000);
+  for(let waited=0;waited<5000&&!started.length;waited+=20)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(started.length,1);
  }finally{d.dispose();e.close();}
 });

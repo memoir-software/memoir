@@ -23,8 +23,10 @@ export function temporaryProviderFailure(message:AssistantMessage,facts:AttemptF
   if(facts.some(f=>f.type==='transport_unavailable'))return true;
   // The processor saw this process frozen while the request was in flight, or
   // just before it started. Whatever shape the failure took, its cause is local
-  // and known; an identity verdict or explicit diagnosis above still wins.
-  if(facts.some(f=>f.type==='host_suspended'))return true;
+  // and known; an identity verdict or explicit diagnosis above still wins. So
+  // does anything the provider did say: a response with another status, or a
+  // stream's terminal event, is an answer, classified below like any other.
+  if(facts.some(f=>f.type==='host_suspended')&&!facts.some(f=>f.type==='http_response'&&f.status!==200||f.type==='terminal'))return true;
   if(facts.some(f=>f.type==='http_response'&&TEMPORARY_HTTP_STATUSES.includes(f.status)))return true;
   // OpenAI Responses failure after HTTP 200 and an opened stream.
   const responses=message.api==='openai-responses'&&
