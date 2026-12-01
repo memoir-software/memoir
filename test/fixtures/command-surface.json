@@ -3799,7 +3799,7 @@
    "review_stage": [
     {
      "name": "review_stage",
-     "description": "Identify the exact stage and its old/proposed comparison pages. Use firstReads with review_page to start the comparison, then request remaining targets directly.",
+     "description": "Identify the exact stage and its old/proposed comparison pages. Pass each entry of reads to review_page in order: it is every page read still owed, and none is withheld.",
      "parameters": {
       "type": "object",
       "properties": {},
@@ -3810,7 +3810,7 @@
    "review_stage_part": [
     {
      "name": "review_stage_part",
-     "description": "Read exact review-stage JSON in bounded parts when review_stage is too large. Start at offset 0, then pass version and nextOffset until complete before reading pages. Page reads change the unread list and invalidate unfinished part coverage.",
+     "description": "Read exact review-stage JSON in bounded parts when review_stage is too large. Start at offset 0, then pass version and nextOffset until complete before reading pages. Page reads change reads and invalidate unfinished part coverage.",
      "parameters": {
       "type": "object",
       "properties": {
@@ -3834,7 +3834,7 @@
    "review_page": [
     {
      "name": "review_page",
-     "description": "Request one whole old or proposed snapshot page. Unchanged preparation already read is credited across versions. If withheld, read the missing pages in order, then retry the target; nextRead names the first. proseCharacters counts the frozen body.",
+     "description": "Request one whole old or proposed snapshot page. A page already read at the same revision is credited across versions without a call. If withheld, read the missing pages in order, then retry the target; nextRead names the first. proseCharacters counts the frozen body.",
      "parameters": {
       "type": "object",
       "required": [
