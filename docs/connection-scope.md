@@ -19,20 +19,11 @@ records. Work against the intended database as its service account, following th
 normal deployment and live-data authorization. No deployment or issuance is
 performed by installing this source change.
 
-From the repository root, supply canonical filesystem paths (no symlinks), an existing private
-database, and a new file inside an existing private directory:
-
-```sh
-node src/connection-scope.ts /private/instance.sqlite MEMOIR_ID "Collector" \
-  /private/connections/workshop-limited.json MEMOIR_ID \
-  https://memoir.example/m/workshop/v1/commands
-```
-
-The fifth argument is a comma-separated list of at most 32 stable memoir IDs.
-It must include the credential's own memoir. Do not include `system`; it is already
-available. Omit the endpoint to create a local connection file. The command writes
-a fresh credential into a new 0600 file and never prints it. Existing files are
-not overwritten. On an error, preserve any output file and inspect before retrying.
+Issue the credential with a `local-admin unit-access` grant whose request
+carries a `scope` list, following
+[Grant, replace or revoke access](credentials.md#prepare-and-preview-one-request).
+The list holds at most 32 stable memoir IDs and must include the credential's
+own memoir. System teaching needs no entry; it is already available.
 The new credential has a distinct internal identity and ordinary permission; it never
 inherits the owner's identity, questions or management powers. Use the explicit
 [credential plan](credentials.md) to replace a secret or change its list while

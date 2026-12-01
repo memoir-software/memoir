@@ -149,9 +149,7 @@ establish neither model judgment nor deployed acceptance. Client-chain checks co
 three stores, mixed cohost paths, loaded terminal/intermediate accounts, ambiguity,
 expiry and interrupted delivery. `test/worker-chains.test.ts` covers sealed
 worker chains, pending-input recovery, local door publication and fresh successor
-preparation. `test/worker-mixed-host.test.ts` covers local issuer selection, remote
-cohost selection and shared aliases with separate target state. These are also
-scripted source checks. A person's independent contributor account must not
+preparation. These are also scripted source checks. A person's independent contributor account must not
 enlarge a worker's authority.
 
 Check official door authorization, source preparation, fresh contexts, revocation

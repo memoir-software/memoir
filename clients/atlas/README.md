@@ -11,7 +11,7 @@ Atlas ships with Memoir. Run it locally from this directory. A regular account c
 
 ## Run
 
-Use Node 24.4 or later in the Node 24 series:
+Use Node 24.4 or later in the Node 24 series. Atlas's local server imports modules from the repository's `src/`, so run `npm ci` once in the repository root first. Then, in this directory:
 
 ```sh
 npm ci

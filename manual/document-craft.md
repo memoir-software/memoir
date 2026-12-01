@@ -94,7 +94,7 @@ focused and full acceptance. Reassess affected tests whenever a contract or its
 test harness changes, and use the pre-version Manual audit to review coverage.
 Consolidate or retire a test only when a named executable witness preserves its
 current guarantee, or a recorded product decision retires that guarantee. The
-[contributor guide](../docs/contributing.md#propose-a-change)
+[testing guide](../docs/testing.md#propose-a-change)
 gives the selection procedure and resource controls.
 
 *Why: repeating unrelated suites on each small edit consumes developer time and

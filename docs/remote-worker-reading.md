@@ -155,15 +155,12 @@ The signed path above needs no static source bearer. For the older path:
 
 Both servers must use the same supported API series; their teaching fingerprints
 may differ. Workers keep their local role teaching and normal source preparation.
-On the source, an authorized administrator issues a dedicated credential into a new private
-file. The database and output directory must already have private permissions.
-
-```sh
-node src/remote-worker-admin.ts grant /private/source.sqlite MEMOIR_ID "Workshop reader" /private/new-reader.json
-```
-
-The command prints the credential's identifier, never its secret. The new file
-contains `target` and `token`. Transfer it securely to the receiving operator;
+On the source, an authorized administrator issues a dedicated credential. This
+repository carries no command for it: the administrative functions are
+`issueRemoteReadCredential` and `revokeRemoteReadCredential` in
+`src/remote-worker-api.ts`. Issuance returns the credential's identifier, its
+target memoir and its secret once; only a digest of the secret is stored.
+Transfer the secret securely to the receiving operator;
 do not send it through memory, model tools, Git or logs. This credential opens
 only the selected ordinary memoir and system teaching. Retired public guidance
 is not a live read target. It cannot follow the source's grants to a third memoir.
@@ -194,12 +191,7 @@ is sent only to that configured endpoint. No request runs while the worker is
 idle. `maxBytes`, optionally 1,024 to 1,048,576, bounds each source response;
 the default is 65,536 bytes. The worker's own context check still applies.
 
-To revoke the capability on the source, use the identifier printed at issuance:
-
-```sh
-node src/remote-worker-admin.ts revoke /private/source.sqlite CREDENTIAL_ID
-```
-
+Revoking the capability on the source uses the identifier returned at issuance.
 This preserves historical deliveries and local knowledge. It prevents future
 remote requests, including retry of an unadmitted pending request.
 

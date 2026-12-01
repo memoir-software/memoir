@@ -249,7 +249,7 @@ step "compressing older backups"
 (cd "$next" && nice -n 10 ionice -c 3 runuser -u "$user" -- "$runtime" --no-warnings src/local-update.ts compress "$instance" >&2) ||
   step "WARNING: older backups stay uncompressed (above); the deploy is otherwise complete"
 
-# The developer feedback command (docs/hosted-trial-operator.md) runs this
+# The developer feedback command (docs/deploy.md#what-it-does) runs this
 # release's inspector on the one instance configured for it, bound like the
 # units above; the sudoers entry naming it stays the operator's. One rename
 # replaces the previous command, and the deploy fails unless the installed

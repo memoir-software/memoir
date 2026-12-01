@@ -116,7 +116,7 @@ Send this source-only pack, preserving relative paths, from one revision:
 A clean source archive of the whole tracked repository is the easiest way to
 keep every reference available. For a smaller pack, include:
 
-- Root `README.md`, `AGENTS.md`, `DECISIONS.md` and `manual/` (the Manual),
+- Root `README.md`, `AGENTS.md` and `manual/` (the Manual),
   so the guides' governing references remain available.
 - `docs/` (the setup brief, implementation guide and linked setup/reference guides).
 - For the streaming exporter, a clean `src/` and `instructions/`, plus

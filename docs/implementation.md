@@ -20,7 +20,7 @@ Apps and external host integrations remain separate ([scope](repository-scope.md
 Use Node 24.4 or later in the Node 24 series. The tested host was Node 24.4.1, whose SQLite module emits an experimental warning. Dependencies are pinned by `package-lock.json` and install locally. Start these commands in the repository root:
 
 ```sh
-tools/install-deps.sh
+npm ci  # or tools/install-deps.sh: the same dependencies from a store shared between worktrees
 npm run check
 npm run test:core  # add the owning focused files while iterating
 # One integrated gate before source merge: npm test, then npm run test:slow
