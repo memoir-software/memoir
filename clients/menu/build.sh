@@ -75,7 +75,12 @@ EOF
 # macOS then asks again for the credentials after each rebuild.
 sign_name=${MEMOIR_MENU_SIGN_NAME:-Memoir Menu Local Signing}
 if security find-certificate -c "$sign_name" >/dev/null 2>&1; then
-  codesign --force --sign "$sign_name" "$build" >/dev/null
+  # errSecInternalComponent here means macOS did not let codesign use the key
+  # (its dialog was denied, timed out, or could not be shown).
+  codesign --force --sign "$sign_name" "$build" >/dev/null || {
+    echo "build failed: codesign could not use the key of \"$sign_name\"."
+    echo "Run ./build.sh in Terminal and, when macOS asks whether codesign may use the key, enter your login password and choose Always Allow."
+    exit 1; }
   signed="signed as \"$sign_name\""
 else
   codesign --force --sign - "$build" >/dev/null
