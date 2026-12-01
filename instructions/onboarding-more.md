@@ -2,13 +2,13 @@
 name: onboarding-more
 title: More ways to use Memoir
 requires: []
-readers: [external]
+readers: [owner]
 ---
 # More ways to use Memoir
 
 Offer these when they meet a need. Paths are in the Memoir repository.
 
-- **More AI apps.** Every MCP host can share the same memoir: add the `memoir` connection to each one, such as Claude Code, Codex and the Claude desktop app. ChatGPT and Claude.ai on the web need a hosted client over HTTPS: `docs/connect-chatgpt-claude.md`.
+- **More AI apps.** Every AI app on this computer that supports MCP can share the same memoir: add the `memoir` connection, and the startup sentence from → [[sys_setup]], to each one, such as Claude Code, Codex and the Claude desktop app. ChatGPT and Claude.ai on the web need a hosted client over HTTPS: `docs/connect-chatgpt-claude.md`.
 - **See the memoir.** Atlas explores pages, reading sessions and, for the owner, editorial work; Orb draws the memoir's shape; the Obsidian export copies current pages into a vault, where editing changes nothing in Memoir: `docs/independent-clients.md`. The Mac installer already adds Atlas and Orb.
 - **A team memoir.** Keep knowledge with a different audience in a separate memoir, such as one a team shares; each report goes to a memoir chosen deliberately (→ [[sys_disclosure]]). Running one for others: `docs/memoir-creation.md` and `docs/credentials.md`.
 - **Budget.** Filing spends from the memoir's budget; when it runs out, filing pauses and reading continues. Adding funds is the person's decision: `docs/dollar-accounting.md`.

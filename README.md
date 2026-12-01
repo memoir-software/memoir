@@ -89,12 +89,12 @@ Setup is designed to be done by your coding agent (for example Claude Code or Co
 
 If someone already runs a Memoir server for you and you only need access, start with [Start using hosted Memoir](docs/start-here.md) instead.
 
-Onboarding lives in Memoir's own system pages, so your AI can always find it. [Setup](instructions/setup.md) is the minimum, five steps: what the memoir is for, install, connect one AI host, approve provider and budget, and a first fact read back from a fresh chat.
+Onboarding lives in Memoir's own system pages, so your AI can always find it. [Setup](instructions/setup.md) is the minimum, five steps: what the memoir is for, install, connect one AI host and have every session call Memoir's startup first, approve provider and budget, and a first fact read back from a fresh chat.
 
-After that, Memoir guides the rest itself. For the memoir's first 30 days, the owner's startup points their AI to [Get more from Memoir](instructions/onboarding.md), and the AI suggests one next step at a time when it fits the work:
+After that, Memoir guides the rest itself. The owner's startup points their AI to [Get more from Memoir](instructions/onboarding.md), and the AI suggests one next step at a time when it fits the work, until you tell it you no longer need the suggestions:
 
 - **Move from an older memory system:** keep it read-only while Memoir learns, record this in `CLAUDE.md` or `AGENTS.md`, then turn it off once it is redundant.
-- **Let memory take over from skills:** turn skills off and let Memoir learn how work is done, or onboard them into memory in one session.
+- **Let memory take over from skills:** a skill is a memory of how to do something. Turn skills off and let Memoir learn how work is done, or onboard them into memory in one session.
 - **Feed Memoir from other sources:** a scheduled task in your AI host reads email, meeting notes and other sources each day and saves what matters.
 - **More:** other AI apps, Atlas, Orb and Obsidian, a team memoir, budget, updates and backups, and telling the editor what to improve.
 

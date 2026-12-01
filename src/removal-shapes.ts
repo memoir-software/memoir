@@ -58,7 +58,7 @@ export function validateRemovalRow(r:RecordRow,rows:RemovalLookup){
   if(kind==='revision'){if(!d.page||r.parent!==d.page.id)bad(kind);validateRemovalRow({...r,id:d.page.id,kind:'page',data:d.page},rows);}
   if(kind==='memoir'){
     const system=d.kind==='system';
-    if(!fields(d,system?['name','index','kind','budget','epoch','fingerprint','readers','views']:['name','index','kind','budget','manager','guidance','writing','epoch','created'],system?[]:['saving','idleMinutes']))bad(kind);
+    if(!fields(d,system?['name','index','kind','budget','epoch','fingerprint','readers','views']:['name','index','kind','budget','manager','guidance','writing','epoch','created'],system?[]:['saving','idleMinutes','onboardingOffers'])||d.onboardingOffers!==undefined&&d.onboardingOffers!==false)bad(kind);
   }
   if(kind==='remote-reader'&&d.preparationTarget!==undefined&&!known(d.preparationTarget,'page'))bad(kind);
   if(kind==='reading-binding'&&(!text(d.name)||!known(d.target,'memoir')))bad(kind);

@@ -200,6 +200,7 @@ test('every result an AI receives names pages and memoirs, never by internal ID,
     const {item}=await outside('message',{text:'Fictional reply.',to:sender});
     assert.equal((await outside('unsent')).items.find((i:any)=>i.item===item).to,sender);
     await outside('editor_page_usage',{page:'shipping'});
+    await outside('onboarding',{offers:'off'});
     await outside('help',{command:'read'});
     assert.deepEqual(b.list().map(t=>t.name).filter(n=>!called.has(n)),[]);
 

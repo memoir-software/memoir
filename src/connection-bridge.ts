@@ -190,7 +190,7 @@ export class ConnectionBridge {
       }else if(!deferred)this.prepare(context,reader.index,pages);
       const waiting=inboxStatus(this.engine.inbox(reader.token),deferred);
       selection={memoir:name,name,status:'prepared',...(memoirAvailability(this.engine.store,reader.memoir)?{availability:memoirAvailability(this.engine.store,reader.memoir)}:{}),owner:this.bridge.hostOwnerConnection(),...(waiting?{inbox:waiting}:{})};
-      const onboarding=selection.owner?onboardingNotice(this.engine.store,reader.memoir,this.engine.now()):undefined;if(onboarding)selection.onboarding=onboarding;
+      const onboarding=selection.owner?onboardingNotice(this.engine.store,reader.memoir,name):undefined;if(onboarding)selection.onboarding=onboarding;
     }catch(error){selection={connection:name,status:'failed',...this.failure(error,'startup')};}
     state.startup={status:selection.status==='failed'?'partial':'prepared',testMode,selections:[selection],...(deferred?{deferred}:{})};
     return this.packet(state.startup,pages);
