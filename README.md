@@ -40,6 +40,20 @@ Setup is designed to be done by your coding agent (for example Claude Code or Co
 
 [docs/agent-onboarding.md](docs/agent-onboarding.md) is where a coding agent starts. If someone already runs a Memoir server for you and you only need access, start with [Start using hosted Memoir](docs/start-here.md) instead.
 
+### Onboarding at a glance
+
+The [onboarding route](docs/agent-onboarding.md) has nine short stages, each with a question for you and a clear "done":
+
+1. **Understand the use:** what the memoir is for, who reads it and what it must never keep.
+2. **Check prerequisites:** Node, Git, Python, the GitHub CLI and a ChatGPT subscription or OpenAI API key.
+3. **Install Memoir:** the stable release in a private folder (on a Mac, finished by the Mac installer).
+4. **Connect the AI host:** add Memoir to Claude Code, Codex or another MCP host and read the new memoir.
+5. **Choose provider and budget:** you approve the provider, models and a dollar amount before processing starts.
+6. **First save and readback:** a fresh chat reads back one true fact and its source.
+7. **Set up a daily feed:** a scheduled AI session in your host saves what matters from your sources each day.
+8. **Optional extras:** Atlas, Orb and Obsidian, sleep behavior, updates and backups.
+9. **First note to the editor:** tell the memoir's editor what to improve.
+
 ## Install by hand
 
 You need macOS, or Linux with systemd, plus Git, Bash, Python 3 and Node 24.4 or later in the 24.x series. Processing needs an eligible ChatGPT subscription or an OpenAI API key. The complete steps are in [Install or update your own Memoir](docs/install.md). In short:
