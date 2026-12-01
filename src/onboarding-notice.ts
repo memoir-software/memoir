@@ -31,6 +31,6 @@ export function setOnboardingOffers(engine:Engine,account:string,memoir:string,o
     }
     return {offers,message:offers==='off'
       ?'Onboarding offers are off for this memoir: startup no longer asks for them. The pages stay readable, and offers:"on" brings the line back.'
-      :'Onboarding offers are on for this memoir: the owner\'s startup asks for one fitting step per session.'};
+      :'Onboarding offers are on for this memoir: the owner\'s startup asks for one fitting step, in the first reply of a conversation with the owner.'};
   });
 }
