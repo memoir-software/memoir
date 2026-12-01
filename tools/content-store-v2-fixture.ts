@@ -7,6 +7,10 @@
  * `instance.sql.gz` (a gzipped SQLite dump) and `fixture.json` (the founding
  * memoir's IDs and its owner's account) into OUTPUT, normally
  * test/fixtures/content-store-v2. Needs the `sqlite3` command.
+ * The dump records the temporary directory the instance was built in, as
+ * each runner's durable file: build it with TMPDIR set to a neutral path.
+ * In the committed fixture that directory was replaced by /tmp/memoir-fixture
+ * after the build, in six runner records; nothing else was edited.
  * Usage: node tools/content-store-v2-fixture.ts --baseline CHECKOUT OUTPUT */
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
