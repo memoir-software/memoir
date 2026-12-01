@@ -31,7 +31,7 @@ are retired.
 
 The server's former `/v1/memory` route, with its deprecated `monitor` method,
 and the `monitor-command.ts` and `current-pages-command.ts` wrappers were
-removed; the tracked follow-up closes once
+removed; one follow-up remains until
 the installed menu runs against a server with this change.
 
 ## Read the memory in Obsidian

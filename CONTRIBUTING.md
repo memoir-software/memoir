@@ -28,7 +28,7 @@ For a change to how a report is saved, for example, run `node tools/run-tests.ts
 
 | Path | What is there |
 | --- | --- |
-| [`src/`](src) | The server, the MCP client and the runtime of the internal AI workers, in TypeScript that Node runs directly. `src/engine/` is the memory engine. [The implementation guide](docs/implementation.md) is the map. |
+| [`src/`](src) | The server, the MCP client and the runtime of the internal AI workers, in TypeScript that Node runs directly. `src/engine/` is the memory engine. [The implementation guide](docs/implementation.md) says how to run and drive it. |
 | [`clients/`](clients/README.md) | The four clients that ship with Memoir: the MCP client, Atlas, Orb and the Obsidian export. |
 | [`instructions/`](instructions) | The system pages the server delivers to AIs in each role: outside assistants, scribes, editors, reviewers. The server loads every `.md` file in the folder as a page, and `manifest.json` names each role's entry page. They are executable teaching, not documentation. |
 | [`manual/`](manual/README.md) | The Manual: what Memoir is meant to do and why. It is the source of truth for intent; code and tests show what is built. |

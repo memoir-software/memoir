@@ -20,7 +20,7 @@ npm run test:conversion                                 # the import from v0.3
 
 ## How the files are named
 
-All tests sit in this one folder. A file is `SUBJECT.test.ts`, or `SUBJECT.slow.test.ts` when it starts real processes, kills and restarts them or runs release scripts, and takes seconds. Files without `.test` in their name are support modules: `helpers.ts`, `native-helpers.ts`, `preparation.ts`, the `*-fixture.ts` loaders and the `*-child.ts` programs that tests start as separate processes.
+All tests sit in this one folder. A file is `SUBJECT.test.ts`, or `SUBJECT.slow.test.ts` when it starts real processes, kills and restarts them or runs release scripts, and takes seconds. Files without `.test` in their name are support modules, among them `helpers.ts`, `native-helpers.ts`, `preparation.ts`, the `*-fixture.ts` loaders the `*-child.ts` programs that tests start as separate processes, and two Python helpers for the release job's tests (`native-release.py`, `native-release-host.py`).
 
 Most names start with the part of the system they cover. The larger families:
 

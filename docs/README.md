@@ -20,7 +20,6 @@ For a person whose AI reads and saves through Memoir.
 | [independent-clients.md](independent-clients.md) | Running Atlas, Orb, the MCP client or the Obsidian export on its own computer. |
 | [owner-and-feedback.md](owner-and-feedback.md) | How an owner directs the care of a memoir, and the optional test mode that sends feedback to developers. |
 | [history.md](history.md) | Tracing a remembered claim to its publication, evidence and earlier versions. |
-| [semantic-search.md](semantic-search.md) | How `find` matches whole pages by words and meaning. |
 | [dated-reviews.md](dated-reviews.md) | Reminders that bring a dated passage back for review. |
 
 ## Installing and running a server
@@ -34,6 +33,7 @@ For the operator of one memoir or several. These need shell access to the machin
 | [release-install.md](release-install.md) | Preparing a published release or a verified development checkout to install from; the complete Mac installer. |
 | [unit-setup.md](unit-setup.md) | Creating a unit, connecting a client, inspecting, binding and ending it: the reference behind the install route. |
 | [memoir-creation.md](memoir-creation.md) | Adding another memoir on the same server. |
+| [semantic-search.md](semantic-search.md) | For the administrator: how `find` matches whole pages by words and meaning, and how to enable it. |
 | [local-processing.md](local-processing.md) | The processor that runs the internal AI workers: configuration, limits, pauses and recovery. |
 | [dollar-accounting.md](dollar-accounting.md) | Prices, budgets and the cutover to dollar accounting. |
 | [model-transition.md](model-transition.md) | Changing models or provider connections. |
@@ -57,7 +57,6 @@ For the operator of one memoir or several. These need shell access to the machin
 | [unit-restore.md](unit-restore.md) | Restoring an exact held snapshot at the same place. |
 | [unit-move.md](unit-move.md) | Moving a unit to another host deliberately. |
 | [memoir-transfer.md](memoir-transfer.md) | What replaced per-memoir export and import, and removing an old local copy. |
-| [memoir-removal.md](memoir-removal.md) | The read-only assessment behind memoir removal. |
 | [local-recovery.md](local-recovery.md) | Inspecting retained work and settling specific interrupted tasks. |
 | [task-stop.md](task-stop.md) | Deliberately stopping one healthy paused task. |
 | [recovery-inspection.md](recovery-inspection.md) | Establishing what an interrupted worker actually saved. |
@@ -81,7 +80,7 @@ For contributors. Start with [CONTRIBUTING](../CONTRIBUTING.md).
 
 | Guide | What it covers |
 | --- | --- |
-| [implementation.md](implementation.md) | Where the code is and how the server, tools and worker runtime fit together. |
+| [implementation.md](implementation.md) | Working in the code: running the checks, connecting a provider, selecting models and driving the editorial work. |
 | [testing.md](testing.md) | Which tests own which behavior, how to run them and what a change must pass. |
 | [report-loop.md](report-loop.md) | A driver that studies report repair with fictional readers and a real model. |
 | [editor-inspection.md](editor-inspection.md) | The editor's tools for exploring how a memoir is used. |
@@ -100,14 +99,14 @@ Studies and records behind decisions. They describe the state at the time they w
 | [v04-foundation.md](v04-foundation.md) | The unit model introduced in v0.4, contract by contract. |
 | [v04-contracts.md](v04-contracts.md) | The implementation boundary chosen for the v0.4 transition. |
 | [v04-ownership.md](v04-ownership.md) | A source inventory of what each unit must own. |
-| [v04-manual-map.md](v04-manual-map.md) | How the Manual was reconciled with v0.4. |
+| [v04-manual-map.md](v04-manual-map.md) | Which Manual chapters had been reconciled with v0.4, and what remained, when it was written. |
 | [peer-publication.md](peer-publication.md) | An earlier study of publication across servers. |
 | [backup-memory.md](backup-memory.md) | Memory use of the complete backup, measured on fictional data. |
 | [complete-export-memory.md](complete-export-memory.md) | Memory use of the complete readable export, and its repair. |
 
 ## Installations made before v0.4
 
-Only for an installation that already exists in the older shared-instance layout. A new installation needs none of these.
+Mostly for an installation that already exists in the older shared-instance layout; a new installation follows none of these. The last two say what replaced the retired commands, and current guides link to them.
 
 | Guide | What it covers |
 | --- | --- |
@@ -117,5 +116,6 @@ Only for an installation that already exists in the older shared-instance layout
 | [local-backup.md](local-backup.md) | Backing up and restoring a complete legacy local instance. |
 | [backup.md](backup.md) | The database backup and restore commands under that route. |
 | [server-update.md](server-update.md) | The updater for the older Linux deployment profile. |
+| [memoir-removal.md](memoir-removal.md) | The read-only assessment behind removing a memoir in the older layout. |
 | [failure-recovery.md](failure-recovery.md) | What remains of the retired failure-settlement commands. |
 | [host-repair.md](host-repair.md) | What remains of the retired host-repair commands. |
