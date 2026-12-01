@@ -34,7 +34,7 @@ let testMode = TestAids.on
 let testMode = false
 #endif
 
-// MARK: where things are (three Info.plist keys written by build.sh)
+// MARK: where things are (Info.plist keys written by build.sh)
 
 enum Config {
     private static let info = Bundle.main.infoDictionary ?? [:]
@@ -73,6 +73,15 @@ enum Config {
         if let h = TestAids.home { return h }
         #endif
         return NSHomeDirectory()
+    }()
+
+    // MemoirObsidian: the Mac installation's launcher for one refresh of the
+    // Obsidian vault. Absent means the default installation folder.
+    static let obsidianLauncher: String = {
+        #if TESTAIDS
+        if let h = TestAids.home { return h + "/.memoir-mac/current/obsidian" }
+        #endif
+        return ((key("MemoirObsidian") ?? "~/.memoir-mac/current/obsidian") as NSString).expandingTildeInPath
     }()
 }
 

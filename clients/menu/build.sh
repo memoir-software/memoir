@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build "Memoir Menu.app" into .build/. Nothing is installed, started or stopped.
+# Build "Memoir Menu.app" into .build/ (or --output). Nothing is installed, started or stopped.
 #
 #   ./build.sh               the app: .build/Memoir Menu.app, bundle id org.memoir.menu
 #   ./build.sh --test-aids   a test build: .build/Memoir Menu Test.app, bundle id
@@ -9,6 +9,11 @@
 #                            reads ~/.memoir-mac/client-settings/menu.json.
 #   --status FILE            another status script (absolute), written to Info.plist as
 #                            MemoirMenuStatus. Without it the app runs the one built into it.
+#   --obsidian FILE          the launcher for one Obsidian refresh (absolute, or starting
+#                            with ~/), written to Info.plist as MemoirObsidian. Without it
+#                            the app looks for ~/.memoir-mac/current/obsidian.
+#   --output DIR             an existing folder to build the app into, instead of .build/.
+#                            The Mac installer (tools/install-mac.py) uses these options.
 #
 # MEMOIR_NODE chooses the Node whose path is written into Info.plist (MemoirNode):
 # it builds the status package now and runs it for the app later. Default: the
@@ -23,22 +28,28 @@ here=${0:A:h}
 repo=${here:h:h}
 
 stop() { print -r -- "$1" >&2; exit 1; }
-usage() { stop "usage: ./build.sh [--test-aids] [--settings FILE] [--status FILE]"; }
+usage() { stop "usage: ./build.sh [--test-aids] [--settings FILE] [--status FILE] [--obsidian FILE] [--output DIR]"; }
 
 test_aids=0
 settings=""
 status_script=""
+obsidian=""
+output=""
 while (( $# )); do
   case $1 in
     --test-aids) test_aids=1 ;;
     --settings) (( $# >= 2 )) || usage; settings=$2; shift ;;
     --status) (( $# >= 2 )) || usage; status_script=$2; shift ;;
+    --obsidian) (( $# >= 2 )) || usage; obsidian=$2; shift ;;
+    --output) (( $# >= 2 )) || usage; output=$2; shift ;;
     *) usage ;;
   esac
   shift
 done
 [[ -z $settings || $settings == /* || $settings == \~/* ]] || stop "build failed: --settings needs an absolute path, or one starting with ~/"
 [[ -z $status_script || $status_script == /* ]] || stop "build failed: --status needs an absolute path"
+[[ -z $obsidian || $obsidian == /* || $obsidian == \~/* ]] || stop "build failed: --obsidian needs an absolute path, or one starting with ~/"
+[[ -z $output || ( $output == /* && -d $output ) ]] || stop "build failed: --output needs the absolute path of an existing folder"
 
 # Node: the one named, checked before anything is built.
 node=${MEMOIR_NODE:-node}
@@ -61,10 +72,10 @@ if (( test_aids )); then
 else
   name="Memoir Menu"; bundle_id=org.memoir.menu; flags=()
 fi
-final="$here/.build/$name.app"
-mkdir -p "$here/.build"
+[[ -n $output ]] || { output="$here/.build"; mkdir -p "$output"; }
+final="$output/$name.app"
 rm -rf "$final"
-stage=$(mktemp -d "$here/.build/.staging.XXXXXX")
+stage=$(mktemp -d "$output/.staging.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -101,6 +112,7 @@ EOF
 plutil -insert MemoirNode -string "$node" "$plist"
 [[ -z $settings ]] || plutil -insert MemoirMenuSettings -string "$settings" "$plist"
 [[ -z $status_script ]] || plutil -insert MemoirMenuStatus -string "$status_script" "$plist"
+[[ -z $obsidian ]] || plutil -insert MemoirObsidian -string "$obsidian" "$plist"
 plutil -lint "$plist" >/dev/null || stop "build failed: Info.plist is not valid."
 
 # Ad hoc, with the hardened runtime (no library can be injected into the app).

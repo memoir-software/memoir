@@ -1,7 +1,7 @@
 // Orb, Atlas and the Obsidian export: the installed ones. The Mac installation
 // (tools/install-mac.py) puts "Memoir Orb.app" and "Memoir Atlas.app" in
-// ~/Applications and a launcher for one Obsidian refresh at
-// ~/.memoir-mac/current/obsidian. This app only opens the two apps and runs
+// ~/Applications and a launcher for one Obsidian refresh in its own folder
+// (~/.memoir-mac/current/obsidian by default). This app only opens the two apps and runs
 // that launcher; each of them has its own settings and reaches Memoir through
 // the clients' common code. Nothing is bundled, written or served from here.
 import AppKit
@@ -36,7 +36,7 @@ extension MemoirModel {
     }
 
     // The Mac installation's launcher for one refresh of the Obsidian vault.
-    var obsidianLauncher: String { "\(Config.home)/.memoir-mac/current/obsidian" }
+    var obsidianLauncher: String { Config.obsidianLauncher }
 
     var obsidianInstalled: Bool {
         var directory: ObjCBool = false

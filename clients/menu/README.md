@@ -12,7 +12,7 @@ Memoir Menu is a small macOS app that shows whether your Memoir is working. It l
 - **Status**: one card per account, in three parts that each say what they are and what their current value means: **Memoir**, **Processor** and **In progress**. A "How this works" card explains the client, the server and how a save becomes memory. When something needs a look, the page writes out a request for your AI assistant in full, with a Copy button. The app never repairs anything itself.
 - **Setup**: the four things Memoir needs to work, each detected from the server. Every step lists what was checked; a step that is not done also shows a request for your AI assistant where one helps.
 - **Viewers**: opens Memoir Orb and Memoir Atlas when they are in `~/Applications`; otherwise it says where they come from.
-- **Memoirs**: one card per account (memoir name, role, identity), and a "Refresh Obsidian copy" button when the launcher `~/.memoir-mac/current/obsidian` exists.
+- **Memoirs**: one card per account (memoir name, role, identity), and a "Refresh Obsidian copy" button when the Mac installation's Obsidian launcher exists (`~/.memoir-mac/current/obsidian` by default).
 - **Settings**: read-only. The accounts in use, the settings file and the accounts file, and open at login.
 
 Keyboard: ⌘1 to ⌘6 switch pages, ⌘R checks now.
@@ -27,7 +27,7 @@ The app runs the script with an argument array and three environment variables (
 
 ## Settings file and accounts file
 
-Memoir Menu shows the accounts named in its settings file: `~/.memoir-mac/client-settings/menu.json`, the folder where the Mac installer keeps each client's settings, unless the app was built with `--settings`.
+Memoir Menu shows the accounts named in its settings file: `~/.memoir-mac/client-settings/menu.json`, the folder where the Mac installer keeps each client's settings, unless the app was built with `--settings`. The Mac installer creates that file once, naming every signed-in account, and does not change it afterwards: edit it to show fewer accounts.
 
 By hand, it is a private file (mode 600) beside the private accounts file that every Memoir client on this Mac shares (`docs/independent-clients.md`):
 
@@ -50,6 +50,12 @@ While the settings file is missing or refused, Home, Status, Setup and Settings 
 
 Steps 3 and 4 are indirect: the app looks for the effects of an AI host and of a provider. With a member account, step 3 only sees that account's own sessions.
 
+## Install
+
+The Mac installer ([release preparation](../../docs/release-install.md)) builds the app on your Mac when the Swift toolchain is present, with the installation's own Node, settings file and Obsidian launcher, and links it as `~/Applications/Memoir Menu.app` beside Memoir Orb and Memoir Atlas. Each update builds it again. Without the Swift toolchain the installer says so and installs the rest; `~/.memoir-mac/current/menu` prints the status report as JSON either way. The installer does not build the app when an existing companion menu is selected with `--menu-settings`.
+
+Two limits to know. The app is signed ad hoc on the Mac that builds it, so it is not a download: a copy moved to another Mac will not open without that Mac's owner allowing it. And "Open at login" registers the copy that was running when you switched it on: after an update, switch it off and on again from the new copy. Neither has been tried on a Mac other than the developers'.
+
 ## Build
 
 ```sh
@@ -63,6 +69,8 @@ You need a Mac with the Swift toolchain (the command line tools are enough), Nod
 - `MEMOIR_NODE` chooses Node (default: the `node` on your `PATH`). Its path is written into the app, which runs the status script with it: if that Node moves or changes series, build again.
 - `--settings FILE` makes the app read another settings file.
 - `--status FILE` makes the app run another status script instead of the one built into it.
+- `--obsidian FILE` names the launcher for one Obsidian refresh (default `~/.memoir-mac/current/obsidian`).
+- `--output DIR` builds the app into an existing folder instead of `.build/`.
 
 ## Test aids
 

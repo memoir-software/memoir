@@ -91,7 +91,10 @@ def prepare(root, channel, expected):
         if (code / "clients/build.mjs").is_file():
             packages = private(slot / "client-packages", True, True)
             subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=code / "clients", check=True, stdout=sys.stderr)
-            for name in ("mcp", "atlas", "orb", "obsidian"):
+            names = ["mcp", "atlas", "orb", "obsidian"]
+            if (code / "clients/menu/status.mjs").is_file():  # releases after v0.4.8
+                names.append("menu")
+            for name in names:
                 subprocess.run(["node", "clients/build.mjs", name, packages / name], cwd=code, check=True, stdout=sys.stderr)
         record(stamp, selected)
     selected = read(stamp)
@@ -224,7 +227,7 @@ process.stdout.write(JSON.stringify(config.connections));"""
     if "startupPages" in original:
         mcp["startupPages"] = original["startupPages"]
     paths = {}
-    for name, values in (("atlas", base), ("orb", base), ("obsidian", obsidian), ("mcp", mcp)):
+    for name, values in (("atlas", base), ("orb", base), ("menu", base), ("obsidian", obsidian), ("mcp", mcp)):
         path = directory / (name + ".json")
         if name == "mcp" and "accountsFile" in original:
             path = connection
@@ -265,6 +268,28 @@ def prepare_menu(generation, connection, viewer_config, settings_path, code, nod
     return view, {"path": str(settings_path), "port": atlas.get("port", 43129),
                   "source": str(Path(atlas["source"]).expanduser().resolve(strict=True)),
                   "connection": str(manifest)}
+
+
+def swift_toolchain():
+    # /usr/bin/swiftc exists on every Mac and opens an installation dialog when
+    # the command line tools are absent, so ask xcode-select and xcrun instead.
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    try:
+        return (subprocess.run(["/usr/bin/xcode-select", "-p"], **quiet).returncode == 0
+                and subprocess.run(["/usr/bin/xcrun", "--find", "swiftc"], **quiet).returncode == 0)
+    except OSError:
+        return False
+
+
+def menu_app(generation, code, node, settings, obsidian):
+    """Build Memoir Menu into the generation: a window on the installed status package's report."""
+    env = {**os.environ, "MEMOIR_NODE": str(node)}
+    subprocess.run(["/bin/zsh", str(code / "clients/menu/build.sh"), "--output", str(generation),
+                    "--settings", str(settings), "--obsidian", str(obsidian)],
+                   cwd=code, env=env, check=True, stdout=sys.stderr)
+    app = generation / "Memoir Menu.app"
+    require((app / "Contents/MacOS/MemoirMenu").is_file(), "Memoir Menu was not built.")
+    return app
 
 
 def app_bundle(generation, name, body):
@@ -318,11 +343,18 @@ def stop_atlas(menu):
 def application_links(root, generation, previous, menu, install=False):
     applications = Path.home() / "Applications"
     applications.mkdir(exist_ok=True)
-    for name in ("Atlas", "Orb"):
+    for name in ("Atlas", "Orb", "Menu"):
         app_name = "Memoir " + name + ".app"
         destination = applications / app_name
         stable = root / "current" / app_name
-        if destination.is_symlink() and Path(os.readlink(destination)) == stable:
+        ours = destination.is_symlink() and Path(os.readlink(destination)) == stable
+        if name == "Menu" and not (generation / app_name).exists():
+            # Memoir Menu is built only where Swift is available. Withdraw our own
+            # entry when this generation has none; leave anything else alone.
+            if ours and install:
+                destination.unlink()
+            continue
+        if ours:
             continue
         if destination.exists() or destination.is_symlink():
             # An explicitly selected companion menu already opens this local
@@ -386,6 +418,17 @@ def prepare_generation(root, selected, args):
                                            "--state-for", connection])
         executable(generation / "obsidian", [node, packages / "obsidian/clients/obsidian/export.mjs",
                                              "--settings", settings["obsidian"]])
+        status = packages / "menu/clients/menu/status.mjs"
+        if status.is_file():
+            # The status report Memoir Menu shows, also usable from a terminal.
+            executable(generation / "menu", [node, status, "--settings", settings["menu"]], "")
+            if args.menu_settings:
+                print("Memoir Menu not built: an existing companion menu was selected.", file=sys.stderr)
+            elif not swift_toolchain():
+                print("Memoir Menu not built: no Swift toolchain. Install it with xcode-select --install, "
+                      "then repeat this command.", file=sys.stderr)
+            else:
+                menu_app(generation, code, node, settings["menu"], root / "current/obsidian")
     else:
         executable(generation / "client", [node, code / "src/client-main.ts", connection])
     executable(generation / "atlas", [node, atlas_dir / "server.mjs", "--connection", viewer_config])
@@ -400,7 +443,8 @@ def prepare_generation(root, selected, args):
     (generation / "code").symlink_to(code, target_is_directory=True)
     metadata = {**selected, "node": str(node), "unit": str(unit), "backup": str(routine), "labels": labels,
                 "connection": str(connection), "viewerConnection": str(viewer_config), "atlasPort": port,
-                "menuSettings": menu["path"] if menu else None}
+                "menuSettings": menu["path"] if menu else None,
+                "menuApp": (generation / "Memoir Menu.app").exists()}
     record(generation / "installation.json", metadata)
     return generation, metadata, backup, menu
 
@@ -487,7 +531,8 @@ def activate(root, selected, args):
     link.symlink_to(generation, target_is_directory=True)
     os.replace(link, current)
     marker.unlink()
-    return {**selected, "current": str(current), "service": str(generation / "service"), "labels": labels}
+    return {**selected, "current": str(current), "service": str(generation / "service"), "labels": labels,
+            "menuApp": metadata["menuApp"]}
 
 
 def main():
