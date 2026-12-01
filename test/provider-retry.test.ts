@@ -45,7 +45,7 @@ test('classification separates ordinary overload from abort, auth and ambiguous 
  for(const delay of [30000,60000,120000,240000,300000,300000]){previous=nextProviderRetry(at,previous);assert.equal(Date.parse(previous.nextRetryAt)-Date.parse(at),delay);}
 });
 
-// Decided by Sébastien Martin on November 30, 2026: a request that got no
+// Decided on November 30, 2026: a request that got no
 // answer from the provider is retried whatever its network error, within the
 // ordinary thirty-minute window (docs/provider-recovery.md).
 test('a request the provider never answered is temporary whatever the network error; an answer, a verdict or a diagnosis is classified as before',()=>{

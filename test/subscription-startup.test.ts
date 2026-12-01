@@ -109,7 +109,7 @@ test('signing-key fetch the identity origin never answered is temporary; a bad s
  assert.deepEqual(readFileSync(path),before);
 });
 
-// Decided by Sébastien Martin on November 30, 2026: a request that got no
+// Decided on November 30, 2026: a request that got no
 // answer is no verdict, whatever the network error was.
 test('a refresh whose token, identity-configuration or signing-key request got no response is temporary whatever the error; every answer keeps its verdict',async t=>{
  const {directory}=fixture(t),path=join(directory,'profile.json'),before=readFileSync(path);

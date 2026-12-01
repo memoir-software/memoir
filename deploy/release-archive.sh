@@ -3,7 +3,7 @@
 #   release-archive.sh REPO COMMIT STAMP
 # Every release keeps its package in next/, with next/RELEASE holding STAMP:
 # the systemd units, server-deploy.sh and the prune scripts use that path.
-# A commit from before D-561 has the package in next/ already, so a rollback
+# An older commit has the package in next/ already, so a rollback
 # archives that directory. A later commit has it at the repository root; it is
 # archived under next/ without what the release does not use: the workspace,
 # the Manual, the decision log, the top-level guides and GitHub templates.

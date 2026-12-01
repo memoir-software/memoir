@@ -3,7 +3,7 @@
 export const mcpPath='/v1/mcp';
 export const protocols=['2024-11-05','2025-03-26','2025-06-18','2025-11-25'];
 export const contextBinding='Memoir: before anything else in this context, call the memoir tool with {"command":"startup"}, pass the context ID it returns on every later call, and follow the pages it returns. Every helper or fresh context calls startup itself.';
-/** What an OAuth connector host receives instead: one sentence (Seb M.,
+/** What an OAuth connector host receives instead: one sentence (decided
  * 2026-10-21). Hosts that defer tool definitions, such as Claude Code, show
  * the model only this text until it loads the tool, so it carries "whatever
  * the topic" (#934). Test mode is announced by startup's system pages, not

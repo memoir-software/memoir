@@ -37,7 +37,7 @@ local_dir=$(instance_setting "$instance" backups)
 keep=$(setting local.backupKeep); keep=${keep:-3}
 days=$(setting local.backupDays); days=${days:-7}
 pattern='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9-]+Z\.sqlite$'
-# Single-quotes one word for the remote shell: a server path may hold spaces (#371).
+# Single-quotes one word for the remote shell: a server path may hold spaces.
 quote() { local s=$1 q="'\\''"; printf "'%s'" "${s//\'/$q}"; }
 mkdir -p "$local_dir"; chmod 700 "$local_dir"
 

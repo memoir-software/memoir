@@ -3,7 +3,7 @@
 An AI host uses one Memoir MCP adapter. The [coordinating client](client.md)
 connects one or several servers through the canonical command API, each
 server's one surface `/v1/commands`, and is the only MCP entry: a server offers
-none of its own (#1212). The hosted
+none of its own. The hosted
 [Memoir MCP client](client.md#configure-and-run) uses the same token-paste OAuth login and
 individual connection bundles whether it runs beside a server or alone. A cohost
 supplies no authentication privilege. The host retains its
@@ -204,7 +204,7 @@ credentials on every call. Failed authentication has bounded per-peer backoff;
 see the HTTPS guide.
 
 Hosts that cannot send a static header use the OAuth 2.1 front door in
-[`oauth.ts`](../src/oauth.ts) (#385), enabled by the client's `publicUrl` and `oauthDatabase`. A 401
+[`oauth.ts`](../src/oauth.ts), enabled by the client's `publicUrl` and `oauthDatabase`. A 401
 names its protected-resource metadata (RFC 9728); the host registers
 dynamically, the person pastes a client token on the Memoir page, and the
 issued access token resolves to that token before every check above.
@@ -217,8 +217,8 @@ description saying only to begin with the startup command, whose result explains
 everything else. Hosts that defer tool definitions,
 such as Claude Code, show only the server instructions until the tool is loaded.
 Test mode is announced by startup's pages. ChatGPT's safety review once flagged
-ordering mandates as a suspicious instruction (#401), and a purpose-only text left
-ChatGPT starting Memoir only sometimes (#407); watch for both. Static-bearer hosts keep the wording above;
+ordering mandates as a suspicious instruction, and a purpose-only text left
+ChatGPT starting Memoir only sometimes; watch for both. Static-bearer hosts keep the wording above;
 every host receives the same system teaching. Client IDs are signed rather than stored, no client
 metadata URL is ever fetched, PKCE S256 is required and refresh tokens rotate.
 A host that retries or races a refresh within a minute gets the same new pair;
@@ -290,7 +290,7 @@ with the host; a Memoir account grants no outside action authority.
 
 ### Inspect large originals without loading unrelated evidence
 
-A source an AI adds now holds at most 5,000 characters (#501); larger originals
+A source an AI adds now holds at most 5,000 characters; larger originals
 retained earlier stay unchanged and visible in full. A prepared page’s
 `source_reference` accepts `locate:true` to obtain its footnote’s source identity
 and version without loading a large original; omitting it preserves full reading.
@@ -488,7 +488,7 @@ catalog answers Memoir does not understand make it unavailable. They do not crea
 restart loop. A catalog failure alone does not prove inference is unavailable.
 Valid token signatures and successful identity checks do not establish provider-side admission. When diagnosing the direct subscription route, compare supported transports without changing credentials or endpoints; working native Codex does not establish that route's health.
 When authorized, distinguish the two with a fictional inference request through the existing subscription route; require a completed terminal event rather than HTTP success alone. Trusted failures before
-inference dispatch settle at zero. Under D-447, failed subscription responses
+inference dispatch settle at zero. Failed subscription responses
 without reported usage also receive zero internal allocation while retaining
 unknown provider usage and raw failure evidence. Older eligible attention holds
 have a private reviewed allocation-adoption path; successful unknown charges,
@@ -506,7 +506,7 @@ with preserved failure evidence and source-quality qualifications.
 The account credential and startup context ID recover the same reading and held
 drafts after a restart. After a compatible teaching change, the context's
 next result carries one `memoirUpdated` line naming the changed system pages;
-the connection does not refuse or hold the call for it (#868).
+the connection does not refuse or hold the call for it.
 The coordinating client accepts different patches and teaching fingerprints
 within its supported series, and selects the newest accessible common teaching.
 Other series remain incompatible. The configured MCP client, hosted or stdio, retains

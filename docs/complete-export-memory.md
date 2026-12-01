@@ -16,9 +16,9 @@ serializes it again and joins complete task-event sequences. Retained inputs
 therefore create several simultaneously live copies of the aggregate evidence.
 Small fixtures cannot establish that this path fits a growing memoir.
 
-The earlier backup-streaming repairs concern administrator archives. D-503 adds
+The earlier backup-streaming repairs concern administrator archives. Another change adds
 a separate current-page menu method; neither repairs this complete command.
-D-502/D-509 record reader heap exhaustion after owner export attempts, with
+The project's records show reader heap exhaustion after owner export attempts, with
 unchanged installed releases. Their timing and this mechanism support export
 causality, but no original request-specific trace exists. The fictional failures
 below reproduce the mechanism rather than prove the exact historical trigger.

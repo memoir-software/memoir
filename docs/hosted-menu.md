@@ -2,13 +2,13 @@
 
 For a maintained explorer, use [Atlas](../clients/atlas/README.md). An independently developed menu can use the same account operations described in [Custom UIs](custom-ui.md).
 
-## The menu on the command surface (#381, #1212)
+## The menu on the command surface
 
 The menu signs in to each server separately with that account's existing
 credential and calls `POST /v1/commands` directly, over the server's public
 HTTPS address, such as `https://memoir.example/m/personal/v1/commands`. It
 needs no SSH tunnel and no Node subprocess. User tasks and their Close action
-are retired (#546).
+are retired.
 
 - Sign-in: `{"operation":"contract"}` checks the credential and returns the
   memoir's identity and contract.
@@ -16,7 +16,7 @@ are retired (#546).
   `{"command":"monitor","arguments":{view, id?, before?, event?, offset?, ids:true}}`, no
   context ID. With `ids: true` the result's text is the `memoir-monitor-1`
   JSON; without it, the menu would receive names and
-  short handles as an AI does (#952). `inbox`, `held`, `message_read` and `message_done` take
+  short handles as an AI does. `inbox`, `held`, `message_read` and `message_done` take
   `ids: true` too.
 - Inbox: `{"command":"inbox"}` lists the account's editor topics and unsent
   batches. `message_read` with `{message: id}` opens a preview's complete
@@ -31,7 +31,7 @@ are retired (#546).
 
 The server's former `/v1/memory` route, with its deprecated `monitor` method,
 and the `monitor-command.ts` and `current-pages-command.ts` wrappers were
-removed (#1212); #387 closes once
+removed; the tracked follow-up closes once
 the installed menu runs against a server with this change.
 
 ## Read the memory in Obsidian
@@ -71,7 +71,7 @@ connection can be in flight. Changing connections discards late responses from
 the previous selection. There is no automatic provider call.
 
 For an owner account, `open` and `done` also carry `storage`, the total-storage
-alert that stands in for retention (#174, [evidence](../manual/evidence.md)):
+alert that stands in for retention ([evidence](../manual/evidence.md)):
 
 ```json
 {

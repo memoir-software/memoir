@@ -4,7 +4,7 @@ Read the shared root first. This branch explains who uses a memoir, how bounded 
 
 ### I.2 Accounts and Learned Behavior
 
-A credential represents one independent participant in one memoir. It carries ordinary or owner permission and one current secret, which can be replaced or revoked. Each memoir has exactly one owner credential. Invalid or revoked secrets give no access. Multiple active secrets sharing one identity are not part of this model; they require a concrete later need and a new product decision (D-551).
+A credential represents one independent participant in one memoir. It carries ordinary or owner permission and one current secret, which can be replaced or revoked. Each memoir has exactly one owner credential. Invalid or revoked secrets give no access. Multiple active secrets sharing one identity are not part of this model; they require a concrete later need and a new product decision.
 
 A stable internal identifier preserves attribution for contributions, tasks and messages across secret replacement. It is not a separate user-facing account to create or manage. Existing implementation references to an **account** mean that internal participant identity, not a second permission-bearing concept. A person can use a credential through assistants; a collector has its own ordinary credential and cannot receive owner questions or use owner-management powers. Reading a page about someone does not adopt their identity.
 
@@ -16,14 +16,14 @@ A connector that cannot send a static bearer header signs in through a small
 page of the Memoir MCP client where the person pastes an existing connection
 token once. OAuth access and refresh tokens grant exactly what that connection
 token grants. A server offers no such page: its one command surface accepts
-its memoir credentials as bearer tokens (#1212). The Memoir MCP client accepts
+its memoir credentials as bearer tokens. The Memoir MCP client accepts
 a token for one privately configured bundle of endpoint-bound credentials and
 keeps that bundle's memoirs and startup selection, with no cohost privilege.
 For example, two people using one MCP client cannot reuse each other's context IDs.
 Rotating or removing one MCP client login token ends its OAuth access without changing
 another bundle. Backend revocation remains enforced by that backend, while
 other prepared memoirs remain usable. Grants are revocable and stored hashed.
-There is no separate account system, password or third-party identity provider (D-542).
+There is no separate account system, password or third-party identity provider.
 
 Personal memory is optional. Creating a credential does not automatically create a memoir. Useful preparation comes from the memoirs being used and task-specific pages. Learned guidance can live with the subjects and people it concerns instead of an account directory. Legacy installations may still have several secrets for one identity until an explicit administrator cutover. No automatic migration can infer which former keys belonged to the owner or a collector, or divide their shared historical attribution. See the [credential cutover guide](../docs/credentials.md).
 
@@ -106,7 +106,7 @@ global person identity, ordinary-account administration powers or provider
 spending authority. The existing [removal authorization](evidence.md#removing-one-memoir)
 and preservation requirements continue to govern destructive operations.
 
-A **memoir owner** supplies higher direction. The owner’s AI can inspect editorial records and convey direction through owner messages ([Editor](editor.md#the-owner-directing-care)). The editor performs the resulting work in its own task. The owner sets the default idle time for automatic sending. Each account may choose its own idle time instead ([Requests](requests.md#automatic-idle-sending)). New outside information keeps the ordinary source-backed memory route. Resource limits and existing protected work can delay launched work. That role remains subject to system rules and information boundaries. The built-in menu and custom UIs use the same commands as AIs, through the server's one command surface, so rights follow the credential: owner-only operations stay owner-gated, and memoir ownership stays distinct from server administration (D-544). The **server administrator** controls deployment configuration and resources. The **Memoir project owner** decides changes to the product’s governing design through [Governance](governance.md). One person may hold several roles, but a request made as a memoir owner is not an amendment to product law. The first deployment has one server, potentially hosting several memoirs; full delegated administration for independently owned memoirs remains to specify. The credential model is selected above; exact owner-contact representation is governed by [Editor](editor.md).
+A **memoir owner** supplies higher direction. The owner’s AI can inspect editorial records and convey direction through owner messages ([Editor](editor.md#the-owner-directing-care)). The editor performs the resulting work in its own task. The owner sets the default idle time for automatic sending. Each account may choose its own idle time instead ([Requests](requests.md#automatic-idle-sending)). New outside information keeps the ordinary source-backed memory route. Resource limits and existing protected work can delay launched work. That role remains subject to system rules and information boundaries. The built-in menu and custom UIs use the same commands as AIs, through the server's one command surface, so rights follow the credential: owner-only operations stay owner-gated, and memoir ownership stays distinct from server administration. The **server administrator** controls deployment configuration and resources. The **Memoir project owner** decides changes to the product’s governing design through [Governance](governance.md). One person may hold several roles, but a request made as a memoir owner is not an amendment to product law. The first deployment has one server, potentially hosting several memoirs; full delegated administration for independently owned memoirs remains to specify. The credential model is selected above; exact owner-contact representation is governed by [Editor](editor.md).
 
 ### III.4 Bounded Tasks Across Sessions
 
@@ -203,7 +203,7 @@ A subscription request that fails after dispatch, with provider usage unknown, r
 
 *Why: an unknown charge blocks every request of the memoir until someone reviews it, so even a brief provider error would stop all processing. Metered failures use an estimate rather than waiting for a manual charge. Subscription failures instead retain the explicit zero-charge convention above.*
 
-A request still running when the processor stops deliberately, as for a deploy, is cut off after a short grace and settled at once as a failed request under the rules above: zero on a subscription route without reported usage, the estimate on a metered route, priced if the provider reported usage. Its usage record names it as cut off by a processor stop, so the convention stays visible beside measured charges. The session resends it at the next start as a new request with its own charge. A request lost in a crash or for an unknown cause instead receives the estimate when its session resumes, on every route (#114, coordinator under Seb M.'s delegation, 2026-10-23).
+A request still running when the processor stops deliberately, as for a deploy, is cut off after a short grace and settled at once as a failed request under the rules above: zero on a subscription route without reported usage, the estimate on a metered route, priced if the provider reported usage. Its usage record names it as cut off by a processor stop, so the convention stays visible beside measured charges. The session resends it at the next start as a new request with its own charge. A request lost in a crash or for an unknown cause instead receives the estimate when its session resumes, on every route (decided 2026-10-23).
 
 *Why: a deliberate stop knows that it ended the request, so it is a failure like any other. Charging the estimate and then the resend would double-charge every deploy on a subscription route, where a failure otherwise costs nothing.*
 
@@ -312,4 +312,4 @@ When a consequential ambiguity cannot be resolved within authority, involve the 
   Configuration administration uses the same private command entry point but
   never changes backend credentials. The current MCP client is not evidence that the older
   server-authentication proposal has been fully implemented.
-- A processor stop cannot tell whether a request it cut off had reached the provider (for example, one still fetching its credential), so it is settled as failed after dispatch; on a metered route that charges the estimate. The stop's grace is a 10 s constant (`stopLimits.interruptAfterMs`), not a configuration field (#114).
+- A processor stop cannot tell whether a request it cut off had reached the provider (for example, one still fetching its credential), so it is settled as failed after dispatch; on a metered route that charges the estimate. The stop's grace is a 10 s constant (`stopLimits.interruptAfterMs`), not a configuration field.

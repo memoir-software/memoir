@@ -1,4 +1,4 @@
-/** No AI sees or types an internal page or memoir ID (Seb M., 2026-10-26):
+/** No AI sees or types an internal page or memoir ID (decided 2026-10-26):
  * every result, refusal and delivered text names pages and memoirs as a
  * person does, and every other record by a short handle, through one
  * presentation boundary (src/presentation.ts). */

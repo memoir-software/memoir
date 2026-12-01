@@ -79,7 +79,7 @@ test('deferred startup omits the index until a read, and contributions wait for 
   assert.equal(call(b,'scoped','source',{title:'Fictional note',excerpt:'Index read.'}).isError,undefined);
   // A contribution is sent once: a later republication of the index refuses
   // nothing and asks for no reread; the batch's trail keeps the revision this
-  // context read, for the scribe to reconcile (Seb M., 2026-10-27, #986).
+  // context read, for the scribe to reconcile (decided 2026-10-27, #986).
   const read=e.page(m.index).revision;extendPage(e,m.memoir,m.index,markdown('Index',indexUpdate+'\n\n'+e.page(m.index).body));
   assert.notEqual(e.page(m.index).revision,read);assert.equal(e.store.list('publication').length,1);
   assert.deepEqual(decode(call(b,'scoped','contribute',{text:'A fictional problem.',sources:[1]})),{item:2,sources:[1]});

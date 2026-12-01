@@ -7,7 +7,7 @@ incoming referrer or investigated page can change the meaning of the change and
 requires reconsideration.
 
 Every review, ordinary or structural, records `dependencyScope: page-dependencies-1`
-(ordinary reviews since #109; before that they fingerprinted every active page and
+(ordinary reviews did not at first: they fingerprinted every active page and
 grant on the instance, so any publication anywhere staled them). Their
 published-page fingerprints cover:
 
@@ -50,7 +50,7 @@ independent reviewer must have approved and completed, and current graph
 validation still checks names, canonical placement, preparation cycles and the
 originating memoir's access to linked preparation. It covers the memoir and
 every memoir a grant connects to it in either direction, whatever the grant's
-state. This enumeration follows the implemented direct-grant model (#877);
+state. This enumeration follows the implemented direct-grant model;
 the intended transitive access model still needs corresponding validation
 and dependency coverage. Source, citation-removal,
 reading, protection and atomic history gates remain in force.
@@ -62,7 +62,7 @@ Unpublished candidate pages and discarded unpublished alternatives have no
 published base; the exact candidate check governs the surviving proposal.
 
 A review without a dependency scope was made by an earlier build. It is refused
-(D-521: no backward compatibility) with a message asking for a fresh review; it is
+(no backward compatibility) with a message asking for a fresh review; it is
 never reinterpreted.
 
 ## What a stale refusal says
@@ -91,7 +91,7 @@ preparation remain enforced. This repair prevents post-snapshot interference;
 it does not certify semantic freshness of all carried findings.
 
 This repair reduces false conflicts and the number of page bodies hashed for a
-new structural approval. Since #877 a session's page graph is its own
+new structural approval. A session's page graph is now its own
 memoir's branch, read once per transaction until a page or draft is written;
 other memoirs' pages are read when reached, and link names are refreshed when a
 body is read. Validation, incoming referrers and reviewer snapshots still visit

@@ -40,7 +40,7 @@ connector. Local host setup has its own private token-entry route below.
 If access is missing, ask the administrator to supply it; a source checkout
 does not create an account or authorize changing the server.
 
-A memoir server offers no MCP entry of its own (#1212). The legacy
+A memoir server offers no MCP entry of its own. The legacy
 `https://legacy.example/v1/mcp` connection belongs to the old v0.3 release; do
 not give it to new users or add it alongside the MCP client. See the
 [transition boundary](client.md#existing-direct-connections).

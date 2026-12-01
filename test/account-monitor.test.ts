@@ -427,8 +427,8 @@ test('storage warns above the database threshold and tolerates a missing backup 
 });
 
 // A recovery that lasts is reported to people in `processingHealth.recovery`
-// (docs/provider-recovery.md, "Human monitor contract"; decided by Sébastien
-// Martin on November 30, 2026), beside a state and problems that stay exactly
+// (docs/provider-recovery.md, "Human monitor contract"; decided
+// on November 30, 2026), beside a state and problems that stay exactly
 // what they were before the field existed. These cases drive real failures
 // through the subscription adapter over a scripted fetch, on one mocked clock
 // for the engine and the monitor.
