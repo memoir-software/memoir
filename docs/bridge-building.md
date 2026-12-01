@@ -378,11 +378,13 @@ exact revision already delivered in that context, as the other version or an
 ordinary read, returns `already_delivered` with credit and no repeated text.
 Such identical preparation of a requested page is credited the same way, in
 order once its own preparation in that version is credited, and listed in
-`creditedPreparation`; other preparation is withheld. If
+`creditedPreparation`; other preparation is withheld, and the withheld answer's
+`missing` lists only the pages that need a call. The stage's `reads` lists every
+such call still owed, in order. If
 `review_stage` metadata is too large, `review_stage_part` takes the same optional
 part arguments but needs no record ID: the reviewer task selects its exact
 stage. Finish these parts before reading pages, because page reads change the
-packet's unread-page list. Interleaving them requires restarting unfinished
+packet's `reads`. Interleaving them requires restarting unfinished
 stage inspection at offset 0. Full stage delivery is required before a verdict;
 full old/proposed page delivery remains separately required for approval.
 
