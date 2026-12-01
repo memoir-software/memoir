@@ -1,6 +1,6 @@
 /** Compresses rarely read history in the content store (content.ts): text
  * held only by the records of tasks that ended more than `days` ago (about 14,
- * Seb M., 2026-10-24) moves from raw (codec 0) into zstd packs of about 1 MB
+ * decided 2026-10-24) moves from raw (codec 0) into zstd packs of about 1 MB
  * (codec 2), or into its own zstd frame (codec 1) when it is large. Addresses
  * never change; a read decompresses its pack and checks the text against its
  * address. Text any other record holds, such as current pages, sources and

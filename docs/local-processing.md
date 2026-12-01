@@ -391,7 +391,7 @@ conversation files or grant restoration authority.
 For ordinary contribution, complete delivery, companion and unit ownership
 changes, start with `npm run test:core` and the owning tests. It uses native
 fixtures without provider calls, HTTP servers, child processes or historical
-conversion matrices. See [contributor verification](contributing.md#propose-a-change)
+conversion matrices. See [contributor verification](testing.md#propose-a-change)
 for when full coverage is required.
 
 Processor work also needs its admission, parallelism, startup, provider-failure,

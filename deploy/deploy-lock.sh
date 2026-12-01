@@ -1,5 +1,5 @@
 #!/bin/bash
-# Take this Mac's deploy lock, for memoir-deploy.sh (#167):
+# Take this Mac's deploy lock, for memoir-deploy.sh:
 #   deploy-lock.sh LOCK PID DESCRIPTION
 # LOCK is a symbolic link whose target names its holder ("PID DESCRIPTION"),
 # created atomically (macOS has no flock). A held lock refuses; a lock whose

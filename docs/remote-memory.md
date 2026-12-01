@@ -1,7 +1,7 @@
 # Run the memory service and private account operations
 
 The memory service's one command and authentication surface is
-`/v1/commands` (#1212). Every caller is a client of it: AI hosts through the
+`/v1/commands`. Every caller is a client of it: AI hosts through the
 [Memoir MCP client](client.md), the personal menu and custom UIs directly.
 [Public HTTPS setup](public-https.md) publishes it under a path prefix without
 exposing administration.

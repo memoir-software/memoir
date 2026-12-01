@@ -40,7 +40,7 @@ connector. Local host setup has its own private token-entry route below.
 If access is missing, ask the administrator to supply it; a source checkout
 does not create an account or authorize changing the server.
 
-A memoir server offers no MCP entry of its own (#1212). The legacy
+A memoir server offers no MCP entry of its own. The legacy
 `https://legacy.example/v1/mcp` connection belongs to the old v0.3 release; do
 not give it to new users or add it alongside the MCP client. See the
 [transition boundary](client.md#existing-direct-connections).
@@ -116,7 +116,7 @@ Send this source-only pack, preserving relative paths, from one revision:
 A clean source archive of the whole tracked repository is the easiest way to
 keep every reference available. For a smaller pack, include:
 
-- Root `README.md`, `AGENTS.md`, `DECISIONS.md` and `manual/` (the Manual),
+- Root `README.md`, `AGENTS.md` and `manual/` (the Manual),
   so the guides' governing references remain available.
 - `docs/` (the setup brief, implementation guide and linked setup/reference guides).
 - For the streaming exporter, a clean `src/` and `instructions/`, plus

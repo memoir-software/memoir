@@ -84,7 +84,7 @@ Placement and splitting serve Efficient, and through it the memory's objective: 
 
 A page's address should supply the context needed to understand it whole. The present arrangement has no presumption of being best.
 
-*Why: Memoir is the AIs' memory, valued by what they accomplish with it; what it does uniquely well, beside search, is let a reader discover what it did not know to ask for (Seb M., October 27, 2026).*
+*Why: Memoir is the AIs' memory, valued by what they accomplish with it; what it does uniquely well, beside search, is let a reader discover what it did not know to ask for (decided October 27, 2026).*
 
 One Home determines that memory has one home; the objective helps choose which. A torn placement has three common resolutions. A misplaced subject moves. Two genuine faces get distinct memories in their appropriate areas, with doors between them. A shared subject can live beneath a common ancestor and be reached from both sides. Recommendations expose related context without duplicating it or assuming it has been read.
 

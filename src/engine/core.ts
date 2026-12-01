@@ -812,7 +812,7 @@ export class Engine {
     const missing=new Map<string,Page>();let code='';
     const add=(pages:Page[],layer:string)=>{for(const p of pages)if(!missing.has(p.id)&&!this.systemPrepared(s,p)){missing.set(p.id,p);code||=layer;}};
     // An outside context prepared once stays prepared across a release; its
-    // next result names the changed pages instead (Seb M., 2026-10-25, #868).
+    // next result names the changed pages instead (decided 2026-10-25, #868).
     if(!this.preparedOutside(s))add(this.preparation(s,s.data.entry,undefined,this.sharedSystemBoundary(s)),'system_preparation');
     // Published preparation follows keyed reads. Only a staged page edit or
     // retirement can change the required pages' paths in a writer's branch.

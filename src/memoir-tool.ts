@@ -15,13 +15,13 @@ export const contextTool={name:memoirToolName,
   inputSchema:{type:'object',properties:{command:{type:'string',minLength:1},context:{type:'string',minLength:1},arguments:{type:'object'}},required:['command'],additionalProperties:false},
   // MCP treats an unannotated tool as destructive and open-world, which makes
   // Codex and ChatGPT Work always ask. Memoir saves are sent messages, not deletions,
-  // within one server. Not read-only: Seb M. decided on October 17, 2026 to
+  // within one server. Not read-only: the project decided on October 17, 2026 to
   // keep one tool rather than split reads out.
   annotations:{destructiveHint:false,openWorldHint:false},
   _meta:{'anthropic/maxResultSizeChars':pageHeadroom}};
 /** The same tool for OAuth connector hosts (ChatGPT, Claude.ai). The server
  * instructions say what Memoir is and to start it first; this description
- * only says how, and startup's result teaches the rest (Seb M., 2026-10-21:
+ * only says how, and startup's result teaches the rest (decided 2026-10-21:
  * the two complement each other and repeat nothing). History: #401, #407, #599. */
 export const connectorTool={...contextTool,
   description:'Begin with {"command":"startup"}; its result explains everything else.',

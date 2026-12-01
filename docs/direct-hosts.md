@@ -1,7 +1,7 @@
 # Configure a native MCP connection to Memoir
 
 Use the [Memoir MCP client](client.md), even for one server: a
-memoir server offers no MCP of its own (#1212). Here, native configuration means
+memoir server offers no MCP of its own. Here, native configuration means
 configuring the AI host itself rather than inheriting a connector. Check
 effective inherited and local entries first, and use one Memoir connection for
 the same access. Users of an old direct entry follow the
@@ -193,8 +193,7 @@ on disk is not evidence that the hook was trusted or executed.
 
 ## Header-helper redaction finding
 
-Issue #452 and
-PR #453 report a Claude Code 2.1.302
+An earlier issue and pull request report a Claude Code 2.1.302
 Desktop Code-tab integration failure. The desktop environment supplied
 `CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH=1`; credential scrubbing replaced the
 `1` inside the helper's server URL, producing `/vREDACTED/mcp`. Strict endpoint

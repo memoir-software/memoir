@@ -1,5 +1,5 @@
 #!/bin/bash
-# Remove shared dependency directories no remaining release uses (#214):
+# Remove shared dependency directories no remaining release uses:
 #   prune-deps.sh RELEASES DEPS
 # Run after pruning releases, on the Mac (DEPS = deps, node-HASH and menu-HASH)
 # and on the server (DEPS = d459-deps, HASH). A release uses a directory when its

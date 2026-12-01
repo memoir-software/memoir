@@ -130,7 +130,7 @@ done
 
 # The scheduled backup and the compression of older backups run under this
 # Node and on this host's cores, which can differ from the Mac's that ran the
-# release checks (#276: 24.21 refused an option 24.4 accepted; #840: zstd
+# release checks (24.21 refused an option 24.4 accepted; zstd
 # worker threads failed on a large backup on fewer cores), and so does the
 # daily pass compressing history. Their tests take a few seconds, on
 # fictional data, before anything stops.
@@ -206,7 +206,7 @@ for unit in "$reader" "$processor"; do
     if [ "$unit" = "$processor" ]; then printf 'RestartPreventExitStatus=20\n'; fi; } > "$d/supervise.conf"
   fi
 done
-# The scheduled backup (#276): a daily timer runs this release's
+# The scheduled backup: a daily timer runs this release's
 # scheduled-backup.sh, which copies the running database if it changed since
 # the newest backup, at low CPU and I/O priority. 09:00 UTC is night in America;
 # instances sharing the server keep their times apart (docs/deploy.md#scheduled-backups).
@@ -249,7 +249,7 @@ step "compressing older backups"
 (cd "$next" && nice -n 10 ionice -c 3 runuser -u "$user" -- "$runtime" --no-warnings src/local-update.ts compress "$instance" >&2) ||
   step "WARNING: older backups stay uncompressed (above); the deploy is otherwise complete"
 
-# The developer feedback command (docs/hosted-trial-operator.md) runs this
+# The developer feedback command (docs/deploy.md#what-it-does) runs this
 # release's inspector on the one instance configured for it, bound like the
 # units above; the sudoers entry naming it stays the operator's. One rename
 # replaces the previous command, and the deploy fails unless the installed

@@ -70,7 +70,7 @@ test('explicit catalog quota or billing rejection pauses processing without expo
  }
 });
 
-// Decided by Sébastien Martin on November 30, 2026 (docs/provider-recovery.md).
+// Decided on November 30, 2026 (docs/provider-recovery.md).
 test('a catalog request the provider never answered schedules the shared retry whatever the network error; an answer Memoir does not understand still stops the memoir',async t=>{
  const config=parseRuntimeConfig({version:1,connections:{fictional:{adapter:'api-key',provider:'openai',credentialRef:'fictional'}},workloads:Object.fromEntries(['scribe','editor','system-test'].map(role=>[role,{connection:'fictional',model:'fixture',thinkingLevel:'medium'}]))});
  const start=(dir:string,e:Engine,memoir:string)=>{

@@ -119,9 +119,8 @@ backup, goal, client or service selection changed.
 
 This closes the fictional target-runtime export/inspection check at one tested
 size. It does not verify private data or restore. The fixture has no populated
-credits. Detailed sanitized evidence is in
-`checks/2026-10-13-contained-backup/assessment.md`; raw fictional files and
-operator logs stay outside Git.
+credits. The detailed sanitized assessment, raw fictional files and operator
+logs stay outside this repository.
 
 ## Limits
 
