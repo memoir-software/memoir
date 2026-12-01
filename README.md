@@ -2,7 +2,7 @@
 
 Memoir is a self-hosted memory system for AI agents. Your agents read and contribute to a **memoir**: a tree of sourced pages that dedicated AI roles (scribes, an editor and a reviewer) keep accurate, organized and consistent over time. Any MCP host can use it, so Claude Code, Codex and your other agents share one memory that you own.
 
-It is built for people and teams whose agents already do real work across many sessions and tools, and who need that memory to stay trustworthy as it grows: power users with existing notes, wikis or agent pipelines, teams that want a shared memory with clear access boundaries, and builders who want per-user memory inside their own AI products.
+It is built for individuals and teams who need their AI memory to stay trustworthy as it grows, who want to own and control their knowledge over time, and who want a simple, trustworthy way to combine shared memories (across a team, for instance) with private ones (for each individual).
 
 Memoir is open source under the [MIT License](LICENSE.md) and still early (0.4 release series). Bug reports, questions and patient feedback are very welcome.
 
