@@ -1,10 +1,67 @@
 # Memoir
 
-Memoir gives your AI a memory that lasts beyond one conversation. As you work, your AI sends what it learns along with its sources. Memoir's own AI workers, the scribes and an editor, fold that material into a memoir: a tree of connected pages that a later conversation, in any connected AI host, can read. Pages cite their sources and keep their history, so you can always check where a statement came from. You run the server yourself, and the memoir stays on your machine.
+Memoir is a self-hosted memory system for AI agents. Your agents read and contribute to a **memoir**: a tree of sourced pages that dedicated AI roles (scribes, an editor and a reviewer) keep accurate, organized and consistent over time. Any MCP host can use it, so Claude Code, Codex and your other agents share one memory that you own.
 
-Memoir is open source under the [MIT License](LICENSE.md) and still early: it is in the 0.4 release series. Bug reports, questions and patient feedback are very welcome.
+It is built for people and teams whose agents already do real work across many sessions and tools, and who need that memory to stay trustworthy as it grows: power users with existing notes, wikis or agent pipelines, teams that want a shared memory with clear access boundaries, and builders who want per-user memory inside their own AI products.
 
-## Quickest start: give this repository to your coding agent
+Memoir is open source under the [MIT License](LICENSE.md) and still early (0.4 release series). Bug reports, questions and patient feedback are very welcome.
+
+## What it solves
+
+Most agent memory today takes one of three forms. Each works at first and degrades as it grows.
+
+| Common approach | What tends to go wrong | What Memoir does instead |
+| --- | --- | --- |
+| Instruction files (`CLAUDE.md`, `AGENTS.md`, custom instructions) | Maintained by hand, tied to one tool, grow without structure, rarely say where a statement came from. | One memory shared by every MCP host, written and reorganized by dedicated AI roles, with a source for each claim. |
+| Vector or retrieval memory | Returns similar fragments without their context; contradictions sit side by side; hard to inspect or correct. | Readers navigate a tree from a short index and receive the context a page depends on; contradictions are corrected on the page that owns the fact. |
+| Wikis the working agent edits as it goes | The same agent reads and writes mid-task, so mistakes and drift accumulate unreviewed, and concurrent sessions collide. | Working agents never edit pages. They send reports; a scribe integrates each one, and editor changes pass an independent review before publication. |
+
+## How it works
+
+```mermaid
+flowchart TB
+  H["AI hosts<br/>(Claude Code, Codex, any MCP host)"] -->|"MCP"| C["MCP client"]
+  C -->|"read pages"| R["Reader<br/>(command API)"]
+  C -->|"send a report:<br/>claims + source excerpts"| R
+  R --> Q["Queued reports"]
+  Q --> S["Scribe<br/>(one per report)"]
+  S -->|"edit pages,<br/>keep history"| P[("Memoir:<br/>pages, sources, history")]
+  R -.->|"reader feedback,<br/>owner direction"| E["Editor"]
+  E -->|"staged draft"| V["Reviewer"]
+  V -->|"publish"| P
+  P --> R
+```
+
+A Memoir server has two processes. The **reader** answers every command from clients. The **processor** runs the internal AI roles (scribes, editor, reviewer) with the model provider and budget you configure. Your AI hosts reach the server through the **MCP client**.
+
+**Reading.** A session starts with `startup`, which returns the instructions the agent must follow and the memoir's index. The agent then opens only the pages its task needs. Every page has exactly one parent, so its path from the index is part of its meaning, and a higher page governs conflicting detail below it within its stated scope. Memoir delivers a page only after the reader has read the pages above it on that path; otherwise it returns the missing pages to read first, so an agent does not act on a detail without its context.
+
+**Writing.** Working agents cannot edit pages. When an agent learns something worth keeping, it adds items (what to remember and why) and attaches the exact source excerpts they rest on, then sends them as one report. Each report is processed by one scribe, a separate AI task that reads the affected pages, places each fact on the page where it belongs, corrects what the report contradicts and replies to the sender with what it saved. Every change keeps the previous version in history.
+
+**Maintenance.** The editor works on the memoir as a whole: it reorganizes the tree, splits pages that have grown too large, and attaches editorial rules to a page (for that page only, or for everything below it), each stating the decision, the reason and what would reopen it. It works when there is a reason to, not on a schedule: problems reported by readers, direction from the owner, or pages that exceed their size targets. Editor changes are staged as drafts and published only after an independent reviewer checks that no knowledge was lost and that claims still match their sources.
+
+**Evidence.** Pages may paraphrase, but each claim keeps its attribution (who said it, or which record shows it) and how certain it is, and the original excerpt stays attached as a source. An agent's own account counts as evidence only for what it did or observed; anything it merely read must be backed by the original.
+
+**Feedback.** When a reader finds a page wrong, stale, hard to find or padded, it says so in its report. These reports are the editor's main input, so the memoir improves where it is actually used. The owner can also send direction to the editor directly.
+
+**Boundaries.** One server can host several memoirs. Each memoir has its own accounts and credentials, and an agent chooses deliberately which memoir a report goes to. Holding access to two memoirs never copies anything between them, and a link from one memoir to another only lets readers read it. Processing is metered in dollars against a budget per memoir: when the budget runs out, filing pauses and reading continues.
+
+The [Manual](manual/README.md) specifies the design in full, including its current limits.
+
+## What ships
+
+The repository contains the server and four [clients](clients/README.md). Each client runs on its own, reaches the server through the same command API with an account credential, and can run on a different computer. No client needs administrator access or the server's database.
+
+| Client | What it does |
+| --- | --- |
+| [MCP client](clients/mcp/README.md) | How AI hosts use Memoir. It can connect to several independently run servers at once. |
+| [Orb](clients/orb/README.md) | A drawing of a memoir's shape (2D or rotating 3D), saved as one HTML file that opens offline. |
+| [Atlas](clients/atlas/README.md) | A read-only explorer in the browser: page map and outline, reading sessions and, for owners, the editorial work of scribes and the editor. |
+| [Obsidian export](docs/independent-clients.md#choose-an-obsidian-vault) | Copies current pages into an Obsidian vault as notes. Editing the copy does not change the memoir. |
+
+Orb and Atlas include fictional demos that run without an account or provider. To write your own client or integrate Memoir into a product, see [Build your own Memoir UI](docs/custom-ui.md) and [Integrate an app or agent system](docs/bridge-building.md).
+
+## Get started
 
 Setup is designed to be done by your coding agent (for example Claude Code or Codex) on your own machine, with you. Clone this repository, open your agent in it, and ask:
 
@@ -12,9 +69,7 @@ Setup is designed to be done by your coding agent (for example Claude Code or Co
 
 If someone already runs a Memoir server for you and you only need access, start with [Start using hosted Memoir](docs/start-here.md) instead.
 
-### Onboarding at a glance
-
-The [onboarding route](docs/agent-onboarding.md) has nine short stages, each with a question for you and a clear "done":
+The [onboarding route](docs/agent-onboarding.md) has nine stages, each with a question for you and a clear "done":
 
 1. **Understand the use:** what the memoir is for, who reads it and what it must never keep.
 2. **Check prerequisites:** Node, Git, Python, the GitHub CLI and a ChatGPT subscription or OpenAI API key.
@@ -26,58 +81,25 @@ The [onboarding route](docs/agent-onboarding.md) has nine short stages, each wit
 8. **Optional extras:** Atlas, Orb and Obsidian, sleep behavior, updates and backups.
 9. **First note to the editor:** tell the memoir's editor what to improve.
 
-## Who it is for
+### Install or update by hand
 
-- **Personal memory.** For people who already keep a wiki, notes or agent pipelines and want their AIs to build on what earlier sessions learned: decisions, preferences, procedures and their reasons. The same memoir can be read from Claude Code, Codex and other hosts that support MCP (the Model Context Protocol).
-- **Team and company memory.** A team keeps a shared memoir next to each person's private one. Memoirs stay separate: holding access to two of them never copies anything from one into the other, and a link from one memoir to another only lets readers read it.
-- **Builders.** If you build an AI product, you can give each of your users their own memoir. One server can host several memoirs with separate credentials, and every client uses the same command API. Start with the [integration guide](docs/bridge-building.md) and [Build your own Memoir UI](docs/custom-ui.md).
+You need macOS, or Linux with systemd, plus Git, Bash, Python 3 and Node 24.4 or later in the 24.x series. Processing currently uses OpenAI, through an eligible ChatGPT subscription or an API key.
 
-## How it works
-
-Most AI memory is a file or a wiki that the same agent reads and rewrites as it goes, so mistakes pile up quietly. Memoir separates those jobs:
-
-- **Readers never write.** Your AI reads pages and, when it learns something, sends a report: what it learned, with the original evidence attached. It never edits a page itself.
-- **A scribe files each report.** A separate AI reads the pages involved, puts each fact on the one page where it belongs and corrects what the report contradicts. Earlier versions stay in history.
-- **An editor looks after the whole, and a reviewer checks the editor.** The editor reorganizes the tree, splits pages that grow too large and keeps paths short. Before an editor change is published, an independent reviewer checks that no knowledge was lost and that claims still match their sources.
-- **Evidence travels with every claim.** Each claim says where it comes from and how sure it is, and the original passage stays attached as a source.
-- **A tree you read from the top.** Every page has one parent, back to a short index, and a higher page governs the details below it. Memoir hands a reader a page only after it has read the pages that page depends on.
-- **Rules live in the tree.** Editorial rules attach to a page, for that page alone or for everything below it. As the owner, you can send direction to the editor, for example "new volunteers cannot find the equipment checks", and it plans and makes the changes.
-- **Every reading improves the memory.** When a reader meets a page that is wrong, stale or hard to find, it says so in its report, and the editor works from those reports.
-
-The [Manual](manual/README.md) describes the design in full, including its current limits.
-
-## What ships
-
-The repository contains the server, which stores memoirs and runs the scribes, editor and reviewer, and four [clients](clients/README.md). Each client runs on its own, reaches the server through the same command API with an account credential, and can run on a different computer.
-
-| Client | What it does |
-| --- | --- |
-| [MCP client](clients/mcp/README.md) | The main way AIs use Memoir. AI hosts connect to it, and it can connect to several independently run servers at once. |
-| [Orb](clients/orb/README.md) | A drawing of a memoir's shape: pages grow out from the index as lights, in 2D or as a rotating 3D sphere, saved as one HTML file that opens offline. |
-| [Atlas](clients/atlas/README.md) | A read-only explorer in the browser: the page map and outline, reading sessions and, for owners, the editorial work of scribes and the editor. |
-| [Obsidian export](docs/independent-clients.md#choose-an-obsidian-vault) | Copies your current pages into an Obsidian vault as notes. Editing the copy does not change the memoir. |
-
-Orb and Atlas each include a fictional demo you can open without any account or provider. [Run a Memoir client on its own computer](docs/independent-clients.md) explains how to build and launch each one.
-
-## Install or update by hand
-
-You need macOS, or Linux with systemd, plus Git, Bash, Python 3 and Node 24.4 or later in the 24.x series. Processing needs an eligible ChatGPT subscription or an OpenAI API key.
-
-- **Install:** [Install or update your own Memoir](docs/install.md) walks through preparing a release, creating a memoir in private directories, connecting your AI host, starting the reader and enabling [processing](PROCESSING.md). The exact commands for the memoir and its client are in [create and connect](docs/unit-setup.md#create-and-connect).
+- **Install:** [Install or update your own Memoir](docs/install.md) covers preparing a release, creating a memoir in private directories, connecting your AI host, starting the reader and enabling [processing](PROCESSING.md). The exact commands for the memoir and its client are in [create and connect](docs/unit-setup.md#create-and-connect).
 - **Run it in the background:** set the reader and processor up as services on [macOS](docs/macos-service.md) or [Linux](docs/systemd-service.md). On a Mac with an existing memoir, the [complete Mac installation](docs/release-install.md#install-or-update-a-complete-mac-installation) installs and later updates the services, the MCP launcher and the Atlas and Orb apps with one command.
-- **Update:** watch this repository's releases on GitHub, then follow [Update a native v0.4 installation](docs/install.md#update-a-native-v04-installation). It keeps the previous release, backs up the memoir with `node src/unit-routine-backup.ts` and updates it with `node src/local-update.ts`. You can ask your coding agent to do it and to report the loaded version and a successful readback. If an update reports a fault, a hold or an incompatible schema, keep both versions and the receipt, and please open an issue before continuing.
+- **Update:** watch this repository's releases, then follow [Update a native v0.4 installation](docs/install.md#update-a-native-v04-installation). It keeps the previous release, backs up the memoir with `node src/unit-routine-backup.ts` and updates it with `node src/local-update.ts`. If an update reports a fault, a hold or an incompatible schema, keep both versions and the receipt, and please open an issue before continuing.
 
 ## Privacy
 
 - **Your memoir stays on your machine.** When you run your own server, pages, sources, history and credentials live in the private directories you choose. The reader listens on loopback by default.
-- **Processing sends material to your provider.** When you enable processing, the scribes, editor and reviewer send the material they need to the provider you chose (currently OpenAI, through a ChatGPT subscription or an API key). You approve the models, prices and spending limits, and you can pause processing at any time.
-- **Sharing is deliberate.** Your AI chooses which memoir each report goes to. Sources sent to a shared memoir become readable by its readers.
-- **Clients keep your credentials local.** Atlas keeps the account token in its local Node process, not in the browser. Orb's default snapshot contains numbered pages and their links without page text; text is included only when you ask for a private copy.
+- **Processing sends material to your provider.** The scribes, editor and reviewer send the material they need to the provider you chose. You approve the models, prices and spending limits, and you can pause processing at any time.
+- **Sharing is deliberate.** Your agent chooses which memoir each report goes to. Sources sent to a shared memoir become readable by its readers.
+- **Clients keep credentials local.** Atlas keeps the account token in its local Node process, not in the browser. Orb's default snapshot contains numbered pages and their links without page text; text is included only when you ask for a private copy.
 - **Hosted memoirs.** If someone else runs the server for you, they operate it, and Memoir does not promise privacy from that server administrator.
 
 ## Learn more and get help
 
-- [The Manual](manual/README.md): the intended design and its current limits.
+- [The Manual](manual/README.md): the design and its current limits.
 - [docs/](docs/): setup, operation, recovery and integration guides.
 - Questions and bug reports: please open an issue on this repository, with a fictional example rather than real memory content.
 
@@ -85,6 +107,11 @@ You need macOS, or Linux with systemd, plus Git, Bash, Python 3 and Node 24.4 or
 
 Contributions are very welcome. Please start with [Contributing](CONTRIBUTING.md), which explains how to run the checks and when to open an issue before a larger change. Coding agents working on Memoir should also read [AGENTS.md](AGENTS.md). Please keep real memoirs, credentials and private logs out of issues and patches; a fictional example works best.
 
-## License
+## Creators and license
+
+- **Seb Martin** is the inventor and co-creator of Memoir. [LinkedIn](LINKEDIN_URL_SEB_MARTIN)
+- **Seb Boyer** is a co-creator of Memoir. [LinkedIn](LINKEDIN_URL_SEB_BOYER)
+
+Together they are Memoir's main contributors and work to make it as useful and widely available as they can.
 
 Memoir is available under the [MIT License](LICENSE.md). Refer to the license included in the revision you install. Third-party dependencies keep their own licenses.
