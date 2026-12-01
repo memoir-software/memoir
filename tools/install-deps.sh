@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs this checkout's node_modules from a store shared by every worktree on
-# this machine, one directory per package-lock.json (docs/contributing.md):
+# this machine, one directory per package-lock.json (docs/testing.md):
 #   tools/install-deps.sh
 # The store is $MEMOIR_DEPS (default ${XDG_CACHE_HOME:-~/.cache}/memoir-deps),
 # outside any synced folder. The first install of a lockfile runs `npm ci` there,

@@ -13,7 +13,7 @@ the venue, so an apparently successful venue repair can still lose useful detail
 ## Prepare and run
 
 Use pinned dependencies and the provider authority described in
-[Contributing](contributing.md). The output directory must be new and outside the
+[Testing Memoir](testing.md). The output directory must be new and outside the
 checkout. Setup uses no provider:
 
 ```sh

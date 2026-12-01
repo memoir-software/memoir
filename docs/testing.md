@@ -10,7 +10,7 @@ to decide when a change also needs broader coverage.
 | Behavior | Tests to run or extend |
 | --- | --- |
 | A fresh reader receives whole authorized pages after required preparation. | [Preparation delivery](../test/preparation-delivery.test.ts) for read credit and withheld pages. [Reading cost](../test/reading-cost.test.ts) for what an outside read or search says is still to deliver, and a page with its required pages in one result. [Instruction delivery](../test/instruction-delivery.test.ts) for the information a worker actually receives at each step. |
-| A source-backed report is saved once and can be found and checked later. | [Sending and readback](../test/e2e-0.2-sending.test.ts) for the path through the outside tools and a fresh reader. [Session reports](../test/session-report.test.ts) for reconciliation, confirmation and reopening. [Source passages](../test/source-passages.test.ts) for exact text and fresh evidence receipts. |
+| A source-backed report is saved once and can be found and checked later. | [Sending and readback](../test/e2e-sending.test.ts) for the path through the outside tools and a fresh reader. [Session reports](../test/session-report.test.ts) for reconciliation, confirmation and reopening. [Source passages](../test/source-passages.test.ts) for exact text and fresh evidence receipts. |
 | Other accounts and connected memoirs only receive what they may read. | [Session reports](../test/session-report.test.ts) for local account boundaries. [Connected worker reads](../test/worker-chains.test.ts) for separate services, revocation and recovery. |
 | Independent review applies to the exact proposed changes. | [Structural companions](../test/structural-companions.test.ts) for policy changes and approval freshness. [Review snapshots](../test/native-review-snapshots.test.ts) for retained frozen content. |
 | Interrupted work resumes with its original assignment and fresh preparation. | [Restore and handoff](../test/unit-restore-handoff.test.ts) for durable drafts and sources. [Process interruption](../test/pi-durable-runner.slow.test.ts) for interruption during a tool call or model request. |
@@ -27,11 +27,11 @@ under `tools/fixtures/` with their owning trial driver. Name the guarantee in
 the test, and add a route to the table when it would help the next contributor
 find a new test family.
 
-For example, run `node tools/run-tests.ts test/e2e-0.2-sending.test.ts` to check
+For example, run `node tools/run-tests.ts test/e2e-sending.test.ts` to check
 report submission through readback. A scripted worker refusal reports its role,
 tool call number, expected result and actual code. To rerun just the readback
 case, use `node tools/run-tests.ts --test-name-pattern='one report keeps knowledge'
-test/e2e-0.2-sending.test.ts`.
+test/e2e-sending.test.ts`.
 
 Use a fictional real-model scenario when success depends on what the assistant
 understands, decides or writes. The [changing-memory fixtures](../tools/fixtures/scribe-growth.md)

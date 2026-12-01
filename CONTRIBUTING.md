@@ -20,7 +20,7 @@ npm run check
 npm run test:core
 ```
 
-For a change to how a report is saved, for example, run `node tools/run-tests.ts test/e2e-0.2-sending.test.ts`. [Testing Memoir](docs/contributing.md) maps behaviors to checks and describes the full suite. The default checks use fictional data without paid inference. The viewer guides include their own demonstrations and tests.
+For a change to how a report is saved, for example, run `node tools/run-tests.ts test/e2e-sending.test.ts`. [Testing Memoir](docs/testing.md) maps behaviors to checks and describes the full suite. The default checks use fictional data without paid inference. The viewer guides include their own demonstrations and tests.
 
 ## Open a pull request
 
