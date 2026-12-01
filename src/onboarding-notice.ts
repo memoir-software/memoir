@@ -9,5 +9,5 @@ export function onboardingNotice(store:Store,memoir:string,now:string){
   if(typeof created!=='string')return undefined;
   const start=Date.parse(created),end=start+onboardingDays*86400000,at=Date.parse(now);
   if(!Number.isFinite(start)||!Number.isFinite(at)||at>=end)return undefined;
-  return `This memoir is new. Until ${new Date(end).toISOString().slice(0,10)}, read → [[system:onboarding]] once and, when it fits the owner's work, offer at most one next step per session.`;
+  return `This memoir is new. Until ${new Date(end).toISOString().slice(0,10)}, when you have helped with the owner's request, read → [[system:onboarding]] and offer the one next step there that best fits what this session showed, in a sentence or two. Offer at most one step per session.`;
 }

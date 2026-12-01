@@ -13,7 +13,7 @@ test('a young memoir\'s owner is pointed to progressive onboarding at startup, o
   const f=setupUnit(()=>clock,{systemPages:loadSystem()}),{e,m}=f;
   try{
     const reader=e.createAccount(m.memoir,'Fictional reader');
-    const pointer=/This memoir is new\. Until 2026-12-31, read → \[\[system:onboarding\]\] once/;
+    const pointer=/This memoir is new\. Until 2026-12-31, when you have helped with the owner's request, read → \[\[system:onboarding\]\]/;
     // Owner: both the single-memoir bridge and the connection bridge carry the line.
     assert.match(texts(await new MemoryBridge(e,f.owner.token).callAsync('startup',{},'owner-start',key())),pointer);
     assert.match(texts(await new ConnectionBridge(e,{name:'memoir',credential:f.owner.token}).callAsync('startup',{},key(),key())),pointer);
