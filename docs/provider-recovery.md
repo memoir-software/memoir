@@ -30,8 +30,8 @@ processor) stays an operator stop with no fact. Every other rejection of
 whatever the network error was (for example `EPIPE` on a stale socket). The
 fetch boundary records it as `transport_rejected`, and it is temporary when
 the attempt has no HTTP response and no terminal stream event: the provider
-said nothing, so the failure cannot be its verdict. Sébastien Martin decided
-this on November 30, 2026: a request that got no answer is retried on the
+said nothing, so the failure cannot be its verdict. This was decided
+on November 30, 2026: a request that got no answer is retried on the
 usual schedule within the thirty-minute window below, the memoir pauses only
 when that window ends, and a recovery that lasts is shown to people
 ([Human monitor contract](#human-monitor-contract)). An answer Memoir does not

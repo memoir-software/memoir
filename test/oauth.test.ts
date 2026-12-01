@@ -129,7 +129,7 @@ test('a connector logs in by pasting a Memoir MCP client token and gets exactly 
       return {init,tool,text:JSON.stringify([init,tool])};
     };
     const viaConnector=await advertised(tokens.access_token),viaBearer=await advertised(h.token);
-    // Seb M., 2026-10-21: the server instructions say what Memoir is and to start
+    // Decided 2026-10-21: the server instructions say what Memoir is and to start
     // it first in every conversation, whatever the topic (hosts that defer tool
     // definitions show only them, #934); the tool
     // description says only how; neither repeats the other or startup's pages.

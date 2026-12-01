@@ -18,7 +18,7 @@ Runtime JSON requires `scribe`, `editor` and `system-test` workloads. The option
 `reviewer` workload overrides the scribe selection for independent reviewers;
 without it they use `scribe`. Ordinary report scribes always use `scribe`.
 The approved target for ordinary report scribes, editors and reviewers is Sol 6.2
-at medium reasoning (Seb M., November 17, 2026). This example shows that target alongside the other role selections; it
+at medium reasoning (decided November 17, 2026). This example shows that target alongside the other role selections; it
 does not establish what the running processor has loaded:
 
 ```json

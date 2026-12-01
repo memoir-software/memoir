@@ -1,4 +1,4 @@
-/** The one boundary through which every AI-facing result passes (Seb M.,
+/** The one boundary through which every AI-facing result passes (decided
  * 2026-10-26): AIs name pages and memoirs as people do, by name. Internal
  * page (`p_…`) and memoir (`m_…`) IDs exist only for the system to track
  * them through renames. Every transport, the runner, the outside bridge and

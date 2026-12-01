@@ -86,7 +86,7 @@ export function runAccountCommand(engine:Engine,access:Connection,name:string,ar
   let names:Map<string,Named>|undefined,labels:Map<string,string>|undefined;
   const connection=()=>names??=connectionNames(engine,access);
   const label=(memoir:string)=>(labels??=new Map([...connection()].reverse().map(([n,r])=>[r.memoir,n]))).get(memoir)??null;
-  // An AI reads these answers as every other tool's (Seb M., 2026-10-26):
+  // An AI reads these answers as every other tool's (decided 2026-10-26):
   // pages and memoirs by name, every other record by its short handle.
   // ids:true keeps the stable IDs a custom UI stores.
   const answer=(result:unknown,home?:string)=>({content:[{type:'text' as const,text:JSON.stringify(

@@ -163,7 +163,7 @@ how long it lasts is not checked. The permission levels are not checked: the
 help article could not be fetched directly and these details come from search
 excerpts, and it is not confirmed that custom MCP plugins such as Memoir are
 offered them. Report what ChatGPT actually
-shows. Seb M. decided on October 17, 2026 to keep Memoir's one tool rather than
+shows. The project decided on October 17, 2026 to keep Memoir's one tool rather than
 split reading from saving, so under **Ask** reads also need approval.
 
 ## Claude.ai, Claude Desktop and the Claude phone app

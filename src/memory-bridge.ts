@@ -350,8 +350,8 @@ export class MemoryBridge {
     }
   }
   /** After a release changes teaching this context read, its next result says
-   * so once and names the changed pages; the call runs as asked. Seb M.
-   * (2026-10-25, #868): the AI continues, tells the user if something seems
+   * so once and names the changed pages; the call runs as asked. Decided
+   * 2026-10-25 (#868): the AI continues, tells the user if something seems
    * wrong and rereads when something does not work. "Once" is a durable
    * receipt per changed page revision, so serialized siblings, restarts and
    * later deploys need no time window; a resent call gets its notice again. */
@@ -386,7 +386,7 @@ export class MemoryBridge {
       // A contribution chooses its destination after reading that memoir's
       // index, which a deferred startup has not delivered (#465). Any revision
       // read counts: a contribution is sent once, and the scribe reconciles it
-      // with later page changes (Seb M., 2026-10-27, #986). Adding chooses the
+      // with later page changes (decided 2026-10-27, #986). Adding chooses the
       // destination; feedback chooses none. A send carries only what passed
       // this check.
       if(['contribute','message','source'].includes(name)&&!this.engine.readOnce(this.engine.session(reader.token),reader.index))

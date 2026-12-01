@@ -23,7 +23,7 @@ export interface Cycles {
    * what the run's intake returned for cycles 1 to `n`, when recorded. */
   facts(n:number,intakes?:(Intake|undefined)[]):{question?:string;evidence?:string;decision?:string|string[];pattern?:string};
   /** Present when the editor should act on a pattern, in proportion to the
-   * evidence and at any cycle (Seb M., October 28, 2026): code checks that
+   * evidence and at any cycle (decided October 28, 2026): code checks that
    * a reorganization whose assignment names the area (`area`) acts by the
    * last cycle, after the editor confirmed with its tools. `settled` names
    * where the area's facts share one home in the ordinary memoir, if they
