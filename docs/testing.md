@@ -40,7 +40,7 @@ original sources, and record the model and exact source revision. Follow the
 [Manual's trial requirements](../manual/document-craft.md#designing-teaching-and-testing-behavior)
 and obtain applicable provider authority before a real-model run.
 
-On pull requests, **Scripted PR checks** runs typechecking, the core and report readback checks, both viewers’ tests, and an Atlas test using two independent fictional servers. The job identifies the tested commit. The separate **Fictional native Linux unit acceptance** workflow exercises a packaged reader and processor on a disposable VM. Maintainers can run it manually for a release candidate.
+On pull requests and on every push to `main`, **Scripted PR checks** runs typechecking, the core and report readback checks, both viewers’ tests, and an Atlas test using two independent fictional servers. The job identifies the tested commit. The separate **Fictional native Linux unit acceptance** workflow exercises a packaged reader and processor on a disposable VM. Maintainers can run it manually for a release candidate.
 
 ## Propose a change
 
