@@ -15,7 +15,7 @@ export type OnboardingOffers=typeof onboardingChoices[number];
 export function onboardingNotice(store:Store,memoir:string,name:string){
   const record=store.get(memoir);
   if(record?.kind!=='memoir'||record.data.kind!=='ordinary'||record.data.onboardingOffers===false)return undefined;
-  return `Onboarding: in a conversation with the owner, once you have helped with their request, read → [[system:onboarding]] and offer the one next step there that best fits what this session showed, in a sentence or two. Say they can tell you to stop these offers; when they do, call onboarding({memoir:${JSON.stringify(name)},offers:"off"}).`;
+  return `Onboarding: in a conversation with the owner, read → [[system:onboarding]] and end your first reply, and only that one, with a sentence or two offering the one next step there that best fits, saying they can tell you to stop these offers. When they do, call onboarding({memoir:${JSON.stringify(name)},offers:"off"}).`;
 }
 /** The owner's choice, set by the owner's own account. Repeating a choice
  * changes nothing and records nothing. */

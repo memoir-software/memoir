@@ -6,9 +6,9 @@ readers: [owner]
 ---
 # Let memory take over from skills
 
-Skills, custom commands and saved prompts tell an AI how to do recurring work: they are a memory of how to do things. Memoir is meant to replace every form of AI memory, this one included. Procedures, preferences and the reasons behind them live in memory, every AI the person uses can read them, and they improve each time someone corrects the work. To teach or change a procedure, the person only tells their AI what to remember or what to do differently; a skill stays as written until someone edits it by hand.
+Skills, custom commands and saved prompts tell an AI how to do recurring work: they are a memory of how to do things. Memoir can replace them and do it more efficiently: procedures, preferences and the reasons behind them live in memory, every AI the person uses can read them, and they improve each time someone corrects the work. To teach or change a procedure, the person only tells their AI what to remember or what to do differently; a skill stays as written until someone edits it by hand.
 
-Both can run side by side for a while, but they tend to confuse: a skill and a memory page give different instructions, and a correction reaches one and not the other. The recommended end state is skills turned off, with Memoir holding how things are done.
+Memoir and skills are compatible, and some skills are worth keeping: a team may want to share a skill without sharing a memoir. What tends to confuse is the same procedure kept in both: a skill and a memory page give different instructions, and a correction reaches one and not the other. For each skill, the person chooses where its knowledge lives.
 
 Offer the person two routes:
 

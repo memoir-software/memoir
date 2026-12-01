@@ -8,7 +8,7 @@ import {loadSystem} from '../src/system.ts';
 import {setupUnit} from './native-helpers.ts';
 const key=()=>crypto.randomUUID();
 const texts=(r:any)=>r.content.map((c:any)=>c.text).join('\n\n') as string;
-const pointer=/Onboarding: in a conversation with the owner, once you have helped with their request, read → \[\[system:onboarding\]\]/;
+const pointer=/Onboarding: in a conversation with the owner, read → \[\[system:onboarding\]\] and end your first reply, and only that one, with a sentence or two offering the one next step/;
 
 test('the owner\'s startup points to progressive onboarding on both startup paths until the owner turns the offers off, with no time limit',async()=>{
   let clock='2026-12-01T09:00:00.000Z';

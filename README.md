@@ -94,7 +94,7 @@ Onboarding lives in Memoir's own system pages, so your AI can always find it. [S
 After that, Memoir guides the rest itself. The owner's startup points their AI to [Get more from Memoir](instructions/onboarding.md), and the AI suggests one next step at a time when it fits the work, until you tell it you no longer need the suggestions:
 
 - **Move from an older memory system:** keep it read-only while Memoir learns, record this in `CLAUDE.md` or `AGENTS.md`, then turn it off once it is redundant.
-- **Let memory take over from skills:** a skill is a memory of how to do something. Turn skills off and let Memoir learn how work is done, or onboard them into memory in one session.
+- **Let memory take over from skills:** Memoir can replace skills and do it more efficiently. Turn a skill off and let Memoir learn how the work is done, or onboard it into memory in one session.
 - **Feed Memoir from other sources:** a scheduled task in your AI host reads email, meeting notes and other sources each day and saves what matters.
 - **More:** other AI apps, Atlas, Orb and Obsidian, a team memoir, budget, updates and backups, and telling the editor what to improve.
 
