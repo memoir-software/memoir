@@ -21,7 +21,7 @@ See → [[sys_evidence]].
 
 ## Editor tools
 
-For a memoir's owner directing its care (→ [[sys_owner]]): `editor_status()`, `editor_inbox()`, `editor_activity({days?, section?, after?, limit?})`, `editor_explore({page?, reference?, after?, limit?, days?})`, `editor_page_usage({page, reference?, days?})`. The contribution commands `contribute`, `source`, `unsent` and `send` also take its private editor memory as memoir: `<memoir>-editor-memory`, and `message({text, to?})` writes to the editor or, with `to`, an account.
+For a memoir's owner directing its care (→ [[sys_owner]]): `editor_status()`, `editor_inbox()`, `editor_activity({days?, section?, after?, limit?})`, `editor_explore({page?, reference?, after?, limit?, days?})`, `editor_page_usage({page, reference?, days?})`. The contribution commands `contribute`, `source`, `unsent` and `send` also take its private editor memory as memoir: `<memoir>-editor-memory`, and `message({text, to?})` writes to the editor or, with `to`, an account. Onboarding offers: `onboarding({offers})`, → [[sys_onboarding]].
 
 `read({page,document:"editorial-rules",revision?})` inspects current or retained editorial rules for an ordinary page without edit credit: → [[sys_reading]].
 

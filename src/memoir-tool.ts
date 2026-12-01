@@ -34,7 +34,7 @@ export const commandTeaching:Record<string,string>={
   contribute:'report-help',message:'owner-management',feedback:'testing',source:'source-help',unsent:'unsent',send:'unsent',wait:'unsent',sent:'unsent',
   failure_notices:'recovery',
   archives:'history-versions',source_locate:'evidence-help',source_passage:'evidence-help',source_reference:'evidence-help',source_read:'evidence-help',source_read_part:'evidence-help',passage_history:'history-versions',page_history:'history-versions',history_read:'history-detail',publication_read:'history-detail',task_inspect:'work-evidence',task_history:'work-evidence',task_history_event:'work-evidence',
-  editor_status:'owner',editor_inbox:'owner',editor_activity:'owner',editor_explore:'owner',editor_page_usage:'owner',
+  onboarding:'onboarding',editor_status:'owner',editor_inbox:'owner',editor_activity:'owner',editor_explore:'owner',editor_page_usage:'owner',
   editorial_view:'commands-inspect',
   memoirs:'commands-inspect',monitor:'commands-inspect',structure:'commands-inspect',reading_sample:'commands-inspect',page_view:'commands-inspect',message_read:'inbox',message_done:'inbox',inbox:'inbox',held:'inbox',idle_time:'unsent',
 };

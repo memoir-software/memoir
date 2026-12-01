@@ -12,6 +12,7 @@ import {progressMeaning,type Progress} from './batch-progress.ts';
 import {currentArguments} from './argument-names.ts';
 import {memoirAvailability} from './availability.ts';
 import {inboxStatus} from './inbox.ts';
+import {onboardingNotice,setOnboardingOffers} from './onboarding-notice.ts';
 import type {MessageKind} from './engine/messages.ts';
 import {nextChange,waitLimits,waitsEnded} from './batch-wait.ts';
 import {enrollDogfood,dogfoodStatus,closeDogfood} from './test-feedback.ts';
@@ -71,7 +72,7 @@ export class MemoryBridge {
   private assertScope(reader:Reader,name:string,args:any) {
     if(name==='startup')return reader.memoir;
     const memoir=this.selected(reader,args.memoir??(args.archive?this.installedName:this.handleMemoir(reader,name,args)));
-    const accountBound=new Set(['status','failure_notices','contribute','message','feedback','source','unsent','send','sent',...editorTools(false).map(t=>t.name)]);
+    const accountBound=new Set(['status','failure_notices','contribute','message','feedback','source','unsent','send','sent','onboarding',...editorTools(false).map(t=>t.name)]);
     // The owner's unsent items and launches can address private editor memory.
     const editorMemory=['contribute','source','unsent','send'].includes(name)&&this.hostOwnerConnection()&&
       this.engine.contexts.hostEditorMemoryNames(reader.token,this.installedName).some(a=>a.memoir===memoir);
@@ -142,7 +143,11 @@ export class MemoryBridge {
         pages.push(result);
       }
       // The owner learns of the editor's tools from one line; everything else is discovered from it.
-      if(this.hostOwnerConnection())status+=` ${ownerNotice(labels[reader.memoir]??this.installedName)}`;
+      if(this.hostOwnerConnection()){
+        status+=` ${ownerNotice(labels[reader.memoir]??this.installedName)}`;
+        // Until the owner declines, their startup points to progressive onboarding.
+        const onboarding=onboardingNotice(this.engine.store,reader.memoir,labels[reader.memoir]??this.installedName);if(onboarding)status+=` ${onboarding}`;
+      }
       const waiting=inboxStatus(this.engine.inbox(reader.token),deferred);if(waiting)status+=` ${waiting}`;
       const pause=memoirAvailability(this.engine.store,reader.memoir);if(pause)status+=` ${pause.message}`;
       delivered=[status,...(pages.length?['Memoir supplies required instructions first, then required memoir pages, with dependencies before dependents.',...pages.map(p=>`Startup read: read(${JSON.stringify(this.engine.contexts.hostPageReference(reader.token,p.id,labels))})\n\n${p.markdown}`)]:['Preparation is current.'])].join('\n\n');
@@ -241,6 +246,9 @@ export class MemoryBridge {
       // The owner's AI acts as editor with the editor's own tools; page
       // arguments are the owner's names, resolved as reading resolves them:
       // a name in this memoir, or another memory's as memoir-name:page-name.
+      // Only the owner is offered onboarding, so only the owner can end or resume the offers.
+      ...(owner?[tool('onboarding','Turn this memoir\'s onboarding offers off once its owner says they do not need them, or on again. Off removes the onboarding line from the owner\'s startup; the pages stay readable.',
+        {offers:Type.Union([Type.Literal('on'),Type.Literal('off')])},(r,a)=>setOnboardingOffers(e,r.account,r.memoir,a.offers))]:[]),
       ...(owner?editorTools(false).map(t=>tool(t.name,t.description,t.fields,(r,{memoir,...a},k,labels)=>t.execute(e,r.token,{...a,
         ...(t.fields.memoir?{memoir:this.selected(r,memoir)}:{}),...(a.page?{page:this.scopedPage(r,undefined,a.page,labels)}:{}),...(a.reference?{reference:this.scopedPage(r,undefined,a.reference,labels)}:{}),...(a.required?{required:a.required.map((page:string)=>this.scopedPage(r,undefined,page,labels))}:{})},k))):[]),
     ];

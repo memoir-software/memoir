@@ -98,6 +98,7 @@ test('every former operation is reachable through the one memoir tool',async()=>
     await ok('editor_activity',{memoir:'memoir',days:7});
     assert.equal(decode(await ok('editor_explore',{memoir:'memoir'})).target.page,'index');
     await ok('editor_page_usage',{memoir:'memoir',page:'index'});
+    assert.equal(decode(await ok('onboarding',{memoir:'memoir',offers:'off'})).offers,'off');
     await ok('message',{memoir:'memoir',text:'Fictional note for the editor.'});
     await ok('feedback',{memoir:'memoir',text:'Fictional run: the one tool was clear.'});
     assert.deepEqual(decode(await ok('send',{memoir:'memoir'})).delivered,[3,4]);
