@@ -142,6 +142,7 @@ struct Row: View {
     var leading: AnyView? = nil
     var trailing: AnyView? = nil
     var below: AnyView? = nil
+    var subtitleLines: Int? = 2
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             if let leading { leading }
@@ -151,7 +152,7 @@ struct Row: View {
                     if let dot { StatusDot(level: dot) }
                 }
                 if let subtitle {
-                    Text(subtitle).font(.system(size: 11.5)).foregroundColor(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle).font(.system(size: 11.5)).foregroundColor(.secondary).lineLimit(subtitleLines).fixedSize(horizontal: false, vertical: true)
                 }
                 if let detail {
                     Text(detail).font(.system(size: 11)).foregroundColor(.secondary).opacity(0.85).lineLimit(3).fixedSize(horizontal: false, vertical: true)
@@ -464,6 +465,16 @@ enum Work {
         return "Save: \(clip(r["title"] as? String ?? "Untitled", 60))" + (status.isEmpty ? "" : " · \(status)") + (who.map { " · from \($0)" } ?? "")
     }
 
+    // What is happening to one save, in words.
+    static func saveState(_ r: [String: Any], stopped: Bool) -> String {
+        let task = r["task"] as? [String: Any]
+        if stopped { return "Waiting: the processor is stopped" }
+        guard let t = task else { return "Waiting for a scribe to pick it up" }
+        if (t["processing"] as? [String: Any])?["state"] as? String == "attention_required" { return "Needs attention: its scribe cannot go on" }
+        if t["paused"] as? Bool == true { return "Paused: its scribe will continue when the pause ends" }
+        return "A scribe is writing it into pages"
+    }
+
     static func workerName(_ w: [String: Any]) -> String {
         let role = w["role"] as? String ?? w["kind"] as? String ?? "scribe"
         return ["memory": "Memory scribe", "issue": "Issue scribe", "reorganization": "Reorganization scribe", "reviewer": "Reviewer", "editor": "Editor", "report": "Report scribe"][role] ?? role.capitalized
@@ -581,6 +592,92 @@ struct HomePage: View {
 
 // MARK: Status
 
+// A request for the person's AI assistant, written out in full, with a small
+// Copy button that copies exactly that text. The app never repairs Memoir itself.
+struct AIRequestBox: View {
+    var intro: String = "Ask your AI assistant"
+    var text: String
+    var copy: (String) -> Void
+    @State private var copied = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: "sparkles").font(.system(size: 10.5)).foregroundColor(.secondary)
+                Text(intro).font(.system(size: 11.5, weight: .medium)).foregroundColor(.secondary)
+                Spacer(minLength: 6)
+                Button {
+                    copy(text)
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { copied = false }
+                } label: {
+                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(.accentColor)
+                .help("Copies this exact text, to paste into your AI assistant")
+            }
+            Text(text).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 9).padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.055)))
+        }
+    }
+}
+
+// The menu bar's quill, small: writing while a scribe works, still while a save waits.
+struct WritingIcon: View {
+    var writing: Bool
+    @Environment(\.flatPages) var flat
+    var body: some View {
+        Group {
+            if writing && !flat {
+                TimelineView(.periodic(from: .now, by: 0.11)) { ctx in
+                    frame(Int(ctx.date.timeIntervalSinceReferenceDate / 0.11) % Icons.scribeFrames.count)
+                }
+            } else {
+                frame(writing ? 3 : nil)
+            }
+        }
+        .frame(width: 18, height: 15)
+    }
+    func frame(_ i: Int?) -> some View {
+        Image(nsImage: i.map { Icons.scribeFrames[$0] } ?? Icons.scribeResting).renderingMode(.template).resizable()
+            .aspectRatio(contentMode: .fit).foregroundColor(writing ? Page.status.tint : .secondary)
+    }
+}
+
+// One part of a memoir card: what the part is called, its current value, what
+// that value means now, and (in grey, after an i) what the part is.
+struct PartRow: View {
+    var part: String
+    var value: String
+    var meaning: String
+    var about: String
+    var dot: Level? = nil
+    var below: AnyView? = nil
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(part).font(.system(size: 13, weight: .semibold))
+                Text(value).font(.system(size: 13)).lineLimit(1)
+                if let dot { StatusDot(level: dot).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 } }
+                Spacer(minLength: 0)
+            }
+            Text(meaning).font(.system(size: 11.5)).fixedSize(horizontal: false, vertical: true)
+            if let below { below.padding(.vertical, 3) }
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: "info.circle").font(.system(size: 10))
+                Text(about).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.system(size: 11)).foregroundColor(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+}
+
 struct StatusPage: View {
     @ObservedObject var model: MemoirModel
     @ObservedObject var nav: Navigation
@@ -589,12 +686,14 @@ struct StatusPage: View {
         let lv = model.memoirLevel()
         Card {
             Row(title: model.memoirLine(), subtitle: model.checkedTitle(), dot: lv)
+            if lv >= .warn {
+                AIRequestBox(intro: "Something needs a look. This app never repairs Memoir itself; ask your AI assistant:",
+                             text: model.troubleRequest(), copy: model.copy)
+                    .padding(.horizontal, 16).padding(.bottom, 10)
+            }
             HStack(spacing: 8) {
+                Text("Checked every 2 minutes, every 15 seconds while Memoir writes.").font(.system(size: 11)).foregroundColor(.secondary)
                 Spacer()
-                if lv >= .warn {
-                    Button("Copy request for my AI assistant") { model.copyRequest() }.pill()
-                        .help("Copies a request to paste into your AI assistant. This app never restarts or changes Memoir itself.")
-                }
                 Button(model.checking ? "Checking…" : "Check now") { model.refreshActivity() }.pill(true).disabled(model.checking || model.accounts.isEmpty)
             }
             .padding(.horizontal, 16)
@@ -605,41 +704,120 @@ struct StatusPage: View {
             SectionTitle(text: a.label)
             Card { Divided(items: rows(a)) }
         }
-        Text("Everything here comes from the server's monitor command, read with this app's own credential. An owner sees every account's saves; a member sees only its own.")
-            .font(.system(size: 11.5)).foregroundColor(.secondary).padding(.horizontal, 4).padding(.top, 2)
-            .fixedSize(horizontal: false, vertical: true)
+        SectionTitle(text: "How this works")
+        Card { Divided(items: howItWorks()) }
+    }
+
+    // The client, the server, and what happens to a save.
+    func howItWorks() -> [AnyView] {
+        let hosts = Array(Set(model.accounts.map(model.host))).sorted().joined(separator: ", ")
+        let version = model.accounts.lazy.compactMap { model.states[$0.name]?.contract?.version }.first
+        func row(_ symbol: String, _ tint: Color, _ title: String, _ text: String) -> AnyView {
+            AnyView(Row(title: title, subtitle: text, leading: AnyView(IconTile(symbol: symbol, tint: tint, size: 26)), subtitleLines: nil))
+        }
+        return [
+            row("menubar.rectangle", Page.home.tint, "This app is a client",
+                "Memoir Menu runs on this Mac. It signs in to your Memoir server with its own account credential and only reads what the server reports. It never sends saves, changes memory or restarts anything."),
+            row("server.rack", Page.status.tint, "Your Memoir server",
+                (hosts.isEmpty ? "Where your memoir lives." : "Where your memoir lives: \(hosts)" + (version.map { ", Memoir \($0)" } ?? "") + ".")
+                + " Your AI hosts (Claude, Codex…) connect to it too: they read memory there and send it saves. Its processor and scribes do the writing, on the server, not on this Mac."),
+            row("square.and.pencil", Color(red: 0.55, green: 0.35, blue: 0.95), "From a save to memory",
+                "1. Your AI sends a save: something worth remembering from your conversation. 2. The processor hands it to a scribe, an AI worker that finds the pages it belongs in and writes it there. 3. Once written, it leaves In progress and you find it in your pages, usually within minutes."),
+        ]
     }
 
     func rows(_ a: Account) -> [AnyView] {
         guard let s = model.states[a.name] else { return [AnyView(Row(title: "Checking…", subtitle: a.endpoint))] }
         var rows: [AnyView] = []
-        let who = s.contract.map { ($0.view == "owner" ? "Signed in as owner" : "Signed in as a member") + ($0.version.map { " · server \($0)" } ?? "") }
-        rows.append(AnyView(Row(title: s.memoirName ?? a.label, subtitle: model.summary(a).prefix(1).uppercased() + model.summary(a).dropFirst(),
-                                detail: who ?? a.endpoint, dot: model.level(a))))
+        let owner = (s.contract?.view ?? a.view) == "owner"
+        let host = model.host(a)
+        // 1. The memoir: which one, where, and how this app sees it.
+        let now = model.summary(a)
+        let seen = s.contract == nil ? "" : owner ? " Signed in as owner: you see every account's saves." : " Signed in as a member: you see only this account's saves."
+        rows.append(AnyView(PartRow(part: "Memoir", value: s.memoirName ?? a.label,
+                                    meaning: (now.prefix(1).uppercased() + now.dropFirst()) + ".",
+                                    about: "The memoir this account reads, on the server \(host)" + (s.contract?.version.map { " (Memoir \($0))" } ?? "") + "." + seen,
+                                    dot: model.level(a),
+                                    below: owner ? AnyView(renameNote()) : nil)))
         guard s.monitor != nil else { return rows }
-        let pl: Level = s.processor == "running" ? .ok : s.processor == "stopped" ? (s.requests.isEmpty && s.workers.isEmpty ? .info : .alert) : .info
-        let processor = ["running": "Running", "stopped": "Stopped", "unobserved": "Not observed by the server yet"][s.processor] ?? s.processor
-        let msg = s.health["message"] as? String
-        rows.append(AnyView(Row(title: "Processor", subtitle: processor + " · " + model.healthLabel(s.healthState),
-                                detail: msg.flatMap { $0.isEmpty ? nil : clip($0, 200) }, dot: pl)))
-        if let av = s.monitor?["availability"] as? [String: Any], let state = av["state"] as? String {
-            rows.append(AnyView(Row(title: "Availability", subtitle: state.replacingOccurrences(of: "_", with: " "),
-                                    detail: (av["message"] as? String).map { clip($0, 200) }, dot: .warn)))
+        // 2. The processor.
+        let waiting = !(s.requests.isEmpty && s.workers.isEmpty)
+        let pl: Level = s.processor == "running" ? .ok : s.processor == "stopped" ? (waiting ? .alert : .info) : .info
+        var meaning: String
+        switch s.processor {
+        case "running": meaning = "It is up, so saves get handed to scribes as they arrive."
+        case "stopped": meaning = waiting ? "The saves below wait; nothing is lost, and they are written once it runs again." : "Nothing is waiting. New saves will wait until it runs again."
+        default: meaning = "The server does not report whether its processor runs. Saves being written are the sign that it works."
         }
-        let items = s.requests.map(Work.saveLine) + s.workers.map(Work.workerLine)
-        rows.append(AnyView(Row(title: "In progress", subtitle: items.isEmpty ? "Nothing: every save is written" : nil,
-                                below: items.isEmpty ? nil : AnyView(VStack(alignment: .leading, spacing: 4) {
-                                    ForEach(items.prefix(12).indices, id: \.self) { i in
-                                        HStack(spacing: 6) {
-                                            DashedSquare()
-                                            Text(items[i]).font(.system(size: 12)).lineLimit(1)
-                                        }
-                                    }
-                                    if items.count > 12 || s.monitor?["next"] is String || s.monitor?["workersTruncated"] as? Bool == true {
-                                        Text("More not shown").font(.system(size: 11)).foregroundColor(.secondary)
-                                    }
-                                }))))
+        meaning += " " + healthMeaning(s.healthState)
+        if s.healthState != "no_recorded_problem", let m = s.health["message"] as? String, !m.isEmpty { meaning += " Server says: " + clip(m, 220) }
+        rows.append(AnyView(PartRow(part: "Processor", value: model.processorWord(s.processor) + " · " + model.healthLabel(s.healthState),
+                                    meaning: meaning,
+                                    about: "The server's background worker. It hands each save to a scribe and keeps their work moving. \"Running\" means the process is up, not that the AI service is answering.",
+                                    dot: pl)))
+        if let av = s.monitor?["availability"] as? [String: Any], let state = av["state"] as? String {
+            rows.append(AnyView(PartRow(part: "Availability", value: state.replacingOccurrences(of: "_", with: " "),
+                                        meaning: (av["message"] as? String).map { clip($0, 220) } ?? "The server limits this memoir for now.",
+                                        about: "Whether the server lets this memoir work right now, for example while it is paused or updated.", dot: .warn)))
+        }
+        // 3. In progress: saves not yet written, and the scribes writing them.
+        let stopped = s.processor == "stopped"
+        let saveTasks = Set(s.requests.compactMap { ($0["task"] as? [String: Any])?["id"] as? String })
+        let others = s.workers.filter { !saveTasks.contains($0["id"] as? String ?? "") }
+        let n = s.requests.count, k = others.count
+        let value = n + k == 0 ? "Nothing" : [n > 0 ? (n == 1 ? "1 save" : "\(n) saves") : nil, k > 0 ? (k == 1 ? "1 other task" : "\(k) other tasks") : nil].compactMap { $0 }.joined(separator: ", ")
+        let inMeaning = n + k == 0 ? "Every save sent so far is written into pages."
+            : stopped ? "Waiting for the processor to run again." : "On \(n == 1 ? "its" : "their") way into your pages: the quill moves while a scribe writes. Each save leaves this list once written."
+        rows.append(AnyView(PartRow(part: "In progress", value: value, meaning: inMeaning,
+                                    about: "A save is something your AI sent to remember. A scribe is the AI worker that writes it into the right pages, on the server.",
+                                    dot: n + k == 0 ? nil : stopped ? .alert : .ok,
+                                    below: n + k == 0 ? nil : AnyView(workList(s.requests, others, stopped: stopped, more: s.requests.count + s.workers.count > 12 || s.monitor?["next"] is String || s.monitor?["workersTruncated"] as? Bool == true)))))
         return rows
+    }
+
+    // Owners asked to rename the memoir here; the server has no command for it yet,
+    // so the name stays read-only and the card says so.
+    func renameNote() -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: "pencil.slash").font(.system(size: 10.5))
+            Text("Renaming is not possible yet: the Memoir server has no command for renaming a memoir, so this name is read-only here.")
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.system(size: 11.5)).foregroundColor(.secondary)
+    }
+
+    func healthMeaning(_ state: String) -> String {
+        switch state {
+        case "no_recorded_problem": return "No problem recorded."
+        case "retry_scheduled": return "A request to the AI service failed; it tries again by itself."
+        case "attention_required": return "Something needs a person to look at it."
+        case "resource_paused": return "Paused on purpose (for example a daily limit); work resumes when the pause ends."
+        default: return ""
+        }
+    }
+
+    // Each save with the small quill, and what is happening to it.
+    func workList(_ saves: [[String: Any]], _ others: [[String: Any]], stopped: Bool, more: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(saves.prefix(8).enumerated()), id: \.offset) { _, r in
+                let task = r["task"] as? [String: Any]
+                let writing = !stopped && task != nil && task?["paused"] as? Bool != true
+                HStack(alignment: .top, spacing: 7) {
+                    WritingIcon(writing: writing)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(Work.saveLine(r)).font(.system(size: 12)).lineLimit(1)
+                        Text(Work.saveState(r, stopped: stopped)).font(.system(size: 11)).foregroundColor(.secondary)
+                    }
+                }
+            }
+            ForEach(Array(others.prefix(4).enumerated()), id: \.offset) { _, w in
+                HStack(alignment: .top, spacing: 7) {
+                    WritingIcon(writing: !stopped && w["paused"] as? Bool != true)
+                    Text(Work.workerLine(w)).font(.system(size: 12)).lineLimit(1)
+                }
+            }
+            if more { Text("More not shown").font(.system(size: 11)).foregroundColor(.secondary) }
+        }
     }
 }
 
@@ -674,11 +852,28 @@ struct SetupPage: View {
         let state = model.stageState(step)
         let done = state?.done == true
         let needsSignIn = (step == .server || step == .signedIn) && !done
+        let request = model.setupRequest(step)
+        let facts = state?.facts ?? []
         return Row(title: "\(step.rawValue + 1). \(step.title)",
                    subtitle: state.map { $0.detail.prefix(1).uppercased() + $0.detail.dropFirst() } ?? "Checking…",
-                   detail: done ? nil : step.help,
+                   detail: step.help,
                    leading: done ? AnyView(CheckedSquare()) : AnyView(DashedSquare()),
-                   trailing: needsSignIn ? AnyView(Button(model.accounts.isEmpty ? "Sign in…" : "Settings") { nav.page = .settings }.pill()) : nil)
+                   trailing: needsSignIn ? AnyView(Button(model.accounts.isEmpty ? "Sign in…" : "Settings") { nav.page = .settings }.pill()) : nil,
+                   below: facts.isEmpty && request == nil ? nil : AnyView(VStack(alignment: .leading, spacing: 4) {
+                       if !facts.isEmpty {
+                           Text(done ? "What was checked" : "What the app saw").font(.system(size: 11, weight: .semibold)).foregroundColor(.secondary)
+                           ForEach(facts.indices, id: \.self) { i in
+                               HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                   Image(systemName: done ? "checkmark" : "magnifyingglass").font(.system(size: 9, weight: .semibold))
+                                       .foregroundColor(done ? Color(nsColor: .systemGreen) : .secondary)
+                                   Text(facts[i]).font(.system(size: 11.5)).fixedSize(horizontal: false, vertical: true)
+                               }
+                           }
+                       }
+                       if let request {
+                           AIRequestBox(intro: "To finish this step, ask your AI assistant:", text: request, copy: model.copy).padding(.top, 4)
+                       }
+                   }))
     }
 }
 

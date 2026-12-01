@@ -13,8 +13,8 @@ We hope it is useful to you. It is still young, so please tell us what feels unc
 **Window**, with six pages:
 
 - **Home**: the status line, a few numbers (pages in your local copy, saves in progress, scribes at work, your last AI session) and the work in progress.
-- **Status**: one card per signed-in account, read from the server's `monitor` command: processor state, processing health, availability, and each save or scribe in progress. When something needs a look, "Copy request for my AI assistant" copies a short request you can paste into your assistant. The app never repairs anything itself.
-- **Setup**: the four things Memoir needs to work, each detected from the server. There is nothing to tick.
+- **Status**: one card per signed-in account, read from the server's `monitor` command, in three parts, each saying what it is and what its current value means: **Memoir** (which memoir, on which server, seen as owner or member; for an owner, a note that renaming is not possible yet, because the server has no command for it), **Processor** (the server's background worker; its state and processing health) and **In progress** (saves not yet written; a small quill moves beside each save a scribe is writing). A "How this works" card explains the client (this app), the server, and how a save becomes memory. When something needs a look, the page writes out a request for your AI assistant in full, with a small Copy button. The app never repairs anything itself.
+- **Setup**: the four things Memoir needs to work, each detected from the server. There is nothing to tick. Every step lists what the app checked and what the server answered; a step that is not done also shows a request for your AI assistant where one helps.
 - **Viewers**: opens Orb and Atlas, the viewers from the Memoir repository, which ship inside the app, with this app's sign-in.
 - **Memoirs**: an Obsidian copy of each memoir, refreshed when you open it, and a complete export with history and sources.
 - **Settings**: your accounts (sign in, sign out), open at login, and the folders the app uses.
@@ -108,7 +108,7 @@ MEMOIR_APP_SNAPSHOTS=/tmp/shots ".build/Memoir Menu.app/Contents/MacOS/MemoirMen
 security delete-generic-password -s "Memoir Menu test" -a <name>                   # remove the test credential afterwards
 ```
 
-`MEMOIR_MENU_SIGNIN_LABEL` sets the label for that test sign-in, `MEMOIR_MENU_CODE` a Memoir repository checkout to run the viewers from instead of the bundled copy, `MEMOIR_MENU_ATLAS_PORT` the Atlas port, and `MEMOIR_VAULT_ROOT` (read by `memoir-copies.mjs`) the copies folder.
+`MEMOIR_MENU_FAKE_MONITOR=<file.json>` (test aids only) lays the keys of that file (`requests`, `workers`, `processingHealth`…) over the server's `monitor` answer, to see a save in progress or a stopped processor without causing one. The dump and the snapshot aid also print each AI-assistant request the window shows and check that its Copy button puts exactly that text on the pasteboard (the previous pasteboard text is put back). `MEMOIR_MENU_SIGNIN_LABEL` sets the label for that test sign-in, `MEMOIR_MENU_CODE` a Memoir repository checkout to run the viewers from instead of the bundled copy, `MEMOIR_MENU_ATLAS_PORT` the Atlas port, and `MEMOIR_VAULT_ROOT` (read by `memoir-copies.mjs`) the copies folder.
 
 ## What it does not do
 

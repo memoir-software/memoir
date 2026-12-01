@@ -288,6 +288,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             guard self.dataReady() else { return }
             timer.invalidate()
             print(self.menuText())
+            print(self.requestsText())
             fflush(stdout)
             NSApp.terminate(nil)
         }
@@ -296,6 +297,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func dataReady() -> Bool {
         let m = model
         return !m.checking && (m.lastCheck != nil || m.accounts.isEmpty) && m.statusLoaded
+    }
+
+    // Each AI request the window shows, and a check that its Copy button puts
+    // exactly that text on the pasteboard (the previous pasteboard text is put back).
+    func requestsText() -> String {
+        let pb = NSPasteboard.general
+        let before = pb.string(forType: .string)
+        var lines: [String] = []
+        for (place, text) in model.aiRequests() {
+            model.copy(text)
+            let ok = pb.string(forType: .string) == text
+            lines.append("== AI request (\(place)), copy \(ok ? "matches" : "DIFFERS"):\n\(text)")
+        }
+        if let before { model.copy(before) } else { pb.clearContents() }
+        return lines.isEmpty ? "(no AI request shown)" : lines.joined(separator: "\n")
     }
 
     // The menu as text, with the icon it would show.

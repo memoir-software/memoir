@@ -63,6 +63,7 @@ struct Writing {
 struct StageState {
     var done: Bool
     var detail: String
+    var facts: [String] = []   // what the app checked, and what it found, in plain words
 }
 
 // The strict minimum for Memoir to work, each step seen from the server.
@@ -140,6 +141,16 @@ final class MemoirModel: ObservableObject {
         do { client = try MemoirClient.forAccount(a) } catch { s.signInError = "\(error)"; return s }
         do { s.contract = try await client.fetchContract() } catch { s.signInError = "\(error)"; return s }
         do { s.monitor = try await client.command("monitor", ["view": "open"]) } catch { s.monitorError = "\(error)" }
+        // Test aid only: MEMOIR_MENU_FAKE_MONITOR=<file.json> overlays its keys
+        // (requests, workers, processingHealth…) on the monitor answer, so a save
+        // in progress can be shown without sending one.
+        if testMode, let fake = ProcessInfo.processInfo.environment["MEMOIR_MENU_FAKE_MONITOR"],
+           let d = FileManager.default.contents(atPath: fake), let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+            var m = s.monitor ?? [:]
+            for (k, v) in j { m[k] = v }
+            s.monitor = m
+            s.monitorError = nil
+        }
         if let h = try? await client.operation("reading_history", ["limit": 1]) {
             let sessions = h["sessions"] as? [[String: Any]] ?? []
             s.aiSessions = sessions.count
@@ -266,38 +277,114 @@ final class MemoirModel: ObservableObject {
     // MARK: setup (4 steps, all seen from the server)
 
     // A step is done when any signed-in account shows it. nil until first checked.
+    // `facts` say what the app checked and what the server answered, done or not.
     func stageState(_ step: SetupStep) -> StageState? {
         if accounts.isEmpty {
             return StageState(done: false, detail: step == .server || step == .signedIn ? "Add your server and credential in Settings" : "Waiting for sign-in")
         }
         let checked = accounts.compactMap { a in states[a.name].map { (a, $0) } }
         guard !checked.isEmpty else { return nil }
+        let when = lastCheck.map { " (checked \(relative($0)))" } ?? ""
         switch step {
         case .server:
-            if let (a, s) = checked.first(where: { $0.1.reachable == true }) { return StageState(done: true, detail: "\(a.label): \(s.reachDetail)") }
-            return StageState(done: false, detail: checked.first.map { "\($0.0.label): \($0.1.reachDetail)" } ?? "Not reachable")
+            if let (a, s) = checked.first(where: { $0.1.reachable == true }) {
+                var facts = ["Asked \(a.endpoint) without any credential\(when); it answered as a Memoir server."]
+                if let v = s.contract?.version ?? (s.monitor?["version"] as? String) { facts.append("Server version: \(v).") }
+                if checked.count > 1 { facts += checked.dropFirst().map { "\($0.0.label): \($0.1.reachDetail)" } }
+                return StageState(done: true, detail: "Your Memoir server at \(host(a)) answers", facts: facts)
+            }
+            return StageState(done: false, detail: checked.first.map { "\($0.0.label): \($0.1.reachDetail)" } ?? "Not reachable",
+                              facts: checked.map { "Asked \($0.0.endpoint)\(when): \($0.1.reachDetail)." })
         case .signedIn:
             if let (a, s) = checked.first(where: { $0.1.contract != nil }) {
-                let who = s.contract?.view == "owner" ? "as owner" : "as a member"
-                return StageState(done: true, detail: "\(a.label) \(who)" + (s.contract?.version.map { ", server \($0)" } ?? ""))
+                let owner = s.contract?.view == "owner"
+                var facts = ["The server accepted this app's credential for \(a.label)\(when), and answered for the memoir \(s.memoirName.map { "\"\($0)\"" } ?? "it was signed in to")."]
+                facts.append(owner ? "Signed in as the owner: this app sees every account's saves and sessions."
+                                   : "Signed in as a member: this app sees only this account's own saves and sessions.")
+                facts.append("The credential stays in your macOS Keychain and is sent only to \(host(a)).")
+                return StageState(done: true, detail: "\(a.label) signed in \(owner ? "as owner" : "as a member")", facts: facts)
             }
             return StageState(done: false, detail: checked.compactMap { $0.1.signInError }.first ?? "Not signed in yet")
         case .aiHost:
             if let (a, s) = checked.first(where: { ($0.1.aiSessions ?? 0) > 0 }) {
-                return StageState(done: true, detail: "\(a.label): last AI session " + (s.lastAISession.map(relativeDate) ?? "recorded"))
+                let last = s.lastAISession.map { "started \(relativeDate($0))" } ?? "recorded"
+                return StageState(done: true, detail: "An AI host reads \(a.label)",
+                                  facts: ["The server's reading history for \(a.label) shows AI sessions; the last one \(last).",
+                                          "That AI host reads this memoir through the Memoir MCP client and can send saves to it."])
             }
-            if let (a, _) = checked.first(where: { !$0.1.requests.isEmpty }) { return StageState(done: true, detail: "\(a.label): saves arriving") }
-            return StageState(done: false, detail: "No AI session seen for this account yet. Add the Memoir MCP client to your AI host and start a session.")
+            if let (a, s) = checked.first(where: { !$0.1.requests.isEmpty }) {
+                return StageState(done: true, detail: "Saves arriving in \(a.label)",
+                                  facts: ["\(s.requests.count) save\(s.requests.count == 1 ? "" : "s") from an AI host \(s.requests.count == 1 ? "is" : "are") on the server, so an AI host is connected."])
+            }
+            return StageState(done: false, detail: "No AI session seen for this account yet. Add the Memoir MCP client to your AI host and start a session.",
+                              facts: ["Looked at the server's reading history\(when): no AI session for \(checked.map(\.0.label).joined(separator: " or ")) yet."])
         case .provider:
-            if let (a, _) = checked.first(where: { $0.1.processor == "running" }) { return StageState(done: true, detail: "\(a.label): processor running") }
+            if let (a, s) = checked.first(where: { $0.1.processor == "running" }) {
+                return StageState(done: true, detail: "\(a.label): processor running",
+                                  facts: ["The server reports its processor running, with \(healthLabel(s.healthState))\(when).",
+                                          "The processor gives each save to a scribe, an AI worker that writes it into pages, using the processing provider set on the server."])
+            }
             if let (a, s) = checked.first(where: { ($0.1.completedSaves ?? 0) > 0 }) {
-                return StageState(done: true, detail: "\(a.label): \(s.completedSaves!) saves written recently")
+                return StageState(done: true, detail: "\(a.label): \(s.completedSaves!) saves written recently",
+                                  facts: ["The server lists \(s.completedSaves!) recently written saves for \(a.label), so a provider has done the writing.",
+                                          "The processor itself is \(processorWord(s.processor).lowercased()) right now."])
             }
             if let (a, s) = checked.first(where: { $0.1.processor == "stopped" }) {
                 return StageState(done: false, detail: "\(a.label): processor stopped" + (s.requests.isEmpty ? "" : ", saves waiting"))
             }
             return StageState(done: false, detail: "No written save seen yet. Choose a processing provider on the server, then send a first save.")
         }
+    }
+
+    func host(_ a: Account) -> String { URL(string: a.endpoint)?.host ?? a.endpoint }
+
+    func processorWord(_ p: String) -> String {
+        ["running": "Running", "stopped": "Stopped", "unobserved": "Not observed by the server"][p] ?? p.capitalized
+    }
+
+    // MARK: requests for the AI assistant
+    // The app never repairs or changes Memoir itself. Where a person needs help,
+    // it writes out a request they can read, copy and paste into their AI assistant.
+
+    let askFirst = "Do not restart, repair or change anything without asking me first."
+
+    // Status needs a look: what the app saw, account by account.
+    func troubleRequest() -> String {
+        var lines = ["My Memoir Menu app (the Mac client of my Memoir server) says: \(memoirLine())."]
+        for a in accounts {
+            guard let s = states[a.name] else { continue }
+            var l = "- \(a.label) (\(a.endpoint)): \(summary(a))"
+            if s.monitor != nil {
+                l += "; processor \(processorWord(s.processor).lowercased()), \(healthLabel(s.healthState))"
+                if let m = s.health["message"] as? String, !m.isEmpty { l += " (\(clip(m, 160)))" }
+            }
+            lines.append(l)
+        }
+        lines.append("Please use your Memoir connection (for example the monitor command) to find out why, explain it to me in plain words, and tell me what to do. " + askFirst)
+        return lines.joined(separator: "\n")
+    }
+
+    // A setup step that is not done yet: what to ask for, or nil when the app's own Settings are the fix.
+    func setupRequest(_ step: SetupStep) -> String? {
+        guard let a = accounts.first, stageState(step)?.done == false else { return nil }
+        switch step {
+        case .server:
+            return "My Memoir Menu app cannot reach my Memoir server at \(a.endpoint) (\(states[a.name]?.reachDetail ?? "no answer")). Please help me find out whether the server is running and reachable from this Mac. " + askFirst
+        case .signedIn:
+            return nil
+        case .aiHost:
+            return "Please help me connect you to my Memoir server at \(a.endpoint) through the Memoir MCP client, so you can read my memoir and send saves. Explain each step, and ask me before changing any configuration."
+        case .provider:
+            return "My Memoir server at \(a.endpoint) has not written any save into pages yet (processor: \(processorWord(states[a.name]?.processor ?? "unobserved").lowercased())). Please help me check that a processing provider is set on the server and that its processor runs. " + askFirst
+        }
+    }
+
+    // Every request the window shows right now, with where it appears (test aid and dump).
+    func aiRequests() -> [(String, String)] {
+        var r: [(String, String)] = []
+        if memoirLevel() >= .warn { r.append(("Status", troubleRequest())) }
+        for step in SetupStep.allCases { if let t = setupRequest(step) { r.append(("Setup \(step.rawValue + 1)", t)) } }
+        return r
     }
 
     func setupProgress() -> (done: Int, total: Int)? {
@@ -482,9 +569,7 @@ final class MemoirModel: ObservableObject {
 
     // Something to do: the app never changes Memoir itself, so it hands a
     // request to the person's AI assistant instead.
-    func copyRequest() {
-        copy("Memoir Menu says: \(statusLine()). Please check what is wrong and tell me what to do (do not restart or change anything without asking).")
-    }
+    func copyRequest() { copy(troubleRequest()) }
 
     func toggleLogin() {
         do {

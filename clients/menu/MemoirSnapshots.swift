@@ -17,7 +17,7 @@ enum Snapshots {
             guard menu.dataReady() || Date().timeIntervalSince(started) > 60 else { return }
             timer.invalidate()
             render(model: model, dir: dir)
-            let text = menu.menuText()
+            let text = menu.menuText() + "\n" + menu.requestsText()
             try? (text + "\n").write(toFile: dir + "/menu.txt", atomically: true, encoding: .utf8)
             print(text)
             print("Snapshots in \(dir)")
