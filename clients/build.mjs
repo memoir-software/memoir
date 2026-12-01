@@ -44,7 +44,7 @@ try {
     await copyFile(join(root, file), join(stage, file));
   }
   if (name === 'atlas') {
-    const { buildAtlas } = await import('../clients/atlas/build.mjs');
+    const { buildAtlas } = await import('./atlas/build.mjs');
     await buildAtlas(join(stage, 'clients/atlas/dist'));
     const licenses = join(stage, 'licenses');
     await mkdir(licenses);

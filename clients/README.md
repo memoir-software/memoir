@@ -7,16 +7,16 @@ Four clients ship with Memoir.
 | Client | What it is for | Source |
 | --- | --- | --- |
 | [MCP client](mcp/README.md) | Connects an AI host to one or several Memoir servers. It is how an AI reads and saves. | `src/client-main.ts` and the modules it imports |
-| [Atlas](atlas/README.md) | A read-only explorer in the browser for one signed-in account: pages, links, reading activity and, for an owner, editorial history. | `clients/atlas/` |
+| [Atlas](atlas/README.md) | A read-only explorer in the browser. It shows one signed-in account at a time: pages, links, reading activity and, for an owner, editorial history. | `clients/atlas/` |
 | [Orb](orb/README.md) | A drawing of a memoir's shape, saved as one HTML file that opens offline. | `clients/orb/` |
-| Obsidian Export | Copies the memoirs an account can read into an Obsidian vault as notes. | `clients/obsidian/` |
+| Obsidian Export | Copies each selected account's home memoir, or the readable memoirs you list, into an Obsidian vault as notes. | `clients/obsidian/` |
 
 Atlas and Orb both run on fictional data without a server or a provider: see their READMEs for the demo commands.
 
 ## What else is here
 
-- `common/` holds what the clients share: account selection (`accounts.mjs`), the command transport (`transport.mjs`) and the viewers' brand (`brand.css`, `brand.mjs`).
-- `build.mjs` builds one client as a relocatable package that needs only Node: `node clients/build.mjs (orb | atlas | mcp | obsidian) NEW_DIRECTORY`.
+- `common/` holds what Atlas, Orb and the export share: account selection for the viewers (`accounts.mjs`), the command transport (`transport.mjs`) and the viewers' brand (`brand.css`, `brand.mjs`). The MCP client uses none of it.
+- `build.mjs` builds one client as a relocatable package: `node clients/build.mjs (orb | atlas | mcp | obsidian) NEW_DIRECTORY`. A package runs with Node alone; the Obsidian export also uses Python 3.
 - `test/` checks the built packages and the installed settings.
 
 ## Where to go next
