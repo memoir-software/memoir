@@ -6,7 +6,7 @@ import {existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync} from
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import {loadConnection} from '../../clients/common/accounts.mjs';
+import {loadConnection} from '../common/accounts.mjs';
 import {accountDrawing, renderDrawing} from './orb.mjs';
 
 export function snapshotLocation(connection, directory) {

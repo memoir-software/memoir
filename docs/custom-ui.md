@@ -8,7 +8,7 @@ and refusals, that an AI's commands reach. Large outputs are two further
 operations of that surface. Nothing here needs a source checkout, an
 administrator credential or a model call.
 
-See the included [Atlas](../visualizations/atlas/README.md) and [Orb](../visualizations/orb/README.md) for runnable clients.
+See the included [Atlas](../clients/atlas/README.md) and [Orb](../clients/orb/README.md) for runnable clients.
 The contracts below are sufficient to build a menu, dashboard or Obsidian copy.
 Keep credentials outside source control and do not log request headers.
 

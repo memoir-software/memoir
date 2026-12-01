@@ -61,6 +61,16 @@ def result(*cmd, cwd=None):
     return json.loads(subprocess.check_output(cmd, cwd=cwd))
 
 
+def viewers_root(code):
+    # Releases through v0.4.7 keep Atlas and Orb under visualizations/; later ones under clients/.
+    # A built client package has the same layout as the release it was built from.
+    return "clients" if (Path(code) / "clients/atlas").is_dir() else "visualizations"
+
+
+def load_probe(code):
+    return f"import {{loadConnection}} from './{viewers_root(code)}/atlas/server.mjs'"
+
+
 def prepare(root, channel, expected):
     ref, commit = selector.selection(channel)
     require(not expected or expected == commit, "The channel has changed since review.")
@@ -75,7 +85,7 @@ def prepare(root, channel, expected):
         if channel == "development":
             with (code / "RELEASE").open("x") as stream:
                 stream.write(commit + "\n")
-        atlas = code / "visualizations/atlas"
+        atlas = code / viewers_root(code) / "atlas"
         for command in (["npm", "ci", "--no-audit", "--no-fund"], ["npm", "run", "build"]):
             subprocess.run(command, cwd=atlas, check=True, stdout=sys.stderr)
         if (code / "clients/build.mjs").is_file():
@@ -93,7 +103,7 @@ def prepare(root, channel, expected):
                 and not selector.output("git", "status", "--porcelain", "--untracked-files=no", cwd=code),
                 "Prepared checkout differs from the verified selection.")
     for name in ("src/macos-service.ts", "src/client-main.ts", "src/unit-routine-backup.ts",
-                 "visualizations/atlas/dist/index.html", "visualizations/orb/macos-open.mjs"):
+                 viewers_root(code) + "/atlas/dist/index.html", viewers_root(code) + "/orb/macos-open.mjs"):
         require((code / name).is_file(), f"Missing installation component: {name}")
     require(selector.selection(channel) == (ref, commit), "The channel changed during installation preparation.")
     return selected
@@ -157,7 +167,7 @@ validateClientConfiguration(readPrivateConfiguration(process.argv[1]),false);"""
     require(all("lifecycle" not in account for account in accounts),
             "Configure the current explicit signed placement for every lifecycle-routed viewer account.")
     # Probe parsing only. Older stable viewers use named single-account files.
-    probe = """import {loadConnection} from './visualizations/atlas/server.mjs';
+    probe = load_probe(code) + """;
 import {readFileSync} from 'node:fs';
 const accounts = JSON.parse(readFileSync(process.argv[1])).connections;
 const routes = loadConnection(process.argv[1]).routes;
@@ -182,7 +192,7 @@ if (routes?.size !== accounts.length || accounts.some(account => {
     manifest = files / "accounts.json"
     record(manifest, {"connections": names})
     subprocess.run([node, "--input-type=module", "-e",
-                    "import {loadConnection} from './visualizations/atlas/server.mjs'; loadConnection(process.argv[1])",
+                    load_probe(code) + "; loadConnection(process.argv[1])",
                     manifest], cwd=code, check=True)
     return manifest
 
@@ -249,7 +259,7 @@ def prepare_menu(generation, connection, viewer_config, settings_path, code, nod
         binding["stdioConfiguration"] = str(viewer_config)
     record(view, binding)
     subprocess.run([node, "--input-type=module", "-e",
-                    "import {loadConnection} from './visualizations/atlas/server.mjs'; loadConnection(process.argv[1])",
+                    load_probe(code) + "; loadConnection(process.argv[1])",
                     view], cwd=code, check=True)
     record(generation / "previous-menu-settings.json", settings)
     return view, {"path": str(settings_path), "port": atlas.get("port", 43129),
@@ -349,8 +359,8 @@ def prepare_generation(root, selected, args):
         (generation / "clients").symlink_to(packages, target_is_directory=True)
     viewer_config = settings["atlas"] if independent else viewers(code, node, connection, generation)
     viewer_config, menu = prepare_menu(generation, connection, viewer_config, args.menu_settings, code, node, accounts)
-    atlas_dir = (packages / "atlas" if independent else code) / "visualizations/atlas"
-    orb_dir = (packages / "orb" if independent else code) / "visualizations/orb"
+    atlas_dir = (packages / "atlas" if independent else code) / viewers_root(code) / "atlas"
+    orb_dir = (packages / "orb" if independent else code) / viewers_root(code) / "orb"
     port = menu["port"] if menu else args.atlas_port
     require(type(port) is int and 1024 <= port <= 65535, "Select a nonprivileged Atlas port.")
     service = generation / "service"
@@ -469,7 +479,7 @@ def activate(root, selected, args):
         require(read(settings_file) == settings, "Menu settings changed during activation.")
         # Use the stable paths also when the menu keeps settings in memory.
         atlas_root = "clients/atlas" if (generation / "clients").exists() else "code"
-        settings["atlas"].update(source=str(root / "current" / atlas_root / "visualizations/atlas"),
+        settings["atlas"].update(source=str(root / "current" / atlas_root / viewers_root(code) / "atlas"),
                                  connection=str(root / "current/menu-accounts.json"), node=metadata["node"])
         record(settings_file, settings)
     application_links(root, generation, previous, menu, install=True)

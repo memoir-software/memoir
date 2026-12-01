@@ -2,7 +2,7 @@
 
 Memoir lets your AI save sourced knowledge and read it from a later conversation. This revision is available under the [MIT License](LICENSE.md). Refer to the license included in the revision you install. Your machine stores the memoir. Enabling its internal AI workers sends the material they need to your chosen provider.
 
-Explore a fictional memoir with [Atlas](visualizations/atlas/README.md), or make a shareable [Orb](visualizations/orb/README.md). To work on Memoir, start with [Contributing](CONTRIBUTING.md) and the [Manual](manual/README.md).
+Explore a fictional memoir with [Atlas](clients/atlas/README.md), or make a shareable [Orb](clients/orb/README.md). To work on Memoir, start with [Contributing](CONTRIBUTING.md) and the [Manual](manual/README.md).
 
 ## Install a release
 

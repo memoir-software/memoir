@@ -29,7 +29,7 @@ MCP settings may also specify `startup` (an array of selected names whose indexe
 
 ## Build and launch one package
 
-From the contributor checkout, install the pinned build dependencies with `bash tools/install-deps.sh` and `npm ci --prefix clients`. For Atlas also run `npm ci --prefix visualizations/atlas` to build its browser interface. Choose a new output directory with an existing parent.
+From the contributor checkout, install the pinned build dependencies with `bash tools/install-deps.sh` and `npm ci --prefix clients`. For Atlas also run `npm ci --prefix clients/atlas` to build its browser interface. Choose a new output directory with an existing parent.
 
 ```sh
 node clients/build.mjs orb /path/to/memoir-orb

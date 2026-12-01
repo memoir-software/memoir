@@ -59,7 +59,7 @@ test('independent MCP and Atlas packages select different accounts from the same
     }finally{client.close();}
   `,priorSettings,context],{cwd:fileURLToPath(new URL('../../',import.meta.url))});
   assert.equal(resumed.stdout,'');
-  const atlas=spawn(process.execPath,['visualizations/atlas/server.mjs','--settings',atlasSettings],{cwd:join(dir,'atlas-pkg')});
+  const atlas=spawn(process.execPath,['clients/atlas/server.mjs','--settings',atlasSettings],{cwd:join(dir,'atlas-pkg')});
   t.after(()=>atlas.kill());
   const output=createInterface({input:atlas.stdout})[Symbol.asyncIterator]();
   const address=(await output.next()).value.match(/http:\/\/127\.0\.0\.1:\d+/)[0];

@@ -13,6 +13,17 @@ spec.loader.exec_module(installer)
 
 
 class SettingsTest(unittest.TestCase):
+    def test_the_installer_follows_the_viewer_layout_of_the_selected_release(self):
+        with tempfile.TemporaryDirectory() as temp:
+            earlier, current = Path(temp) / "earlier", Path(temp) / "current"
+            (earlier / "visualizations/atlas").mkdir(parents=True)
+            (earlier / "clients/obsidian").mkdir(parents=True)
+            (current / "clients/atlas").mkdir(parents=True)
+            self.assertEqual(installer.viewers_root(earlier), "visualizations")
+            self.assertEqual(installer.viewers_root(current), "clients")
+            self.assertIn("'./visualizations/atlas/server.mjs'", installer.load_probe(earlier))
+        self.assertEqual(installer.viewers_root(ROOT), "clients")
+
     def test_installed_clients_keep_independent_selections_and_original_signins(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
@@ -26,7 +37,7 @@ class SettingsTest(unittest.TestCase):
                 installer.record(root / (account["name"] + ".json"), account)
             installer.record(manifest, {"connections": {a["name"]: a["name"] + ".json" for a in accounts}})
             menu = root / "settings.json"
-            installer.record(menu, {"atlas": {"source": str(ROOT / "visualizations/atlas"), "connection": str(manifest)},
+            installer.record(menu, {"atlas": {"source": str(ROOT / "clients/atlas"), "connection": str(manifest)},
                                     "obsidianFolder": str(root / "vault"), "obsidianMemoirs": []})
             paths, signins = installer.independent_settings(root, ROOT, node, legacy, menu)
             self.assertEqual(len(set(paths.values())), 4)
@@ -41,7 +52,7 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(installer.read(paths["orb"])["accounts"], ["north", "south"])
             generation = installer.private(root / "generation", True, True)
             view, _ = installer.prepare_menu(generation, legacy, paths["atlas"], menu, ROOT, node, signins)
-            query = """import {loadConnection} from './visualizations/atlas/server.mjs';
+            query = """import {loadConnection} from './clients/atlas/server.mjs';
 console.log(JSON.stringify([...loadConnection(process.argv[1]).routes.keys()]));"""
             result = subprocess.check_output([node, "--input-type=module", "-e", query, view], cwd=ROOT)
             self.assertEqual(json.loads(result), ["south"])
