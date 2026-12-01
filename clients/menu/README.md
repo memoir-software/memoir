@@ -44,6 +44,8 @@ In Settings, choose **Import connection file…** (or paste the command address 
 2. verifies the credential with the server's `contract` and remembers the memoir's identity, then re-checks it on every contract;
 3. keeps the credential in your macOS Keychain (service "Memoir Menu account credential") and a record without any secret in `~/Library/Application Support/Memoir Menu/accounts.json`.
 
+The app reads each credential from the Keychain once per run and keeps it in memory, so macOS asks for access at most once per account each time the app starts. Choose **Always Allow** to stop the question. macOS remembers that answer only for the same app signature, so build with a stable signing identity (see Build) or it asks again after each rebuild.
+
 The **name** is the app's own short name for the account (letters, digits, `-` or `_`). If you already have an Obsidian copy made by an earlier version, use the same name so the app recognises it. **Sign Out** removes the credential from the Keychain and forgets the record; your memoir and its local copy are not touched.
 
 The app follows the client rules in the Memoir repository (`clients/README.md`, `docs/custom-ui.md`): account credential only, no administrator credential, no database access, no `context` (so it never opens an AI reading session), `ids: true`, a fresh contract and one retry on `contract_mismatch`, redirects refused, no `Origin` header, and no logging of credentials or headers.
@@ -73,6 +75,8 @@ Both viewers read a private connection file. Just before opening one, the app wr
 
 Requirements: macOS 13 or later, the Swift toolchain (Xcode or the command line tools), git, and Node 24.4 or later in the 24.x series with npm. Node is also what the built app uses for local copies and viewers. `MEMOIR_NODE` chooses Node (default: the one on your `PATH`); `MEMOIR_MENU_BUNDLE_ID` overrides the bundle identifier (`org.memoir.menu`) for test builds.
 
+**Signing.** Run `./make-signing-identity.sh` once per Mac. It adds a self-signed code-signing certificate, "Memoir Menu Local Signing", to your login keychain (usable by `codesign` only, not marked as trusted), and `build.sh` signs with it whenever it is present. The app's signature then stays the same across rebuilds, so the Keychain keeps trusting it. The first build that uses it may ask whether `codesign` can use the key: enter your login password and choose **Always Allow**. Without the identity, `build.sh` signs ad hoc and says so; macOS then treats every rebuild as a new app and asks again for the credentials. `MEMOIR_MENU_SIGN_NAME` names another identity (an Apple Development certificate, for instance).
+
 The viewers come from the Memoir repository this folder sits in (at `HEAD`), or from the checkout named by `MEMOIR_REPO`, by default a `memoir` folder beside this one (at `origin/main`; fetch it first for the latest). `MEMOIR_REF` picks another commit. The build installs Atlas's build tools with `npm ci` in a temporary folder, so it needs the network unless npm already has them in its cache. The viewers add about 8 MB to the app.
 
 ## Files
@@ -88,6 +92,7 @@ The viewers come from the Memoir repository this folder sits in (at `HEAD`), or 
 | `MemoirIcons.swift` | Menu bar and app icons |
 | `memoir-copies.mjs` | Obsidian copies and complete exports (v0.4 only, credential on stdin) |
 | `build.sh` | Build script, including the viewers |
+| `make-signing-identity.sh` | Creates the local signing identity, once per Mac |
 | `viewer-files.mjs` | Build helper: lists the files and packages Orb and Atlas load when they run |
 
 ## Testing without touching a real install

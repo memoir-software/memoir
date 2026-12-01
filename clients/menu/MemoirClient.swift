@@ -74,26 +74,43 @@ enum Keychain {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: name]
     }
 
+    // Read once per run, then kept in memory: every Keychain read can raise
+    // macOS's access prompt, and status checks run every few minutes.
+    private static var cache: [String: String] = [:]
+    private static let lock = NSLock()
+
     static func token(_ name: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        if let t = cache[name] { return t }
         var q = base(name)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return String(data: d, encoding: .utf8)
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data,
+              let t = String(data: d, encoding: .utf8) else { return nil }
+        cache[name] = t
+        return t
     }
 
     @discardableResult
     static func save(_ name: String, _ token: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        cache[name] = nil
         SecItemDelete(base(name) as CFDictionary)
         var q = base(name)
         q[kSecValueData as String] = Data(token.utf8)
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         q[kSecAttrLabel as String] = "Memoir Menu: \(name)"
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+        guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { return false }
+        cache[name] = token
+        return true
     }
 
-    static func delete(_ name: String) { SecItemDelete(base(name) as CFDictionary) }
+    static func delete(_ name: String) {
+        lock.lock(); defer { lock.unlock() }
+        cache[name] = nil
+        SecItemDelete(base(name) as CFDictionary)
+    }
 }
 
 // MARK: sign-in records

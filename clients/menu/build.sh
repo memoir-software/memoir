@@ -70,8 +70,18 @@ cat > "$build/Contents/Info.plist" <<EOF
   <key>MemoirNode</key><string>$node</string>
 </dict></plist>
 EOF
-codesign --force --sign - "$build" >/dev/null
-if [[ "${1:-}" != "--install" ]]; then echo "Built $build (not installed; ./build.sh --install to install)"; exit 0; fi
+# Sign with a stable identity when this Mac has one (./make-signing-identity.sh),
+# so the Keychain keeps trusting the app across rebuilds. Ad hoc otherwise:
+# macOS then asks again for the credentials after each rebuild.
+sign_name=${MEMOIR_MENU_SIGN_NAME:-Memoir Menu Local Signing}
+if security find-certificate -c "$sign_name" >/dev/null 2>&1; then
+  codesign --force --sign "$sign_name" "$build" >/dev/null
+  signed="signed as \"$sign_name\""
+else
+  codesign --force --sign - "$build" >/dev/null
+  signed="signed ad hoc: run ./make-signing-identity.sh once so rebuilds keep Keychain access"
+fi
+if [[ "${1:-}" != "--install" ]]; then echo "Built $build, $signed (not installed; ./build.sh --install to install)"; exit 0; fi
 
 pkill -x MemoirMenu 2>/dev/null || true
 # Wait for the old copy to exit, or `open` can fail with error -600.
@@ -81,4 +91,4 @@ rm -rf "$app"
 mv "$build" "$app"
 rm -rf "$here/.build"
 open "$app"
-echo "Installed $app"
+echo "Installed $app, $signed"
