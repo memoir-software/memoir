@@ -61,6 +61,7 @@
     "send",
     "sent",
     "wait",
+    "onboarding",
     "editor_status",
     "editor_inbox",
     "editor_explore",
@@ -124,6 +125,7 @@
     "send",
     "sent",
     "wait",
+    "onboarding",
     "editor_status",
     "editor_inbox",
     "editor_explore",
@@ -1207,6 +1209,38 @@
        "to": {
         "type": "string",
         "minLength": 1
+       },
+       "memoir": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    }
+   ],
+   "onboarding": [
+    {
+     "name": "onboarding",
+     "description": "Turn this memoir's onboarding offers off once its owner says they do not need them, or on again. Off removes the onboarding line from the owner's startup; the pages stay readable.",
+     "inputSchema": {
+      "type": "object",
+      "required": [
+       "offers",
+       "memoir"
+      ],
+      "properties": {
+       "offers": {
+        "anyOf": [
+         {
+          "type": "string",
+          "const": "on"
+         },
+         {
+          "type": "string",
+          "const": "off"
+         }
+        ]
        },
        "memoir": {
         "type": "string",

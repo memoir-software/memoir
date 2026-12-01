@@ -59,8 +59,8 @@ const startupReceipt=(input:any,output:any)=>{
     s.testMode!==undefined&&typeof s.testMode!=='boolean'||s.deferred!==undefined&&s.deferred!==true||
     s.deferred===true&&input.length!==3||input.length===3&&s.deferred!==true&&s.system===undefined||s.developmentPause!==undefined&&typeof s.developmentPause!=='string'||
     !Array.isArray(s.selections)||!s.selections.every((x:any)=>x.status==='prepared'
-      ?shape(x,['memoir','name','status'],['owner','inbox','availability'])&&typeof x.memoir==='string'&&x.name===x.memoir&&
-        (x.owner===undefined||typeof x.owner==='boolean')&&(x.inbox===undefined||typeof x.inbox==='string')&&
+      ?shape(x,['memoir','name','status'],['owner','inbox','onboarding','availability'])&&typeof x.memoir==='string'&&x.name===x.memoir&&
+        (x.owner===undefined||typeof x.owner==='boolean')&&(x.inbox===undefined||typeof x.inbox==='string')&&(x.onboarding===undefined||typeof x.onboarding==='string')&&
         (x.availability===undefined||availability(x.availability))
       :startupFailure(x,true))||s.system!==undefined&&!startupFailure(s.system))unsupported('startup-receipt');
 };
@@ -258,7 +258,7 @@ export function selectMemoirRemoval(store:Store,unit:string[]):RemovalSelection 
       // incidental read of another memoir. Its surviving audience keeps it.
       continue;
     }
-    const eventKeys:Record<string,string[]>= {founded:['manager','guidance','writing'],funded:['amount'],credential_replaced:[],credential_adopted:['revoked'],credential_revoked:['revoked'],session_started:['session','role','context','entry'],source_admitted:['description','content'],batch_sent:['batch','kind','items','sources','held'],batch_held:['held','items','refusal'],held_sent:['held','batches'],held_discarded:['held'],message_delivered:['message','kind','recipient'],message_done:['message'],system_delivery_acknowledged:['session','page','revision','presentation'],test_feedback:['id','session','role','text'],ownership_recovery_reviewed:['record','review'],ownership_cleared:['record']};
+    const eventKeys:Record<string,string[]>= {founded:['manager','guidance','writing'],funded:['amount'],credential_replaced:[],credential_adopted:['revoked'],credential_revoked:['revoked'],session_started:['session','role','context','entry'],source_admitted:['description','content'],batch_sent:['batch','kind','items','sources','held'],batch_held:['held','items','refusal'],held_sent:['held','batches'],held_discarded:['held'],message_delivered:['message','kind','recipient'],message_done:['message'],onboarding_offers:['offers'],system_delivery_acknowledged:['session','page','revision','presentation'],test_feedback:['id','session','role','text'],ownership_recovery_reviewed:['record','review'],ownership_cleared:['record']};
     const allowed=eventKeys[String(raw.type)];if(!allowed||!shape(d,[],allowed))unsupported('event-shape');
     if(raw.type==='source_admitted'&&(byId.get(String(raw.subject))?.kind!=='source'||!byId.has(String(raw.actor))))unsupported('source-admission');
   }
