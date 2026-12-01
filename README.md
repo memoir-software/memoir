@@ -109,8 +109,8 @@ Contributions are very welcome. Please start with [Contributing](CONTRIBUTING.md
 
 ## Creators and license
 
-- **Seb Martin** is the inventor and co-creator of Memoir. [LinkedIn](LINKEDIN_URL_SEB_MARTIN)
-- **Seb Boyer** is a co-creator of Memoir. [LinkedIn](LINKEDIN_URL_SEB_BOYER)
+- **Seb Martin** is the inventor and co-creator of Memoir. [LinkedIn](https://www.linkedin.com/in/sebmart/)
+- **Seb Boyer** is a co-creator of Memoir. [LinkedIn](https://www.linkedin.com/in/boyerseb/)
 
 Together they are Memoir's main contributors and work to make it as useful and widely available as they can.
 
