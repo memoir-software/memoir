@@ -11,6 +11,11 @@ const sources = {
     entry: 'clients/obsidian/export.mjs',
     files: ['clients/obsidian/mirror.py'],
   },
+  // Memoir Menu's status report. The Mac app around it is built by clients/menu/build.sh.
+  menu: {
+    entry: 'clients/menu/status.mjs',
+    files: [],
+  },
   mcp: {
     entry: 'bin/memoir-mcp.mjs',
     files: ['public/icon.svg', 'public/icon.png', 'public/favicon.ico', 'public/favicon.png', 'public/apple-touch-icon.png'],
@@ -28,7 +33,7 @@ const sources = {
 };
 const [name, destination, ...extra] = process.argv.slice(2);
 if (!Object.hasOwn(sources, name) || !destination || extra.length)
-  throw Error('Usage: node clients/build.mjs (orb | atlas | mcp | obsidian) NEW_DIRECTORY');
+  throw Error('Usage: node clients/build.mjs (orb | atlas | mcp | obsidian | menu) NEW_DIRECTORY');
 const output = resolve(destination);
 try {
   await lstat(output);
@@ -52,10 +57,10 @@ try {
       await copyFile(join(root,'clients/atlas/node_modules',pkg,filename),join(licenses,pkg+'-'+filename));
   }
   const mcp = name === 'mcp';
-  const bundled = mcp || name === 'obsidian';
+  const bundled = mcp || name === 'obsidian' || name === 'menu';
   await build({
     absWorkingDir: root,
-    entryPoints: mcp ? { 'bin/memoir-mcp': 'src/client-main.ts' } : name === 'obsidian' ? [entry] :
+    entryPoints: mcp ? { 'bin/memoir-mcp': 'src/client-main.ts' } : bundled ? [entry] :
       ['clients/common/accounts.mjs', 'clients/common/transport.mjs'],
     outbase: '.', outdir: stage, outExtension: { '.js': '.mjs' },
     format: 'esm', splitting: !bundled, bundle: true, platform: 'node', target: 'node24',
