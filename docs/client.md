@@ -32,7 +32,7 @@ login token for each person. Other installations choose their own URL.
 
 ## Existing direct connections
 
-A memoir server no longer offers its own MCP entry (#1212): its only surface is
+A memoir server no longer offers its own MCP entry: its only surface is
 `/v1/commands`, and AI hosts reach it through this client. Existing v0.3 connections used a different endpoint. There is no automatic migration,
 redirect or token translation: a user connects the client's URL with their own
 client token, verifies their expected memoirs and read/save behavior, then

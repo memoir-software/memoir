@@ -44,7 +44,7 @@ mcp_client=$(setting mcpClient.unit)
 [ -n "$mcp_client" ] || ! $with_mcp_client || fail "--mcp-client: the deploy configuration has no \"mcpClient\""
 # fd 8 feeds the server lock's holder (below): no ssh session keeps it open.
 remote() { "${ssh_argv[@]}" "$@" 8>&-; }
-# Single-quotes one word for the remote shell: a server path may hold spaces (#371).
+# Single-quotes one word for the remote shell: a server path may hold spaces.
 quote() { local s=$1 q="'\\''"; printf "'%s' " "${s//\'/$q}"; }
 
 git -C "$repo" fetch -q --tags origin
@@ -54,7 +54,7 @@ short=${commit:0:7}
 # VERSION_SERIES. RELEASE holds "VERSION COMMIT"; commits from before
 # versions get the bare commit their own code reads, and report no version.
 # Every release keeps its package in next/ (release-archive.sh), whichever
-# layout the commit has (D-561).
+# layout the commit has.
 version=$("$(dirname "$0")/release-version.sh" "$repo" "$commit") || fail "cannot choose a version"
 if git -C "$repo" cat-file -e "$commit:VERSION_SERIES" 2>/dev/null || git -C "$repo" cat-file -e "$commit:next/VERSION_SERIES" 2>/dev/null; then stamp="$version $commit" shown=$version
 else stamp=$commit shown=""; fi
@@ -72,7 +72,7 @@ if ! { git -C "$repo" show "$commit:deploy/server-deploy.sh" 2>/dev/null || git 
     [ "$(instance_setting "$name" backupUnit)" = "$(instance_setting "$name" reader | sed 's/\.service$//')-backup" ] ||
     fail "$short predates per-instance deploy settings: its server half would bind the feedback command to $name and rename its backup timer"
 fi
-# One deploy at a time (#167). This Mac's lock covers the local release, tag
+# One deploy at a time. This Mac's lock covers the local release, tag
 # and app steps; the server's lock below covers staging and every server half
 # from any machine. Both refuse, naming the holder; the server's outlives this
 # script only while a server step it started still runs.
@@ -117,7 +117,7 @@ if [ -n "$version" ]; then
   "$(dirname "$0")/release-version.sh" "$repo" "$commit" --push "$version" || fail "cannot push tag $version to origin"
 fi
 
-# 2. The server lock, held for the whole run by one session (#167): neither
+# 2. The server lock, held for the whole run by one session: neither
 # another deploy nor a scheduled backup starts between two instances. Its
 # holder, a cat waiting for this script's end, names this run. Each later
 # session (staging, server half, pruning) checks that the lock is still held
@@ -232,7 +232,7 @@ EOF
   else printf 'WARNING: no off-server copy of %s; retry with deploy/memoir-backup.sh --instance %s pull %s\n' "$backup" "$name" "$backup" >&2; fi
 
   # 4. Refresh this instance's off-server backup schedule; external integrations are separate.
-  # Daily off-server copy (#276): a launchd agent of its own runs this release's
+  # Daily off-server copy: a launchd agent of its own runs this release's
   # memoir-backup.sh scheduled at noon, or at the next wake after it, so the
   # server's nightly backup reaches this Mac between deploys. A release from
   # before instance settings reads "server" alone and takes no --instance.

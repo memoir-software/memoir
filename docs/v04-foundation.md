@@ -1,8 +1,6 @@
 # Isolated memoir unit foundation
 
-This is the development entry point for the v0.4 foundation, tracked in
-#1077 and
-#1050. It is not an installation
+This is the development entry point for the v0.4 foundation. It is not an installation
 upgrade or a release acceptance claim. Read the [contracts](v04-contracts.md),
 [ownership inventory](v04-ownership.md) and [Manual change map](v04-manual-map.md)
 before extending it.

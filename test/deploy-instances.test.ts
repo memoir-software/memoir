@@ -111,7 +111,7 @@ function section(t:any,from:string,to:string,vars:Record<string,string>){
 
 test('the server half writes the configured backup timer and refuses a second one for the same instance',t=>{
   const vars={instance:'/var/lib/memoir/garden',user:'memoir',next:'/opt/memoir/releases/abc/next',runtime:'/opt/memoir/runtime/node',backup:'memoir-garden-backup',backup_at:'09:20'};
-  const write=section(t,'# The scheduled backup (#276)','systemctl daemon-reload',vars);
+  const write=section(t,'# The scheduled backup:','systemctl daemon-reload',vars);
   assert.equal(write.run().status,0);
   assert.match(readFileSync(join(write.units,'memoir-garden-backup.timer'),'utf8'),/OnCalendar=\*-\*-\* 09:20:00 UTC/);
   assert.match(readFileSync(join(write.units,'memoir-garden-backup.service'),'utf8'),/ExecStart=\/bin\/bash \/opt\/memoir\/releases\/abc\/next\/deploy\/scheduled-backup\.sh \/opt\/memoir\/runtime\/node \/var\/lib\/memoir\/garden memoir\n/);

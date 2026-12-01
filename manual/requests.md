@@ -39,7 +39,7 @@ Not knowing a workshop's opening hours alone needs no report. If its navigation 
 
 *Why: a report can repair how memory serves readers, but cannot supply an outside fact nobody contributed.*
 
-A report concerns the memory: what it says and how it is organized. Problems with Memoir itself, such as its tools, commands or fixed instructions, are not reports: they go to the developers as feedback in test mode, and outside it Memoir has no route for them. An observation with both sides is split: the memoir's side goes in a report, and feedback keeps only Memoir's side, described generically without that memoir's names, page titles or content (#996).
+A report concerns the memory: what it says and how it is organized. Problems with Memoir itself, such as its tools, commands or fixed instructions, are not reports: they go to the developers as feedback in test mode, and outside it Memoir has no route for them. An observation with both sides is split: the memoir's side goes in a report, and feedback keeps only Memoir's side, described generically without that memoir's names, page titles or content.
 
 *Why: a report reaches only the memoir's ordinary scribe and editor, who can change the memoir, not the software; complaints about Memoir do not live within Memoir (the project owner's decision, 2026-10-28).*
 
@@ -97,7 +97,7 @@ Each batch carries the sender's **reading trail** for that memoir: the pages, re
 
 Replacing a credential ends interactive access, not the account's accepted author duties. Automatic idle sending and a person's authorized held-batch send retain the original context's delivery history. For example, Workshop's owner can replace a lost secret and then send a held batch with the new secret. The batch still names its original author context, without restoring that context's reading permission. Missing or inconsistent context-group history refuses the send rather than inventing a shorter trail.
 
-A contribution is sent once (decided 2026-10-27, #986). Once the AI has read the destination's index, at any revision, no page changed since its reading refuses an item, a source or a send, and the AI never rereads or resends because pages moved. Timing and conflicts are reconciled at one level only, by the scribe, against current pages: it finds the best place for an item whose suggested pages moved and, when newer information makes part of an item untrue, saves what still holds and tells the sender in its reply what it found and what it saved.
+A contribution is sent once (decided 2026-10-27). Once the AI has read the destination's index, at any revision, no page changed since its reading refuses an item, a source or a send, and the AI never rereads or resends because pages moved. Timing and conflicts are reconciled at one level only, by the scribe, against current pages: it finds the best place for an item whose suggested pages moved and, when newer information makes part of an item untrue, saves what still holds and tells the sender in its reply what it found and what it saved.
 
 *Why: a refusal for a page changed by someone else, often the sender's own earlier batch, discarded valid items and split parallel groups, and only the scribe sees the current pages and the sender's trail together.*
 

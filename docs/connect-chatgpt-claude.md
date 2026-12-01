@@ -11,7 +11,7 @@ Use the administrator's individual token and URL for the
 [Memoir MCP client](client.md#configure-and-run), whether the memoirs are on one
 server or several. Its login does not require an account on its host.
 Its OAuth flow has fictional protocol checks; the earlier native-host observations
-below concern a direct server endpoint that no longer exists (#1212).
+below concern a direct server endpoint that no longer exists.
 
 You need the connection token from the Memoir administrator and the server URL,
 for example `https://memoir.example/v1/mcp`. The legacy v0.3
@@ -104,7 +104,7 @@ sequence and conversation handling; after approval the save was accepted.
 Separately, a `note` call was blocked outright with "This tool call was blocked
 by OpenAI's safety checks. Please double check what you are sending.", with no
 approval card and nothing reaching Memoir. Memoir now gives connector hosts a
-descriptive tool text without call-order instructions (#401); whether the
+descriptive tool text without call-order instructions; whether the
 warning and the block are gone is only partly rechecked. After the server's
 tool definition changes, refresh the app as described above.
 
@@ -116,13 +116,13 @@ The server recorded two external startups 56 seconds apart, the second for that
 note turn, so ChatGPT probably started a new session instead of reusing the
 ID; this is inferred from timing, and the records cannot prove which host made
 the calls. The context field now says the ID is reused for later calls in the
-same chat (#407). Whether the approval card still showed the
+same chat. Whether the approval card still showed the
 Suspicious Instruction warning was not recorded. That request named Memoir.
 A later October 17 native Chat check asked about an existing collaborative
 project without mentioning Memoir. ChatGPT answered without visible Memoir
 activity, including after refreshing tools and trying a fresh chat. Explicitly
 asking it to use the connected tool then worked. This does not establish why
-selection differed; automatic invocation remains unvalidated (#407). That
+selection differed; automatic invocation remains unvalidated. That
 check kept **Allow all**, so it did not recheck the warning under **Ask**.
 
 ### Use it in Work

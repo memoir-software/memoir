@@ -3,7 +3,7 @@
 #   release-version.sh REPO COMMIT                 print its version
 #   release-version.sh REPO COMMIT --push VERSION  tag COMMIT as VERSION if needed, push the tag to origin
 # A commit with a v* tag keeps it. Otherwise it gets v<series>.<N>: the series
-# is the commit's VERSION_SERIES (next/VERSION_SERIES before D-561) and N is one more than the highest patch
+# is the commit's VERSION_SERIES (next/VERSION_SERIES in an older commit) and N is one more than the highest patch
 # already tagged in that series, or 0. An untagged commit without
 # VERSION_SERIES predates versions and prints nothing.
 set -euo pipefail
