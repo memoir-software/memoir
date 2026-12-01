@@ -204,8 +204,9 @@ instance or, with `--mcp-client`, of one.
    in the release's `next/` directory, plus a `next/RELEASE` file holding
    `VERSION COMMIT`. Every release keeps this internal `next/` path, which the
    services and server scripts use ([`release-archive.sh`](../deploy/release-archive.sh), D-561).
-   A commit with the root package is archived without `workspace/`, `manual/`,
-   `DECISIONS.md`, `.github/` and the top-level guides; a commit from before D-561 (a
+   A commit with the root package is archived without `manual/`, `.github/`
+   and the top-level guides (the script's exclusion list also names `workspace/`
+   and a decision log, which are not in this repository); a commit from before D-561 (a
    rollback) already has `next/` and is archived as it was. Deploy from a
    current checkout: an older checkout's script cannot archive a later commit
    and fails at this step, before tagging or touching the server.
