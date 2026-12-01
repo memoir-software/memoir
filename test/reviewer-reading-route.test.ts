@@ -1,132 +1,263 @@
+/** A stage reviewer's reads: review_stage lists every review_page call the
+ * context still owes, in an order in which none is withheld; the withheld
+ * answer and the verdict's refusal say the same thing by the same rule.
+ * Reading credit itself is unchanged. Native fictional trees only. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {Engine} from '../src/engine/core.ts';
+import {digest} from '../src/store.ts';
+import {proseLength} from '../src/pages.ts';
 import {fixtureEditor} from '../tools/fixture-editor.ts';
 import {ruleDocument} from '../src/editorial-rule-document.ts';
-import {setupUnit,prepare,worker,start,markdown,key,checks} from './snapshot-fixture.ts';
+import {setupUnit,prepare,worker,start,markdown,key,checks,followReads} from './snapshot-fixture.ts';
 
-const subjects=[
- ['Index','The workshop record introduces the relationship between people, equipment and the observations retained from their sessions.'],
- ['Sessions','Workshop sessions group observations by the occasion on which volunteers checked the equipment.'],
- ['Autumn session','The autumn session records a fictional indoor equipment check carried out before the seasonal workshops began.'],
- ['Bench equipment','The bench equipment account explains which objects were examined together during that session.'],
- ['Inspection conditions','The inspection conditions explain the setting in which the individual equipment observations were made.'],
- ['Lamp observation','The lamp observation records the condition of one lamp at the time of this fictional check.'],
-];
-function opening(index:number){return subjects[index][1]+' A reader follows this part of the record to understand the scope of the account before interpreting the more specific information below. The account distinguishes an observed condition from permission for future use: a check made on one occasion cannot establish that equipment remains suitable under different conditions. Unrecorded details remain unknown, and a planned check is not a completed check. The retained context lets later readers compare observations without silently extending what the volunteers actually established.';}
 type Version='old'|'proposed';
-type Trace={version:Version;page:string;status:string;credited:string[]};
+type Call=[Version,string,string];
+const account=(title:string)=>`The ${title} account introduces one part of a fictional workshop record and says what a reader should expect from the pages below it. A reader follows this part of the record to understand the scope of the account before interpreting the more specific information below. The account distinguishes an observed condition from permission for future use: a check made on one occasion cannot establish that equipment remains suitable under different conditions. Unrecorded details remain unknown, and a planned check is not a completed check.`;
+const chain:[string,string][]=[['Sessions','Index'],['Autumn','Sessions'],['Bench','Autumn'],['Inspection','Bench'],['Lamp','Inspection']];
+const branches:[string,string][]=[['Tools','Index'],['Wrench','Tools'],['Lamps','Index'],['Lamp','Lamps']];
+const intent=['Clarify the account','Keep the recorded observation within its original scope.'] as const;
 
-/** Native fictional tree with five ancestors. No historical storage or provider. */
-function fixture(scope:'structural'|'rules'='structural',changedParent=false){
- const f=setupUnit(),{e,m}=f,seed=worker(e,m.memoir),path=[m.index];
+/** A published tree of [title,parent] rows under the memoir's index. */
+function build(tree:[string,string][]){
+ const f=setupUnit(),{e,m}=f,seed=worker(e,m.memoir),ids:Record<string,string>={Index:m.index};
  prepare(e,seed.token,m.index);e.prepareEdit(seed.token,m.index);
- let child:string|undefined;
- for(let i=subjects.length-1;i>0;i--){
-  const p=e.draft(seed.token,null,markdown(subjects[i][0],opening(i)+(child?`\n\n[[${child}]] supplies the next level of detail.`:'')),key()).page;
-  path.splice(1,0,p);child=p;
- }
- e.draft(seed.token,m.index,markdown('Index',opening(0)+`\n\n[[${child}]] introduces the sessions.`),key());
- for(const p of path)e.prepareEdit(seed.token,p);
- const seeded=e.review(seed.token,'Retain the workshop account','Keep each scope on its own canonical path.',[],key());
- e.publish(seed.token,seeded.token,key());e.tasks.finish(seed.token,'success','Saved the fictional tree.',key());
- const leaf=path.at(-1)!,parent=path[2];
- const editor=()=>{
-  const w=start(e,fixtureEditor(e,m.memoir,'Clarify the fictional observation.').task);
-  e.tasks.scratchpad(w.token,'Preserve the observation and its contextual qualifications.',key());e.reorganizationCheck(w.token,checks,key());
-  return w;
- };
- if(scope==='rules'){
-  const p=editor();prepare(e,p.token,leaf);e.prepareEdit(p.token,leaf);e.reorganizationProtect(p.token,[leaf],false,key());
-  e.draft(p.token,leaf,ruleDocument({thisPage:'Preserve the distinction between an observation and permission for future use.',everythingBelow:''}),key(),'editorial-rules');
-  e.prepareEdit(p.token,leaf);const r=e.review(p.token,'State the observation rule','Apply a local preservation rule.',[],key()),v=start(e,r.reviewers![0]);
-  const packet=e.reviewStage(v.token),trace:Trace[]=[];
-  for(const version of ['old','proposed'] as const)for(const page of packet[version])readTarget(e,v.token,version,page.id,trace);
-  e.reviewVerdict(v.token,r.token,true,checks,key());e.tasks.finish(v.token,'success','Checked the fictional rule.',key());
-  e.publish(p.token,r.token,key());e.tasks.inspectResult(p.token,v.task);e.tasks.finish(p.token,'success','Published the local rule.',key());
- }
- const w=scope==='rules'?worker(e,m.memoir):editor(),changed=changedParent?[parent,leaf]:[leaf];
- for(const p of changed){prepare(e,w.token,p);e.prepareEdit(w.token,p);}
- if(scope==='structural')e.reorganizationProtect(w.token,changed,false,key());
- for(const p of changed){const page=e.page(p);e.draft(w.token,p,markdown(page.title,page.body+'\n\nThis clarification preserves the limits of the recorded check.'),key());}
- for(const p of changed)e.prepareEdit(w.token,p);
- const r=e.review(w.token,'Clarify the account','Keep the recorded observation within its original scope.',[],key()),v=start(e,r.reviewers![0]);
- const packet=e.reviewStage(v.token);assert.equal(packet.reviewScope,scope);
- return {...f,path,leaf,parent,w,r,v,packet};
+ const children=(t:string)=>tree.filter(([,p])=>p===t).map(([c])=>c);
+ const make=(t:string)=>{for(const c of children(t))make(c);
+  const body=account(t)+children(t).map(c=>`\n\n[[${ids[c]}]] supplies the ${c} detail.`).join('');
+  if(t==='Index')e.draft(seed.token,m.index,markdown('Index',body),key());else ids[t]=e.draft(seed.token,null,markdown(t,body),key()).page;};
+ make('Index');
+ for(const t of Object.keys(ids))e.prepareEdit(seed.token,ids[t]);
+ e.publish(seed.token,e.review(seed.token,'Retain the workshop account','Keep each scope on its own canonical path.',[],key()).token,key());
+ e.tasks.finish(seed.token,'success','Saved the fictional tree.',key());
+ const title=(id:string)=>Object.keys(ids).find(t=>ids[t]===id)!;
+ return {...f,ids,title,calls:(reads:{version:Version;page:string}[])=>reads.map(x=>`${x.version} ${title(x.page)}`)};
 }
-function call(e:Engine,token:string,version:Version,page:string,trace:Trace[]){
- const result=e.reviewPage(token,version,page);
- trace.push({version,page:e.page(page).name,status:result.status,credited:('creditedPreparation' in result?result.creditedPreparation??[]:[]).map(p=>e.page(p.id).name)});
- return result;
+function editor(e:Engine,memoir:string){
+ const w=start(e,fixtureEditor(e,memoir,'Clarify the fictional observation.').task);
+ e.tasks.scratchpad(w.token,'Preserve the observation and its contextual qualifications.',key());e.reorganizationCheck(w.token,checks,key());
+ return w;
 }
-function readTarget(e:Engine,token:string,version:Version,page:string,trace:Trace[]){
- let result=call(e,token,version,page,trace);
- if(result.status==='withheld'){
-  for(const p of result.missing)readTarget(e,token,version,p.id,trace);
-  result=call(e,token,version,page,trace);
- }
- assert.ok(['delivered','already_delivered'].includes(result.status));
- return result;
+/** Draft a clarification on each page, in this order: the stage's own order. */
+function change(e:Engine,token:string,pages:string[],structural:boolean,note='This clarification preserves the limits of the recorded check.'){
+ for(const p of pages){prepare(e,token,p);e.prepareEdit(token,p);}
+ if(structural)e.reorganizationProtect(token,pages,false,key());
+ for(const p of pages){const page=e.page(p);e.draft(token,p,markdown(page.title,page.body+'\n\n'+note),key());}
+ for(const p of pages)e.prepareEdit(token,p);
 }
+/** Publish a This page rule on one page, so a scribe's edit of it gets a rules review. */
+function rule(e:Engine,memoir:string,page:string){
+ const p=editor(e,memoir);prepare(e,p.token,page);e.prepareEdit(p.token,page);e.reorganizationProtect(p.token,[page],false,key());
+ e.draft(p.token,page,ruleDocument({thisPage:'Preserve the distinction between an observation and permission for future use.',everythingBelow:''}),key(),'editorial-rules');
+ e.prepareEdit(p.token,page);const r=e.review(p.token,'State the observation rule','Apply a local preservation rule.',[],key()),v=start(e,r.reviewers![0]);
+ followReads(e,v.token);e.reviewVerdict(v.token,r.token,true,checks,key());e.tasks.finish(v.token,'success','Checked the fictional rule.',key());
+ e.publish(p.token,r.token,key());e.tasks.inspectResult(p.token,v.task);e.tasks.finish(p.token,'success','Published the local rule.',key());
+}
+/** A stage over `changed` titles, in that draft order, and its started reviewer. */
+function stage(tree:[string,string][],changed:string[],scope:'structural'|'rules'='structural'){
+ const f=build(tree),{e,m,ids}=f;
+ if(scope==='rules')rule(e,m.memoir,ids[changed.at(-1)!]);
+ const w=scope==='rules'?worker(e,m.memoir):editor(e,m.memoir);change(e,w.token,changed.map(t=>ids[t]),scope==='structural');
+ const r=e.review(w.token,...intent,[],key()),v=start(e,r.reviewers![0]);
+ return {...f,w,r,v};
+}
+const refusal=(run:()=>unknown)=>{try{run();}catch(error){const {code,message}=error as {code:string;message:string};try{return {code,...JSON.parse(message)};}catch{return {code,message};}}assert.fail('The call was not refused.');};
+/** One call; a withheld answer is recovered through nextRead alone. */
+function read(f:ReturnType<typeof build>,token:string,version:Version,page:string,trace:Call[]=[]):any{
+ for(;;){const result=f.e.reviewPage(token,version,page) as any;trace.push([version,f.title(page),result.status]);
+  if(result.status!=='withheld')return result;read(f,token,version,result.missing[0].id,trace);}
+}
+/** This context's review credit as [version, title] rows, and its ordinary reads as ['read', title]. */
+function credits(f:ReturnType<typeof build>,session:string,review:string){
+ return (f.e.store.db.prepare('SELECT session,page,revision FROM credits WHERE session=? OR session GLOB ? ORDER BY session,page').all(session,`${session}:${review}:*`) as {session:string;page:string;revision:string}[])
+  .filter(c=>f.title(c.page)).map(c=>`${c.session===session?'read':c.session.slice(c.session.lastIndexOf(':')+1)} ${f.title(c.page)}`).sort();
+}
+const removed=['firstReads','readingRequired','preparationRequired','preparationNote'];
 
-for(const scope of ['structural','rules'] as const)test(`${scope} review starts directly on the required path and credits unchanged ancestors`,t=>{
- const traces:{eager:Trace[];target:Trace[];guided:Trace[]}={eager:[],target:[],guided:[]};
- for(const route of ['eager','target','guided'] as const){
-  const f=fixture(scope),{e,v,packet,path}=f,trace=traces[route];try{
-   assert.deepEqual(packet.preparationRequired.old.map(p=>p.id),path.slice(0,-1));
-   assert.deepEqual(packet.preparationRequired.proposed,packet.preparationRequired.old);
-   assert.deepEqual(packet.firstReads,path.map(page=>({page,version:'old'})));
-   assert.deepEqual(e.reviewStage(v.token).firstReads,packet.firstReads);
-   assert.throws(()=>e.reviewVerdict(v.token,f.r.token,true,checks,key()),{code:'review_pages_unread'});
-   if(route==='guided')for(const {version,page} of packet.firstReads)
-    assert.equal(call(e,v.token,version,page,trace).status,'delivered');
-   for(const version of ['old','proposed'] as const){
-    if(route==='eager')for(const p of packet.preparationRequired[version])readTarget(e,v.token,version,p.id,trace);
-    // Compare the full stage inventory, not only revision-based readingRequired.
-    for(const p of packet[version]){
-     if(route!=='guided'||!packet.firstReads.some(step=>step.version===version&&step.page===p.id))readTarget(e,v.token,version,p.id,trace);
-    }
-   }
-   const settled=e.reviewStage(v.token);
-   assert.deepEqual(settled.readingRequired,{old:[],proposed:[]});
-   assert.equal('preparationNote' in settled,false);assert.deepEqual(settled.firstReads,[]);
-   assert.equal(e.reviewVerdict(v.token,f.r.token,true,checks,key()).status,'awaiting_completion');
-   e.tasks.finish(v.token,'success','Compared both fictional stage versions.',key());
-   assert.equal(e.publish(f.w.token,f.r.token,key()).status,'published');
-  }finally{e.close();}
- }
- assert.equal(traces.eager.length,12);assert.equal(traces.target.length,8);assert.equal(traces.guided.length,7);
- assert.equal(traces.eager.filter(p=>p.status==='already_delivered').length,5);
- assert.equal(traces.target.filter(p=>p.status==='already_delivered').length,0);
- for(const trace of Object.values(traces))assert.equal(trace.filter(p=>p.status==='delivered').length,7,'Both routes receive five ancestor bodies and both stage texts.');
- assert.deepEqual(traces.target.at(-1)?.credited,subjects.slice(0,-1).map(([title])=>title.toLowerCase().replaceAll(' ','-')));
- t.diagnostic(JSON.stringify({scope,traces}));
+for(const scope of ['structural','rules'] as const)test(`${scope} review: reads is the whole route, each call once, and following it leaves nothing unread`,()=>{
+ const f=stage(chain,['Lamp'],scope),{e,v,r,ids,w}=f;try{
+  const packet=e.reviewStage(v.token);assert.equal(packet.reviewScope,scope);
+  for(const field of removed)assert.equal(field in packet,false,field);
+  assert.deepEqual(f.calls(packet.reads),['old Index','old Sessions','old Autumn','old Bench','old Inspection','old Lamp','proposed Lamp']);
+  // Each entry says why it is owed, with the size to plan by; a shared ancestor is listed once.
+  assert.deepEqual(packet.reads[0],{version:'old',page:ids.Index,title:'Index',proseCharacters:proseLength(e.page(ids.Index).body),because:{relation:'parent',of:ids.Sessions,ofTitle:'Sessions'}});
+  assert.deepEqual(packet.reads.slice(-2).map(x=>x.because),[{relation:'comparison'},{relation:'comparison'}]);
+  // Before the reads, the verdict's refusal carries the same list.
+  const early=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));
+  assert.equal(early.code,'review_pages_unread');assert.equal('unread' in early,false);
+  assert.deepEqual(early.reads,e.reviewStage(v.token).reads);assert.deepEqual(early.nextRead,{operation:'review_page',arguments:{version:'old',page:early.reads[0].page}});
+  // No call is withheld, each delivers a body, and after any prefix review_stage lists the rest.
+  assert.equal(followReads(e,v.token).length,7);
+  assert.deepEqual(e.reviewStage(v.token).reads,[]);
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
+  e.tasks.finish(v.token,'success','Compared both fictional stage versions.',key());
+  assert.equal(e.publish(w.token,r.token,key()).status,'published');
+ }finally{e.close();}
 });
 
-test('target-first reading still withholds an unchanged ancestor behind changed proposed preparation',()=>{
- const f=fixture('structural',true),{e,v,leaf,parent,path}=f,trace:Trace[]=[];try{
-  readTarget(e,v.token,'old',leaf,trace);
-  assert.deepEqual(e.reviewStage(v.token).firstReads,[{version:'proposed',page:parent}]);
-  const blocked=call(e,v.token,'proposed',leaf,trace);assert.equal(blocked.status,'withheld');
+test('a changed parent and its deeper changed child: the proposed parent is listed before the child, whatever the stage order',()=>{
+ const f=stage(chain,['Lamp','Autumn']),{e,v,r,ids}=f;try{
+  const packet=e.reviewStage(v.token);
+  assert.deepEqual(packet.proposed.map(p=>f.title(p.id)),['Lamp','Autumn'],'The stage lists the child first.');
+  assert.deepEqual(f.calls(packet.reads),['old Index','old Sessions','old Autumn','old Bench','old Inspection','old Lamp','proposed Autumn','proposed Lamp']);
+  assert.deepEqual(packet.reads.map(x=>x.because.relation),['parent','parent','comparison','parent','parent','comparison','comparison','comparison']);
+  // Eight calls for eight bodies: the unchanged ancestors are credited in the proposed version without a call.
+  const results=followReads(e,v.token);assert.equal(results.length,8);
+  assert.deepEqual(results.at(-1)!.creditedPreparation?.map(p=>f.title(p.id)),['Bench','Inspection']);
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
+  assert.equal(ids.Autumn,packet.reads[6].page);
+ }finally{e.close();}
+});
+
+test('a rules review lists a changed parent that is not compared, with the page it prepares',()=>{
+ const f=stage(chain,['Autumn','Lamp'],'rules'),{e,v,r,ids}=f;try{
+  const packet=e.reviewStage(v.token);assert.deepEqual(packet.proposed.map(p=>p.id),[ids.Lamp]);
+  assert.deepEqual(f.calls(packet.reads),['old Index','old Sessions','old Autumn','old Bench','old Inspection','old Lamp','proposed Autumn','proposed Lamp']);
+  assert.deepEqual(packet.reads[6].because,{relation:'parent',of:ids.Bench,ofTitle:'Bench'});
+  assert.equal(followReads(e,v.token).length,8);
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
+ }finally{e.close();}
+});
+
+test('two comparison pages in different branches: each is listed after its own parents, old then proposed',()=>{
+ const f=stage(branches,['Wrench','Lamp']),{e,v,r}=f;try{
+  assert.deepEqual(f.calls(e.reviewStage(v.token).reads),['old Index','old Tools','old Wrench','proposed Wrench','old Lamps','old Lamp','proposed Lamp']);
+  assert.equal(followReads(e,v.token).length,7);
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
+ }finally{e.close();}
+});
+
+test('the verdict refusal lists the reads that remain, and its nextRead is delivered, not withheld',()=>{
+ const f=stage(branches,['Wrench','Lamp']),{e,v,r,ids}=f;try{
+  for(const {version,page} of e.reviewStage(v.token).reads.slice(0,4))assert.equal(e.reviewPage(v.token,version,page).status,'delivered');
+  const refused=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));assert.equal(refused.code,'review_pages_unread');
+  assert.deepEqual(f.calls(refused.reads),['old Lamps','old Lamp','proposed Lamp']);
+  assert.deepEqual(refused.reads[0].because,{relation:'parent',of:ids.Lamp,ofTitle:'Lamp'});
+  assert.deepEqual(refused.nextRead.arguments,{version:'old',page:ids.Lamps});
+  assert.equal(e.reviewPage(v.token,refused.nextRead.arguments.version,refused.nextRead.arguments.page).status,'delivered');
+  // A refused approval credits nothing: the list is what it was, less the call just made.
+  assert.deepEqual(f.calls(e.reviewStage(v.token).reads),['old Lamp','proposed Lamp']);
+  // A rejection needs no reading.
+  assert.equal(e.reviewVerdict(v.token,r.token,false,checks,key()).status,'waiting_revision');
+ }finally{e.close();}
+});
+
+test('a second round lists only what changed; a fresh context after a handoff is owed everything again',()=>{
+ const f=stage(branches,['Wrench','Lamp']),{e,v,r,w,ids}=f;try{
+  const first=e.reviewStage(v.token).reads;followReads(e,v.token);e.reviewVerdict(v.token,r.token,false,checks,key());
+  for(const p of [ids.Wrench,ids.Lamp]){const draft=e.draftRead(w.token,p) as {markdown:string};e.draft(w.token,p,draft.markdown+'\n\nA correction keeps the season of the check explicit.',key());}
+  change(e,w.token,[ids.Tools,ids.Lamps],true,'A correction names the season on the parent as well.');
+  for(const p of [ids.Wrench,ids.Lamp])e.prepareEdit(w.token,p);
+  const second=e.review(w.token,...intent,[],key()),packet=e.reviewStage(v.token);assert.equal(packet.reviewRound,2);
+  // Every old page was read in round one, and Tools and Lamps as parents: only the four corrected texts are owed.
+  assert.deepEqual(f.calls(packet.reads),['proposed Tools','proposed Wrench','proposed Lamps','proposed Lamp']);
+  assert.equal(followReads(e,v.token).length,4);
+  e.tasks.handoff(v.token,'Continue the same review; prepare independently in the new context.',key());
+  const fresh=start(e,v.task);assert.notEqual(fresh.session,v.session);
+  assert.deepEqual(f.calls(first),['old Index','old Tools','old Wrench','proposed Wrench','old Lamps','old Lamp','proposed Lamp']);
+  assert.deepEqual(f.calls(e.reviewStage(fresh.token).reads),['old Index','old Tools','old Wrench','proposed Tools','proposed Wrench','old Lamps','old Lamp','proposed Lamps','proposed Lamp']);
+  assert.equal(refusal(()=>e.reviewVerdict(fresh.token,second.token,true,checks,key())).code,'review_pages_unread');
+  assert.equal(followReads(e,fresh.token).length,9);
+  assert.equal(e.reviewVerdict(fresh.token,second.token,true,checks,key()).status,'awaiting_completion');
+ }finally{e.close();}
+});
+
+test('a dependency recheck lists the one changed ancestor: what it prepares was delivered and is credited without a call',()=>{
+ const f=stage(branches,['Wrench','Lamp']),{e,m,v,r,w,ids}=f;try{
+  followReads(e,v.token);e.reviewVerdict(v.token,r.token,true,checks,key());e.tasks.finish(v.token,'success','Compared both versions.',key());
+  const other=worker(e,m.memoir);change(e,other.token,[ids.Index],false,'Another writer adds an unrelated status line.');
+  e.publish(other.token,e.review(other.token,'Add a status line','An unrelated note.',[],key()).token,key());e.tasks.finish(other.token,'success','Saved the note.',key());
+  prepare(e,w.token,ids.Index);for(const p of [ids.Wrench,ids.Lamp])e.prepareEdit(w.token,p);
+  const next=e.review(w.token,...intent,[],key());assert.deepEqual(next.reviewers,r.reviewers);
+  const packet=e.reviewStage(v.token);assert.ok(packet.dependencyDelta);
+  assert.deepEqual(f.calls(packet.reads),['old Index']);
+  assert.deepEqual(packet.reads[0].because,{relation:'parent',of:ids.Tools,ofTitle:'Tools'});
+  assert.equal(followReads(e,v.token).length,1);
+  assert.equal(e.reviewVerdict(v.token,next.token,true,checks,key()).status,'awaiting_completion');
+ }finally{e.close();}
+});
+
+test('target-first reading still withholds an unchanged ancestor behind changed proposed preparation, and names only the call it needs',()=>{
+ const f=stage(chain,['Autumn','Lamp']),{e,v,r,ids}=f,trace:Call[]=[];try{
+  read(f,v.token,'old',ids.Lamp,trace);
+  assert.deepEqual(f.calls(e.reviewStage(v.token).reads),['proposed Autumn','proposed Lamp']);
+  const blocked=e.reviewPage(v.token,'proposed',ids.Lamp);assert.equal(blocked.status,'withheld');
   if(blocked.status!=='withheld')assert.fail('Changed preparation must block.');
-  assert.deepEqual(blocked.missing.map(p=>p.id),path.slice(2,-1));
-  assert.equal(blocked.nextRead.arguments.page,'autumn-session');
-  assert.deepEqual(trace.at(-1)?.credited,['index','sessions']);
-  const changed=readTarget(e,v.token,'proposed',parent,trace);assert.equal(changed.status,'delivered');
-  const result=readTarget(e,v.token,'proposed',leaf,trace);assert.equal(result.status,'delivered');
-  assert.deepEqual(trace.at(-1)?.credited,['bench-equipment','inspection-conditions']);
-  assert.equal(e.reviewVerdict(v.token,f.r.token,true,checks,key()).status,'awaiting_completion');
+  assert.deepEqual(blocked.creditedPreparation?.map(p=>f.title(p.id)),['Index','Sessions']);
+  // Bench and Inspection were delivered whole as old pages: the retry credits them, so they are not missing.
+  assert.deepEqual(blocked.missing.map(p=>p.id),[ids.Autumn]);
+  assert.equal(blocked.nextRead.arguments.page,'autumn');
+  const autumn=read(f,v.token,'proposed',ids.Autumn).proseCharacters as number;
+  const result=e.reviewPage(v.token,'proposed',ids.Lamp);assert.equal(result.status,'delivered');
+  assert.deepEqual(blocked.remainingDelivery,{pages:2,proseCharacters:autumn+result.proseCharacters});
+  if(result.status==='delivered')assert.deepEqual(result.creditedPreparation?.map(p=>f.title(p.id)),['Bench','Inspection']);
+  assert.deepEqual(e.reviewStage(v.token).reads,[]);
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
  }finally{e.close();}
 });
 
 test('a fresh reviewer context must receive its own deep preparation',()=>{
- const f=fixture(),{e,v,leaf,path}=f,trace:Trace[]=[];try{
-  readTarget(e,v.token,'old',leaf,trace);readTarget(e,v.token,'proposed',leaf,trace);
+ const f=stage(chain,['Lamp']),{e,v,r,ids}=f;try{
+  read(f,v.token,'old',ids.Lamp);read(f,v.token,'proposed',ids.Lamp);
   e.tasks.handoff(v.token,'Continue the same review; prepare independently in the new context.',key());
   const fresh=start(e,v.task);assert.notEqual(fresh.session,v.session);e.reviewStage(fresh.token);
-  const result=call(e,fresh.token,'proposed',leaf,trace);assert.equal(result.status,'withheld');
+  const result=e.reviewPage(fresh.token,'proposed',ids.Lamp);assert.equal(result.status,'withheld');
   if(result.status!=='withheld')assert.fail('Earlier context delivery supplies no fresh reading credit.');
-  assert.deepEqual(result.missing.map(p=>p.id),path.slice(0,-1));assert.deepEqual(trace.at(-1)?.credited,[]);
-  assert.throws(()=>e.reviewVerdict(fresh.token,f.r.token,true,checks,key()),{code:'review_pages_unread'});
+  assert.deepEqual(result.missing.map(p=>f.title(p.id)),['Index','Sessions','Autumn','Bench','Inspection']);assert.equal('creditedPreparation' in result,false);
+  assert.equal(refusal(()=>e.reviewVerdict(fresh.token,r.token,true,checks,key())).code,'review_pages_unread');
+ }finally{e.close();}
+});
+
+// Reading credit is what it was before the list existed: the same rows after
+// the same calls, in the listed order and in any other.
+const listed:[Version,string][]=[['old','Index'],['old','Sessions'],['old','Autumn'],['old','Bench'],['old','Inspection'],['old','Lamp'],['proposed','Autumn'],['proposed','Lamp']];
+const every=(version:Version)=>['Autumn','Bench','Index','Inspection','Lamp','Sessions'].map(title=>`${version} ${title}`);
+const orders:Record<string,{calls:(f:ReturnType<typeof build>,token:string)=>void;statuses:string;before:string[]}>={
+ 'the listed order':{calls:(f,token)=>{for(const [version,title] of listed)f.e.reviewPage(token,version,f.ids[title]);},
+  statuses:'delivered '.repeat(8).trim(),before:[...every('old'),...every('proposed')]},
+ 'every old page, then every proposed page, in the stage order':{calls:(f,token)=>{for(const version of ['old','proposed'] as const)for(const title of ['Lamp','Autumn'])read(f,token,version,f.ids[title]);},
+  statuses:'',before:[...every('old'),...every('proposed')]},
+ 'targets first, proposed before old':{calls:(f,token)=>{for(const version of ['proposed','old'] as const)for(const title of ['Lamp','Autumn'])read(f,token,version,f.ids[title]);},
+  statuses:'',before:[...every('old'),...every('proposed')]},
+ 'ordinary reads of the published path first':{calls:(f,token)=>{prepare(f.e,token,f.ids.Lamp);for(const title of ['Autumn','Lamp'])read(f,token,'proposed',f.ids[title]);},
+  statuses:'',before:[...every('proposed'),...['Autumn','Bench','Index','Inspection','Lamp','Sessions'].map(title=>`read ${title}`)]},
+};
+for(const [order,expected] of Object.entries(orders))test(`reading credit is unchanged: ${order}`,()=>{
+ const f=stage(chain,['Lamp','Autumn']),{e,v,r}=f;try{
+  e.reviewStage(v.token);const from=e.store.db.prepare('SELECT COALESCE(MAX(seq),0) AS seq FROM events').get()!.seq as number;
+  expected.calls(f,v.token);
+  if(expected.statuses)assert.equal(e.store.db.prepare("SELECT data FROM events WHERE type='review_page_delivered' AND seq>? ORDER BY seq").all(from).map(x=>JSON.parse(String(x.data)).status).join(' '),expected.statuses);
+  assert.deepEqual(credits(f,v.session,r.token),[...expected.before].sort());
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
+  assert.deepEqual(credits(f,v.session,r.token),[...new Set([...expected.before,...every('old'),...every('proposed')])].sort());
+ }finally{e.close();}
+});
+
+test('a stage the context may no longer read is refused as before, and no list names its pages',()=>{
+ const f=stage(chain,['Lamp']),{e,m,v,r,ids}=f;try{
+  e.reviewStage(v.token);const allowed=e.allowed.bind(e);let blocked=true;
+  e.allowed=(s,memoir,available)=>!(blocked&&s.id===v.session&&memoir===m.memoir)&&allowed(s,memoir,available);
+  assert.equal(refusal(()=>e.reviewStage(v.token)).code,'unavailable_preparation');
+  assert.equal(refusal(()=>e.reviewPage(v.token,'old',ids.Lamp)).code,'unavailable');
+  const verdict=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));
+  assert.equal(verdict.code,'review_pages_unread');assert.deepEqual(verdict.reads,[]);assert.equal('nextRead' in verdict,false);
+  assert.equal(JSON.stringify(verdict).includes(ids.Lamp),false);
+  blocked=false;assert.equal(e.reviewStage(v.token).reads.length,7);
+ }finally{e.close();}
+});
+
+test('review_stage_part pages the packet with its reads; a part of the earlier packet shape restarts at offset 0',()=>{
+ const f=stage(chain,['Lamp','Autumn']),{e,v}=f;try{
+  const packet=e.reviewStage(v.token),{reads,...rest}=packet;
+  // What a reviewer was paging before this list replaced four fields: the same stage, another text.
+  const earlier=e.partText(e.session(v.token),{...rest,firstReads:reads.slice(0,3).map(({version,page})=>({version,page})),readingRequired:{old:[],proposed:[]},preparationRequired:{old:[],proposed:[]}});
+  assert.equal(refusal(()=>e.reviewStagePart(v.token,400,400,digest(earlier))).code,'inspection_changed');
+  let part=e.reviewStagePart(v.token,0,700),text=part.text;
+  while(part.nextOffset!==null){part=e.reviewStagePart(v.token,part.nextOffset,700,part.version);text+=part.text;}
+  assert.equal(part.complete,true);assert.deepEqual(JSON.parse(text).reads.length,reads.length);
+  for(const field of removed)assert.equal(field in JSON.parse(text),false,field);
+  // A page read between parts still changes the list, and with it the text being paged.
+  const first=e.reviewStagePart(v.token,0,700);e.reviewPage(v.token,reads[0].version,reads[0].page);
+  assert.equal(refusal(()=>e.reviewStagePart(v.token,first.nextOffset!,700,first.version)).code,'inspection_changed');
  }finally{e.close();}
 });

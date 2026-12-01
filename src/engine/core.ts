@@ -181,7 +181,7 @@ export class Engine {
     this.database=path;this.store=new Store(path,storeOptions) as Engine['store']; this.now=now;
     this.writerInspection=new WriterInspection(this.store,(s,p,r)=>this.writerMarkdown(s,p,r));
     this.reviewDelivery=new ReviewDelivery({store:this.store,now:this.now,
-      allowed:(s,memoir)=>this.allowed(s,memoir),preparation:(s,page,graph)=>this.preparation(s,page,graph),
+      allowed:(s,memoir)=>this.allowed(s,memoir),preparation:(s,page,graph)=>this.preparation(s,page,graph),reasons:(missing,pages)=>this.preparationReasons(missing,pages),
       readTarget:(s,page,graph)=>this.readTarget(s,page,graph),pageSpelling:(memoir,page,graph)=>this.pageSpelling(memoir,page,graph),
       render:(s,p,graph)=>this.renderPage(s,this.linkSpelling(s,p),false,graph),rememberLinks:(s,p,graph)=>this.rememberReadLinks(s,p,false,graph),
       rules:value=>this.companions.delivery(value),event:(...args)=>this.event(...args)});
@@ -3149,10 +3149,11 @@ export class Engine {
         // Snapshot comparison can finish after a prose change; publication's
         // existing dependency/delta gate still refuses that stale approval.
       }
-      // Pages already delivered whole here, omitted from readingRequired, are
-      // credited now that their preparation in that version is (#357).
-      const unread=!approved?[]:this.reviewDelivery.unread(s,r);
-      if(unread.length)fail('review_pages_unread',{unread,nextRead:{operation:'review_page',arguments:{version:unread[0].version,page:unread[0].page}}});
+      // An approval needs every comparison page delivered whole in this
+      // context: the refusal carries the calls still owed, in order.
+      const owed=approved?this.reviewDelivery.settle(s,r):undefined;
+      if(owed&&!(owed.complete&&!owed.reads.length))fail('review_pages_unread',{reads:owed.reads,
+        ...(owed.reads.length?{nextRead:{operation:'review_page',arguments:{version:owed.reads[0].version,page:owed.reads[0].page}}}:{})});
 
       for(const text of [findings.original,findings.preservation,findings.connections])nonempty(text);
       this.store.put(row('verdict',`verdict:${t.id}:${r.id}`,s.memoir,{review:r.id,approved,findings,session:s.id},s.actor,t.id));

@@ -487,10 +487,10 @@ test('structural adaptive review creates one reviewer and retains independent ap
   const reviewer=resolveHandle(e.store,prepared.reviewers[0]) as string,v=e.tasks.start(reviewer,key(),key());prepare(e,v.token,v.entry);for(const p of v.required)prepare(e,v.token,p);
   const stage=e.reviewStage(v.token);
   assert.throws(()=>e.reviewVerdict(v.token,r.token,true,checks,key()),(error:any)=>{
-   // The refusal lists every stage page still to read, in old/proposed order.
-   const detail=JSON.parse(error.message);assert.equal(error.code,'review_pages_unread');
-   assert.deepEqual(detail.unread.map((p:any)=>[p.version,p.page]),(['old','proposed'] as const).flatMap(version=>stage[version].map((p:any)=>[version,p.id])));
-   assert.deepEqual(detail.nextRead,{operation:'review_page',arguments:{version:detail.unread[0].version,page:detail.unread[0].page}});return true;});
+   // The refusal lists the calls still owed, as review_stage does: every stage page, each version, in reading order.
+   const detail=JSON.parse(error.message);assert.equal(error.code,'review_pages_unread');assert.deepEqual(detail.reads,stage.reads);
+   assert.deepEqual(detail.reads.filter((p:any)=>p.because.relation==='comparison').map((p:any)=>`${p.version} ${p.page}`).sort(),(['old','proposed'] as const).flatMap(version=>stage[version].map((p:any)=>`${version} ${p.id}`)).sort());
+   assert.deepEqual(detail.nextRead,{operation:'review_page',arguments:{version:detail.reads[0].version,page:detail.reads[0].page}});return true;});
   const read=(version:'old'|'proposed',page:string)=>{let out=e.reviewPage(v.token,version,page);if(out.status==='withheld'){for(const p of out.missing!)read(version,p.id);out=e.reviewPage(v.token,version,page);}assert.ok(['delivered','already_delivered'].includes(out.status));};
   for(const version of ['old','proposed'] as const)for(const p of stage[version])read(version,p.id);
   e.reviewVerdict(v.token,r.token,true,checks,key());e.tasks.finish(v.token,'success','Inspected exact stage.',key());

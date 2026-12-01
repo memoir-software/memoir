@@ -217,7 +217,7 @@ test('reverted retirement invalidates approval; retirement and its protection su
  // Restoring the exact candidate retains its reviewer and bounded review history.
  assert.deepEqual(r.reviewers,st.r.reviewers);const packet=e.reviewStage(first.token);
  const read=(version:'old'|'proposed',page:string):void=>{let out=e.reviewPage(first.token,version,page);if(out.status==='withheld'){for(const p of out.missing!)read(version,p.id);out=e.reviewPage(first.token,version,page);}assert.ok(['delivered','already_delivered'].includes(out.status));};
- for(const version of ['old','proposed'] as const)for(const page of packet.readingRequired[version])read(version,page);
+ for(const {version,page} of packet.reads)assert.equal(e.reviewPage(first.token,version,page).status,'delivered');
  assert.deepEqual(packet.retired.map((p:any)=>p.id),[f.page]);
  e.reviewVerdict(first.token,r.token,true,checks,key());e.tasks.finish(first.token,'success','Rechecked the restored retirement.',key());
  const operation=key(),saved=e.publish(next.token,r.token,operation);assert.deepEqual(e.publish(next.token,r.token,operation),saved);

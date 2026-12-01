@@ -41,7 +41,7 @@ const explained:Record<string,Explanation> = {
   reorganization_required:{transient:false,message:'Moving, splitting or retiring existing pages is structural work reserved for editors. Nothing changed. Ordinary scribes keep existing pages in place and raise the needed structural change.'},
   reorganization_busy:{transient:true,message:'busyTask protects the page this reorganization would restructure. Nothing was launched. Wait for it with task_wait({task:busyTask.id}), then launch again.'},
   review_page_version:{transient:false,message:'That page is not in the requested version of this stage: the stage adds or removes it. Read it with the version returned here.'},
-  review_pages_unread:{transient:false,message:'Approval needs every old and proposed stage page delivered whole in this context. Read each page in unread with review_page, then give the verdict again.'},
+  review_pages_unread:{transient:false,message:'Approval needs every old and proposed stage page delivered whole in this context. Pass each entry of reads to review_page in order, then give the verdict again.'},
   draft_unread:{transient:false,message:'Read the retained draft with draft_read in this context first; your own earlier drafts count as read only in the context that wrote, read or reviewed them.'},
   tool_unavailable:{transient:false,message:'No operation ran: this session offers no tool by that name. Call only the tools listed for this session, one per response.'},
   task_not_running:{transient:false,message:'This task is not running in this session: it finished, failed, was stopped or is held by another session. Nothing changed. Inspect it with task_inspect instead of repeating the call.'},

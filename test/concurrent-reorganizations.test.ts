@@ -38,7 +38,7 @@ function readSnapshot(e:Engine,token:string,version:'old'|'proposed',page:string
 /** One reviewer round reading exactly what review_stage requires. */
 function assess(e:Engine,r:{reviewers?:string[];token:string}){
   const task=r.reviewers![0],v=e.store.get(task)!.data.activeSession?admissions.get(task):start(e,task),packet=e.reviewStage(v.token);
-  for(const version of ['old','proposed'] as const)for(const page of packet.readingRequired[version])readSnapshot(e,v.token,version,page);
+  for(const {version,page} of packet.reads)assert.equal(e.reviewPage(v.token,version,page).status,'delivered');
   e.reviewVerdict(v.token,r.token,true,checks,key());e.tasks.finish(v.token,'success','Checked the fictional stage.',key());
 }
 const sizeWork=(e:Engine,memoir:string)=>e.work.pending([memoir],[memoir]).pending.filter(w=>w.kind==='editor');
