@@ -77,7 +77,7 @@ test('pages code delivers or points to are in the view of each reader that recei
   // Fixed pointers in code, by the contexts that receive them.
   const internal=['report','editor','reviewer'];
   for(const [page,contexts] of [['task-work',internal],['resource-state',internal],['testing',[...internal,'external','owner']],['report',['report']],['dated-review',['report']],
-   ['editor-alignment',['editor']],['editor-work',['editor']],['owner',['owner']],['inbox',['external','owner']]] as [string,string[]][])
+   ['editor-alignment',['editor']],['editor-work',['editor']],['owner',['owner']],['onboarding',['owner']],['inbox',['external','owner']]] as [string,string[]][])
    for(const context of contexts)inView(page,context);
  }finally{e.close();}
 });

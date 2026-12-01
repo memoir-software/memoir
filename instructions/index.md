@@ -11,6 +11,6 @@ Outside assistants help through → [[sys_external]]. Ordinary scribes integrate
 
 For operations available in an external connection, use → [[sys_commands]]. For sending, waiting and replies, use → [[sys_unsent]]; for supporting sources, → [[sys_source-help]]. For source support and history, use → [[sys_evidence]]. To raise a report, use → [[sys_report-help]]. For what to keep in memory and example setups, use → [[sys_what-memory-is-for]]; for imports, → [[sys_import]].
 
-A memoir's owner directs care through → [[sys_owner]]. For interrupted work, use → [[sys_recovery-help]]. For writing craft and complete contrasting examples, use → [[sys_writing-examples]].
+To set up Memoir, use → [[sys_setup]]; to get more from it, such as moving from an older memory system or from skills, → [[sys_onboarding]]. A memoir's owner directs care through → [[sys_owner]]. For interrupted work, use → [[sys_recovery-help]]. For writing craft and complete contrasting examples, use → [[sys_writing-examples]].
 
 For the ordinary scribe’s writing route, use → [[sys_scribe]].

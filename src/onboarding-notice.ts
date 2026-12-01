@@ -1,0 +1,13 @@
+/** The owner's startup points to progressive onboarding while the memoir is
+ * young. It derives from the memoir's creation time alone: no stored progress,
+ * so a memoir created before this field existed shows nothing. */
+import type {Store} from './store.ts';
+
+export const onboardingDays=30;
+export function onboardingNotice(store:Store,memoir:string,now:string){
+  const created=store.get(memoir)?.data.created;
+  if(typeof created!=='string')return undefined;
+  const start=Date.parse(created),end=start+onboardingDays*86400000,at=Date.parse(now);
+  if(!Number.isFinite(start)||!Number.isFinite(at)||at>=end)return undefined;
+  return `This memoir is new. Until ${new Date(end).toISOString().slice(0,10)}, read → [[system:onboarding]] once and, when it fits the owner's work, offer at most one next step per session.`;
+}

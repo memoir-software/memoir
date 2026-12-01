@@ -59,8 +59,8 @@ const startupReceipt=(input:any,output:any)=>{
     s.testMode!==undefined&&typeof s.testMode!=='boolean'||s.deferred!==undefined&&s.deferred!==true||
     s.deferred===true&&input.length!==3||input.length===3&&s.deferred!==true&&s.system===undefined||s.developmentPause!==undefined&&typeof s.developmentPause!=='string'||
     !Array.isArray(s.selections)||!s.selections.every((x:any)=>x.status==='prepared'
-      ?shape(x,['memoir','name','status'],['owner','inbox','availability'])&&typeof x.memoir==='string'&&x.name===x.memoir&&
-        (x.owner===undefined||typeof x.owner==='boolean')&&(x.inbox===undefined||typeof x.inbox==='string')&&
+      ?shape(x,['memoir','name','status'],['owner','inbox','onboarding','availability'])&&typeof x.memoir==='string'&&x.name===x.memoir&&
+        (x.owner===undefined||typeof x.owner==='boolean')&&(x.inbox===undefined||typeof x.inbox==='string')&&(x.onboarding===undefined||typeof x.onboarding==='string')&&
         (x.availability===undefined||availability(x.availability))
       :startupFailure(x,true))||s.system!==undefined&&!startupFailure(s.system))unsupported('startup-receipt');
 };

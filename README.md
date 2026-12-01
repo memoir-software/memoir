@@ -85,21 +85,18 @@ It prints a loopback address to open, and serves a fictional company's memoir un
 
 Setup is designed to be done by your coding agent (for example Claude Code or Codex) on your own machine, with you. Clone this repository, open your agent in it, and ask:
 
-> Read docs/agent-onboarding.md and set up Memoir for me. Keep my credentials on my machine and out of this chat. Ask me to approve the provider and budget before enabling processing. When you are done, confirm that a fresh chat can read back a fact and its source.
+> Read instructions/setup.md and set up Memoir with me. Keep my credentials on my machine and out of this chat. Ask me to approve the provider and budget before enabling processing.
 
 If someone already runs a Memoir server for you and you only need access, start with [Start using hosted Memoir](docs/start-here.md) instead.
 
-The [onboarding route](docs/agent-onboarding.md) has nine stages, each with a question for you and a clear "done":
+Onboarding lives in Memoir's own system pages, so your AI can always find it. [Setup](instructions/setup.md) is the minimum, five steps: what the memoir is for, install, connect one AI host, approve provider and budget, and a first fact read back from a fresh chat.
 
-1. **Understand the use:** what the memoir is for, who reads it and what it must never keep.
-2. **Check prerequisites:** Node, Git, Python, the GitHub CLI and a ChatGPT subscription or OpenAI API key.
-3. **Install Memoir:** the stable release in a private folder (on a Mac, finished by the Mac installer).
-4. **Connect the AI host:** add Memoir to Claude Code, Codex or another MCP host and read the new memoir.
-5. **Choose provider and budget:** you approve the provider, models and a dollar amount before processing starts.
-6. **First save and readback:** a fresh chat reads back one true fact and its source.
-7. **Set up a daily feed:** a scheduled AI session in your host saves what matters from your sources each day.
-8. **Optional extras:** Atlas, Orb and Obsidian, sleep behavior, updates and backups.
-9. **First note to the editor:** tell the memoir's editor what to improve.
+After that, Memoir guides the rest itself. For the memoir's first 30 days, the owner's startup points their AI to [Get more from Memoir](instructions/onboarding.md), and the AI suggests one next step at a time when it fits the work:
+
+- **Move from an older memory system:** keep it read-only while Memoir learns, record this in `CLAUDE.md` or `AGENTS.md`, then turn it off once it is redundant.
+- **Let memory take over from skills:** turn skills off and let Memoir learn how work is done, or onboard them into memory in one session.
+- **Feed Memoir from other sources:** a scheduled task in your AI host reads email, meeting notes and other sources each day and saves what matters.
+- **More:** other AI apps, Atlas, Orb and Obsidian, a team memoir, budget, updates and backups, and telling the editor what to improve.
 
 ### Install or update by hand
 

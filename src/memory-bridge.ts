@@ -12,6 +12,7 @@ import {progressMeaning,type Progress} from './batch-progress.ts';
 import {currentArguments} from './argument-names.ts';
 import {memoirAvailability} from './availability.ts';
 import {inboxStatus} from './inbox.ts';
+import {onboardingNotice} from './onboarding-notice.ts';
 import type {MessageKind} from './engine/messages.ts';
 import {nextChange,waitLimits,waitsEnded} from './batch-wait.ts';
 import {enrollDogfood,dogfoodStatus,closeDogfood} from './test-feedback.ts';
@@ -142,7 +143,11 @@ export class MemoryBridge {
         pages.push(result);
       }
       // The owner learns of the editor's tools from one line; everything else is discovered from it.
-      if(this.hostOwnerConnection())status+=` ${ownerNotice(labels[reader.memoir]??this.installedName)}`;
+      if(this.hostOwnerConnection()){
+        status+=` ${ownerNotice(labels[reader.memoir]??this.installedName)}`;
+        // A young memoir's owner is pointed to progressive onboarding.
+        const onboarding=onboardingNotice(this.engine.store,reader.memoir,this.engine.now());if(onboarding)status+=` ${onboarding}`;
+      }
       const waiting=inboxStatus(this.engine.inbox(reader.token),deferred);if(waiting)status+=` ${waiting}`;
       const pause=memoirAvailability(this.engine.store,reader.memoir);if(pause)status+=` ${pause.message}`;
       delivered=[status,...(pages.length?['Memoir supplies required instructions first, then required memoir pages, with dependencies before dependents.',...pages.map(p=>`Startup read: read(${JSON.stringify(this.engine.contexts.hostPageReference(reader.token,p.id,labels))})\n\n${p.markdown}`)]:['Preparation is current.'])].join('\n\n');
