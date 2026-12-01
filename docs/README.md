@@ -2,7 +2,7 @@
 
 Every file in this folder, grouped by who reads it. The [Manual](../manual/README.md) states what Memoir is meant to do; these guides say how to install, run, extend and change what is built. Many were written while v0.4 was being developed and still call it a "candidate" or "native" unit: that is the current product. Commands in them use fictional names and placeholder paths.
 
-New here? Read [Install or update your own Memoir](install.md) to run your own, or [Start using hosted Memoir](start-here.md) if someone else runs the server.
+New here? Hand [Set up Memoir with your coding agent](agent-onboarding.md) to your coding agent to run your own, or follow [Install or update your own Memoir](install.md) by hand. Read [Start using hosted Memoir](start-here.md) if someone else runs the server.
 
 ## Using a memoir
 
@@ -29,6 +29,7 @@ For the operator of one memoir or several. These need shell access to the machin
 
 | Guide | What it covers |
 | --- | --- |
+| [agent-onboarding.md](agent-onboarding.md) | The same route written for your coding agent: nine stages from the first question to a daily feed, each with a clear "done". |
 | [install.md](install.md) | The whole route for one new memoir on a Mac or a Linux machine, and updating it. |
 | [release-install.md](release-install.md) | Preparing a published release or a verified development checkout to install from; the complete Mac installer. |
 | [unit-setup.md](unit-setup.md) | Creating a unit, connecting a client, inspecting, binding and ending it: the reference behind the install route. |

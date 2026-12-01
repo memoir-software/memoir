@@ -59,7 +59,27 @@ The repository contains the server and four [clients](clients/README.md). Each c
 | [Atlas](clients/atlas/README.md) | A read-only explorer in the browser: page map and outline, reading sessions and, for owners, the editorial work of scribes and the editor. |
 | [Obsidian export](docs/independent-clients.md#choose-an-obsidian-vault) | Copies current pages into an Obsidian vault as notes. Editing the copy does not change the memoir. |
 
-Orb and Atlas include fictional demos that run without an account or provider. To write your own client or integrate Memoir into a product, see [Build your own Memoir UI](docs/custom-ui.md) and [Integrate an app or agent system](docs/bridge-building.md).
+To write your own client or integrate Memoir into a product, see [Build your own Memoir UI](docs/custom-ui.md) and [Integrate an app or agent system](docs/bridge-building.md).
+
+### See one in a minute
+
+Orb and Atlas run on fictional data, with no server, account or provider. After cloning, in the checkout:
+
+```sh
+npm ci
+node clients/orb/orb.mjs --demo --out demo-orb.html
+```
+
+`npm ci` installs about 630 MB of pinned dependencies. Open `demo-orb.html` in a browser: it holds two fictional memoirs. For Atlas:
+
+```sh
+cd clients/atlas
+npm ci
+npm run build
+npm run demo
+```
+
+It prints a loopback address to open, and serves a fictional company's memoir until you stop it with Ctrl-C.
 
 ## Get started
 
@@ -100,8 +120,9 @@ You need macOS, or Linux with systemd, plus Git, Bash, Python 3 and Node 24.4 or
 ## Learn more and get help
 
 - [The Manual](manual/README.md): the design and its current limits.
-- [docs/](docs/): setup, operation, recovery and integration guides.
+- [The guides](docs/README.md): setup, operation, recovery and integration, indexed by reader.
 - Questions and bug reports: please open an issue on this repository, with a fictional example rather than real memory content.
+- Security: please report a vulnerability privately, as [Security](SECURITY.md) describes, not in an issue.
 
 ## Contributing
 
