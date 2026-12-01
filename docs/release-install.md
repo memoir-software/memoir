@@ -124,7 +124,7 @@ clone's current branch do not determine installed identity. No tagging, pushing,
 hosted deployment or automatic update is part of this procedure. Keep operator
 configuration and private instance data outside the release; keep its code fixed.
 
-The source checkout includes the contributor Manual and full test suite. The operator archive includes MIT attribution and both local viewers under `next/visualizations/`. On the computer where you want to view a memoir, use the [Atlas](../visualizations/atlas/README.md) or [Orb](../visualizations/orb/README.md) instructions. A minimal native server installation needs only its service files.
+The source checkout includes the contributor Manual and full test suite. The operator archive includes MIT attribution and both local viewers under `next/clients/`. On the computer where you want to view a memoir, use the [Atlas](../clients/atlas/README.md) or [Orb](../clients/orb/README.md) instructions. A minimal native server installation needs only its service files.
 
 ## Use the release
 

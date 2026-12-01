@@ -1,6 +1,6 @@
 # Human account clients
 
-For a maintained explorer, use [Atlas](../visualizations/atlas/README.md). An independently developed menu can use the same account operations described in [Custom UIs](custom-ui.md).
+For a maintained explorer, use [Atlas](../clients/atlas/README.md). An independently developed menu can use the same account operations described in [Custom UIs](custom-ui.md).
 
 ## The menu on the command surface (#381, #1212)
 

@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { applyViewerBrand } from "../brand.mjs";
+import { applyViewerBrand } from "../common/brand.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 
 export async function buildAtlas(output = join(here, "dist")) {

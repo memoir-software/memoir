@@ -105,7 +105,7 @@ test('private operator checks both pins, exact custody and staged bytes, without
     const placement={memoir:unit.memoir,publicKey,generation:2,placement:reservation.successor.placement,address:{sequence:0,endpoint}};
     const client=new HttpCommandBackend(endpoint,participant.token,placement);
     await assert.rejects(client.contract());assert.deepEqual(requests,[undefined],'a different loopback service receives no credential');
-    const {loadConnection,accountResponse}=await import(new URL('../visualizations/atlas/server.mjs',import.meta.url).href);
+    const {loadConnection,accountResponse}=await import(new URL('../clients/atlas/server.mjs',import.meta.url).href);
     const accounts=loadConnection(file({connections:[{name:'workshop',identity:unit.memoir,placement,token:participant.token,endpoint}]}));
     const viewer=accounts.routes.get('workshop');assert.ok(viewer);
     await assert.rejects(accountResponse(viewer,{operation:'contract'},fetch,AbortSignal.timeout(1000)));

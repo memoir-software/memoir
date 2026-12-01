@@ -47,11 +47,11 @@ jobs:
           run_logged service-identity python3 tools/check-private-source-identity.py
           run_logged core npm run test:core
           run_logged report node tools/run-tests.ts test/e2e-0.2-sending.test.ts
-          run_logged atlas-setup npm --prefix visualizations/atlas ci --no-audit --no-fund
-          run_logged atlas-build npm --prefix visualizations/atlas run build
-          run_logged atlas npm --prefix visualizations/atlas test
-          run_logged account-isolation node visualizations/atlas/test/independent-core.mjs .
-          run_logged orb node --test visualizations/orb/*.test.mjs
+          run_logged atlas-setup npm --prefix clients/atlas ci --no-audit --no-fund
+          run_logged atlas-build npm --prefix clients/atlas run build
+          run_logged atlas npm --prefix clients/atlas test
+          run_logged account-isolation node clients/atlas/test/independent-core.mjs .
+          run_logged orb node --test clients/orb/*.test.mjs
           run_logged client-build-setup npm --prefix clients ci --no-audit --no-fund
           run_logged independent-clients node --test clients/test/*.test.mjs
           run_logged mirror-retry python3 -B -m unittest discover -s clients/test

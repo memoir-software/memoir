@@ -1,0 +1,26 @@
+# Memoir clients
+
+Everything that talks to a Memoir server is a client. A server exposes one authenticated command surface, `POST /v1/commands`. An AI host, a viewer for people and an export all reach it the same way, with an account credential, and the server checks permission for each operation. No client needs an administrator credential or access to the server's database.
+
+Four clients ship with Memoir.
+
+| Client | What it is for | Source |
+| --- | --- | --- |
+| [MCP client](mcp/README.md) | Connects an AI host to one or several Memoir servers. It is how an AI reads and saves. | `src/client-main.ts` and the modules it imports |
+| [Atlas](atlas/README.md) | A read-only explorer in the browser for one signed-in account: pages, links, reading activity and, for an owner, editorial history. | `clients/atlas/` |
+| [Orb](orb/README.md) | A drawing of a memoir's shape, saved as one HTML file that opens offline. | `clients/orb/` |
+| Obsidian Export | Copies the memoirs an account can read into an Obsidian vault as notes. | `clients/obsidian/` |
+
+Atlas and Orb both run on fictional data without a server or a provider: see their READMEs for the demo commands.
+
+## What else is here
+
+- `common/` holds what the clients share: account selection (`accounts.mjs`), the command transport (`transport.mjs`) and the viewers' brand (`brand.css`, `brand.mjs`).
+- `build.mjs` builds one client as a relocatable package that needs only Node: `node clients/build.mjs (orb | atlas | mcp | obsidian) NEW_DIRECTORY`.
+- `test/` checks the built packages and the installed settings.
+
+## Where to go next
+
+- [Run a client on its own computer](../docs/independent-clients.md): select accounts, build a package and launch it.
+- [Build your own Memoir UI](../docs/custom-ui.md) and [Integrate an app or agent system](../docs/bridge-building.md): the contract for writing another client.
+- [Visualizing a memoir](../manual/visualizations.md): what Atlas and Orb must keep doing.

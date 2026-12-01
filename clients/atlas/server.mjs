@@ -5,10 +5,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createExplorerDemo } from "./explorer-demo.mjs";
 import { createDemo } from "./demo.mjs";
 
-import { loadConnection } from "../../clients/common/accounts.mjs";
-import { accountCommand, readBounded, Upstream } from "../../clients/common/transport.mjs";
+import { loadConnection } from "../common/accounts.mjs";
+import { accountCommand, readBounded, Upstream } from "../common/transport.mjs";
 export { loadConnection };
-export { accountCommand, accountResponse } from "../../clients/common/transport.mjs";
+export { accountCommand, accountResponse } from "../common/transport.mjs";
 
 const project = dirname(fileURLToPath(import.meta.url));
 const headers = {

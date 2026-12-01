@@ -1,6 +1,6 @@
 # Contribute to Memoir
 
-This repository is where Memoir changes are reviewed, merged and released. Use the [Manual](manual/README.md) to find the intended behavior and the [implementation guide](docs/implementation.md) to locate the code. The server and client live in `src/`, actor instructions in `instructions/`, and behavioral tests and their fictional fixtures in `test/`. [Atlas and Orb](manual/visualizations.md) have their own source and checks under `visualizations/`.
+This repository is where Memoir changes are reviewed, merged and released. Use the [Manual](manual/README.md) to find the intended behavior and the [implementation guide](docs/implementation.md) to locate the code. The server and client live in `src/`, actor instructions in `instructions/`, and behavioral tests and their fictional fixtures in `test/`. The clients that ship with Memoir, among them [Atlas and Orb](manual/visualizations.md), are described in [`clients/`](clients/README.md), where the viewers and the Obsidian export have their own source and checks.
 
 ## Choose the size of your change
 

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 export async function applyViewerBrand(template, viewer) {
   const [css, icon] = await Promise.all([
     readFile(new URL('./brand.css', import.meta.url), 'utf8'),
-    readFile(new URL('../public/icon.svg', import.meta.url)),
+    readFile(new URL('../../public/icon.svg', import.meta.url)),
   ]);
   const head = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,${icon.toString('base64')}">
     <style>${css}</style>`;
