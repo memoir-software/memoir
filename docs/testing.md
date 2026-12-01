@@ -48,9 +48,10 @@ Start with the [contributor guide](../CONTRIBUTING.md) and the chapter of the [M
 
 The implementation is the Node package at the repository root. It requires Node 24.4
 or later in the Node 24 series. From the root, install the pinned dependencies with
-`tools/install-deps.sh`: it clones them from one store per lockfile shared by every
+`npm ci`. If you keep several worktrees, use `tools/install-deps.sh` instead: it
+clones the same dependencies from one store per lockfile shared by every
 worktree (`$MEMOIR_DEPS`, default `~/.cache/memoir-deps`, about 630 MB each), so a
-worktree adds almost no disk. Use the verification table below to choose
+worktree adds almost no disk, and it runs `npm ci` where cloning is unavailable. Use the verification table below to choose
 `npm run check` and the smallest set of tests that exercises the changed
 contract. Run your chosen files with the test runner, for example
 `node tools/run-tests.ts test/preparation-delivery.test.ts`. The runner cleans up

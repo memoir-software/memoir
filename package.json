@@ -1,6 +1,7 @@
 {
   "name": "@memoir/core",
   "version": "0.2.0",
+  "description": "Memory for AI assistants: sourced knowledge kept as connected pages that AIs save to and read back across conversations.",
   "private": true,
   "memoirRuntime": "unit",
   "type": "module",
@@ -23,6 +24,14 @@
     "typescript": "5.9.3"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/memoir-software/memoir.git"
+  },
+  "homepage": "https://github.com/memoir-software/memoir#readme",
+  "bugs": {
+    "url": "https://github.com/memoir-software/memoir/issues"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "node tools/run-tests.ts 'test/!(*.slow).test.ts'",
