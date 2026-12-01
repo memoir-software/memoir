@@ -1,65 +1,93 @@
 #!/bin/zsh
-# Build "Memoir Menu.app" into .build/ (the default; nothing installed or relaunched).
-# ./build.sh --install also moves it into ~/Applications, quitting a running copy
-# first and opening the new one.
-# MEMOIR_NODE chooses Node 24 (default: the one on PATH), which runs local copies
-# and the viewers. MEMOIR_MENU_BUNDLE_ID overrides the bundle id, for test builds.
+# Build "Memoir Menu.app" into .build/. Nothing is installed, started or stopped.
 #
-# Orb and Atlas ship inside the app, taken from the Memoir repository: the
-# repository this folder sits in (clients/menu, at HEAD), or MEMOIR_REPO (at
-# origin/main). MEMOIR_REF picks another commit. The build needs npm and the
-# network once, to build Atlas's interface; the commit used is written to
-# Contents/Resources/viewers/SOURCE.
+#   ./build.sh               the app: .build/Memoir Menu.app, bundle id org.memoir.menu
+#   ./build.sh --test-aids   a test build: .build/Memoir Menu Test.app, bundle id
+#                            org.memoir.menu.test, compiled with -D TESTAIDS (see README.md)
+#   --settings FILE          the settings file the app reads (absolute, or starting with ~/),
+#                            written to Info.plist as MemoirMenuSettings. Without it the app
+#                            reads ~/.memoir-mac/client-settings/menu.json.
+#   --status FILE            another status script (absolute), written to Info.plist as
+#                            MemoirMenuStatus. Without it the app runs the one built into it.
+#
+# MEMOIR_NODE chooses the Node whose path is written into Info.plist (MemoirNode):
+# it builds the status package now and runs it for the app later. Default: the
+# node on PATH. It must be Node 24.4 or later in the 24 series.
+#
+# Needs the Swift toolchain and the repository's build dependencies
+# (bash tools/install-deps.sh, npm ci --prefix clients). The app is built in a
+# staging folder and moved into place at the end, so a failed build leaves no
+# app behind. It is signed ad hoc with the hardened runtime.
 set -euo pipefail
 here=${0:A:h}
-node=${MEMOIR_NODE:-$(command -v node || echo /opt/homebrew/bin/node)}
-bundle_id=${MEMOIR_MENU_BUNDLE_ID:-org.memoir.menu}
-app="$HOME/Applications/Memoir Menu.app"
-build="$here/.build/Memoir Menu.app"
+repo=${here:h:h}
 
-rm -rf "$here/.build"
-mkdir -p "$build/Contents/MacOS" "$build/Contents/Resources"
+stop() { print -r -- "$1" >&2; exit 1; }
+usage() { stop "usage: ./build.sh [--test-aids] [--settings FILE] [--status FILE]"; }
+
+test_aids=0
+settings=""
+status_script=""
+while (( $# )); do
+  case $1 in
+    --test-aids) test_aids=1 ;;
+    --settings) (( $# >= 2 )) || usage; settings=$2; shift ;;
+    --status) (( $# >= 2 )) || usage; status_script=$2; shift ;;
+    *) usage ;;
+  esac
+  shift
+done
+[[ -z $settings || $settings == /* || $settings == \~/* ]] || stop "build failed: --settings needs an absolute path, or one starting with ~/"
+[[ -z $status_script || $status_script == /* ]] || stop "build failed: --status needs an absolute path"
+
+# Node: the one named, checked before anything is built.
+node=${MEMOIR_NODE:-node}
+[[ $node == */* ]] || node=$(command -v "$node" || true)
+[[ -n $node ]] || stop "build failed: no node on PATH. Install Node 24.4 or later in the 24 series, or set MEMOIR_NODE."
+node=${node:a}
+[[ -f $node && -x $node ]] || stop "build failed: $node is not an executable file (MEMOIR_NODE)."
+version=$("$node" -p 'process.versions.node' 2>/dev/null || true)
+if [[ $version =~ '^24\.([0-9]+)\.[0-9]+$' ]] && (( match[1] >= 4 )); then :; else
+  stop "build failed: Memoir Menu needs Node 24.4 or later in the 24 series; $node is ${version:-not a working Node}. Set MEMOIR_NODE."
+fi
+
+# The status package is built by clients/build.mjs, which needs esbuild and the
+# repository's own packages.
+[[ -d "$repo/clients/node_modules/esbuild" ]] || stop "run npm ci --prefix clients first"
+[[ -d "$repo/node_modules/yaml" ]] || stop "run bash tools/install-deps.sh first"
+
+if (( test_aids )); then
+  name="Memoir Menu Test"; bundle_id=org.memoir.menu.test; flags=(-D TESTAIDS)
+else
+  name="Memoir Menu"; bundle_id=org.memoir.menu; flags=()
+fi
+final="$here/.build/$name.app"
+mkdir -p "$here/.build"
+rm -rf "$final"
+stage=$(mktemp -d "$here/.build/.staging.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/$name.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+
 # Targets the macOS version Info.plist declares (LSMinimumSystemVersion 13.0).
-swiftc -O -parse-as-library -target "$(uname -m)-apple-macos13.0" -o "$build/Contents/MacOS/MemoirMenu" \
-  "$here/MemoirMenu.swift" "$here/MemoirModel.swift" "$here/MemoirClient.swift" "$here/MemoirViewers.swift" \
-  "$here/MemoirWindow.swift" "$here/MemoirSnapshots.swift" "$here/MemoirIcons.swift" 2>&1 | grep -v "^$" || true
-[[ -x "$build/Contents/MacOS/MemoirMenu" ]] || { echo "build failed"; exit 1; }
-cp "$here/memoir-copies.mjs" "$build/Contents/Resources/memoir-copies.mjs"
+swiftc -O -parse-as-library -target "$(uname -m)-apple-macos13.0" $flags -o "$app/Contents/MacOS/MemoirMenu" \
+  "$here/MemoirMenu.swift" "$here/MemoirModel.swift" "$here/MemoirStatus.swift" "$here/MemoirViewers.swift" \
+  "$here/MemoirWindow.swift" "$here/MemoirSnapshots.swift" "$here/MemoirIcons.swift" \
+  || stop "build failed: the Swift sources did not compile."
 
-# Orb and Atlas: only the files they load when they run, their two npm
-# packages, and Atlas's built interface, in the repository's own layout.
-if [[ -f "$here/../orb/macos-open.mjs" ]]; then repo=${MEMOIR_REPO:-${here:h:h}}; ref=${MEMOIR_REF:-HEAD}
-else repo=${MEMOIR_REPO:-${here:h}/memoir}; ref=${MEMOIR_REF:-origin/main}; fi
-git -C "$repo" rev-parse --verify -q "$ref^{commit}" >/dev/null \
-  || { echo "build failed: no Memoir repository at $repo with $ref (set MEMOIR_REPO or MEMOIR_REF)"; exit 1; }
-commit=$(git -C "$repo" rev-parse "$ref^{commit}")
-src=$(mktemp -d)
-trap 'rm -rf "$src"' EXIT
-git -C "$repo" archive "$commit" | tar -x -C "$src"
-(cd "$src/clients/atlas" && npm ci --no-audit --no-fund --loglevel=error >/dev/null && "$node" build.mjs) \
-  || { echo "build failed: could not build Atlas's interface"; exit 1; }
-viewers="$build/Contents/Resources/viewers"
-mkdir -p "$viewers"
-list=$("$node" "$here/viewer-files.mjs" "$src" clients/orb/macos-open.mjs clients/atlas/server.mjs)
-(cd "$src" && print -r -- "$list" | "$node" -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(l.files.join("\n"))' \
-  | rsync -a --files-from=- . "$viewers/")
-cp -R "$src/clients/atlas/dist" "$viewers/clients/atlas/dist"
-# The packages at the exact versions the repository pins, in a package.json
-# that also marks the TypeScript sources as modules.
-print -r -- "$list" | "$node" -e '
-  const fs=require("fs"), l=JSON.parse(fs.readFileSync(0,"utf8")), root=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
-  const dependencies=Object.fromEntries(l.packages.map(p=>{ if(!root.dependencies?.[p]) throw new Error("no pinned version for "+p); return [p,root.dependencies[p]]; }));
-  fs.writeFileSync(process.argv[2], JSON.stringify({name:"memoir-menu-viewers",private:true,type:"module",dependencies},null,2)+"\n");' \
-  "$src/package.json" "$viewers/package.json"
-(cd "$viewers" && npm install --omit=dev --no-package-lock --no-audit --no-fund --loglevel=error >/dev/null) \
-  || { echo "build failed: could not install the viewers' packages"; exit 1; }
-print -r -- "memoir-software/memoir $commit ($ref)" > "$viewers/SOURCE"
+# The app's only connection to Memoir: status.mjs with the clients' common code,
+# as one relocatable package. The script is then at Resources/menu/clients/menu/status.mjs.
+"$node" "$repo/clients/build.mjs" menu "$app/Contents/Resources/menu" \
+  || stop "build failed: the status package did not build (node clients/build.mjs menu)."
+[[ -f "$app/Contents/Resources/menu/clients/menu/status.mjs" ]] \
+  || stop "build failed: the status package has no clients/menu/status.mjs."
 
-cat > "$build/Contents/Info.plist" <<EOF
+plist="$app/Contents/Info.plist"
+cat > "$plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Memoir Menu</string>
+  <key>CFBundleName</key><string>$name</string>
   <key>CFBundleIdentifier</key><string>$bundle_id</string>
   <key>CFBundleExecutable</key><string>MemoirMenu</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -67,33 +95,18 @@ cat > "$build/Contents/Info.plist" <<EOF
   <key>CFBundleVersion</key><string>2</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
-  <key>MemoirNode</key><string>$node</string>
 </dict></plist>
 EOF
-# Sign with a stable identity when this Mac has one (./make-signing-identity.sh),
-# so the Keychain keeps trusting the app across rebuilds. Ad hoc otherwise:
-# macOS then asks again for the credentials after each rebuild.
-sign_name=${MEMOIR_MENU_SIGN_NAME:-Memoir Menu Local Signing}
-if security find-certificate -c "$sign_name" >/dev/null 2>&1; then
-  # errSecInternalComponent here means macOS did not let codesign use the key
-  # (its dialog was denied, timed out, or could not be shown).
-  codesign --force --sign "$sign_name" "$build" >/dev/null || {
-    echo "build failed: codesign could not use the key of \"$sign_name\"."
-    echo "Run ./build.sh in Terminal and, when macOS asks whether codesign may use the key, enter your login password and choose Always Allow."
-    exit 1; }
-  signed="signed as \"$sign_name\""
-else
-  codesign --force --sign - "$build" >/dev/null
-  signed="signed ad hoc: run ./make-signing-identity.sh once so rebuilds keep Keychain access"
-fi
-if [[ "${1:-}" != "--install" ]]; then echo "Built $build, $signed (not installed; ./build.sh --install to install)"; exit 0; fi
+# The paths go in through plutil, which escapes them.
+plutil -insert MemoirNode -string "$node" "$plist"
+[[ -z $settings ]] || plutil -insert MemoirMenuSettings -string "$settings" "$plist"
+[[ -z $status_script ]] || plutil -insert MemoirMenuStatus -string "$status_script" "$plist"
+plutil -lint "$plist" >/dev/null || stop "build failed: Info.plist is not valid."
 
-pkill -x MemoirMenu 2>/dev/null || true
-# Wait for the old copy to exit, or `open` can fail with error -600.
-for _ in {1..50}; do pgrep -x MemoirMenu >/dev/null || break; sleep 0.1; done
-mkdir -p "$HOME/Applications"
-rm -rf "$app"
-mv "$build" "$app"
-rm -rf "$here/.build"
-open "$app"
-echo "Installed $app, $signed"
+# Ad hoc, with the hardened runtime (no library can be injected into the app).
+signing=$(codesign --force --options runtime --sign - "$app" 2>&1) \
+  || stop "build failed: codesign refused the app. $signing"
+codesign --verify --strict "$app" || stop "build failed: the signature does not verify."
+
+mv "$app" "$final"
+print -r -- "Built $final ($bundle_id, Node $version at $node, signed ad hoc with the hardened runtime). Nothing was installed."

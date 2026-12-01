@@ -1,12 +1,12 @@
 // Memoir Menu: a menu-bar icon with a very short menu, and a desktop window
-// that holds everything else: status, setup, the local copies and settings.
-// A thin AppKit shell: MemoirModel.swift reads Memoir through MemoirClient.swift
-// (POST /v1/commands with this app's own account credential) and
-// MemoirWindow.swift draws the window. The icon is a scribe's quill while
-// Memoir is still writing and stars once everything is written, so activity is
-// checked lightly: every 2 minutes, every 15 s while writing, and when the menu
-// or the window opens. No inference, no AI reading session.
-// Build with ./build.sh (./build.sh --install to install into ~/Applications).
+// that holds everything else: status, setup, the viewers, the memoirs and
+// settings. A thin AppKit shell: MemoirModel.swift holds what the status
+// report said (MemoirStatus.swift runs status.mjs, the app's only connection
+// to Memoir) and MemoirWindow.swift draws the window. The icon is a scribe's
+// quill while Memoir is still writing and stars once everything is written,
+// so activity is checked lightly: every 2 minutes, every 15 s while writing,
+// and when the menu or the window opens. No inference, no AI reading session.
+// Build with ./build.sh.
 import AppKit
 import Combine
 import SwiftUI
@@ -23,7 +23,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var iconName = "stars"
     var window: NSWindow? = nil
     var changes: AnyCancellable? = nil
-    var signedInForTest = false
 
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.applicationIconImage = Icons.appIcon
@@ -32,26 +31,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         changes = model.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.modelChanged() }
         }
-        // Test aid: MEMOIR_MENU_SIGNIN_FILE=<connection.json> signs the test run
-        // in through the same path as Settings (probe, contract, Keychain), then
-        // continues. Only with a test aid on; pair with a scratch MEMOIR_MENU_STATE
-        // and MEMOIR_MENU_KEYCHAIN_SERVICE.
-        if testMode, let file = ProcessInfo.processInfo.environment["MEMOIR_MENU_SIGNIN_FILE"], !signedInForTest {
-            signedInForTest = true
-            Task { @MainActor in
-                let entry = FileManager.default.contents(atPath: file).flatMap { Accounts.parseConnectionFile($0).first }
-                let label = ProcessInfo.processInfo.environment["MEMOIR_MENU_SIGNIN_LABEL"] ?? "Test"
-                let e = entry == nil ? "no connection in \(file)" : await self.model.signIn(name: entry!.name, label: label, endpoint: entry!.endpoint, token: entry!.token)
-                print("test sign-in: \(e ?? "ok")")
-                self.applicationDidFinishLaunching(n)
+        #if TESTAIDS
+        if testMode {
+            // An aid never reads the installed client's settings: it is told which file to use.
+            guard !Config.usesInstalledSettings else {
+                print("The test aids need MEMOIR_MENU_SETTINGS=<settings file> (or a test build made with --settings).")
+                exit(2)
             }
-            return
+            if let dir = TestAids.snapshots {
+                Snapshots.run(model: model, menu: self, dir: dir)
+                return
+            }
         }
-        if let dir = snapshotDir {
-            Snapshots.run(model: model, menu: self, dir: dir)
-            return
-        }
-        if !dumpMode {
+        #endif
+        if !testMode {
             let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             i.menu = menu
             item = i
@@ -60,11 +53,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         // Items are enabled by hand, not by AppKit.
         menu.autoenablesItems = false
         installMainMenu()
-        model.clearViewerConnections()
         updateIcon()
-        model.refreshStatus()
-        if dumpMode { dumpMenuWhenReady() }
-        else { model.refreshActivity() }
+        #if TESTAIDS
+        if testMode {
+            dumpMenuWhenReady()
+            return
+        }
+        #endif
+        model.refreshActivity()
     }
 
     func modelChanged() {
@@ -75,9 +71,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     // MARK: icon
 
     // Quill writing while Memoir writes, a still quill while saves wait, stars
-    // when all is written, arrows during a local copy, a red warning while a
-    // server is unreachable, refuses the credential or its processor stopped.
-    // A small "!" beside it for a processing problem, "?" when an account could not be checked.
+    // when nothing waits, arrows during the Obsidian refresh, a red warning
+    // while a server is unreachable, an account is not accepted or a processor
+    // stopped with saves waiting. A small "!" beside it for a processing
+    // problem, "?" when an account could not be checked.
     func updateIcon() {
         let w = model.writing()
         let animate = model.busy == nil && w.active && w.moving && item != nil
@@ -99,7 +96,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if model.busy != nil { image = Icons.syncing; iconName = "syncing" }
         else if model.memoirLevel() == .alert { image = Icons.processorDown; iconName = "processor stopped" }
         else if animate { image = Icons.scribeFrames[scribeFrame]; iconName = "scribe writing" }
-        else if w.active { image = Icons.scribeResting; iconName = "scribe waiting" }
+        else if w.active { image = Icons.scribeResting; iconName = w.moving ? "scribe writing" : "scribe waiting" }
         else { image = Icons.stars; iconName = "stars" }
         guard let button = item?.button else { return }
         button.image = image
@@ -110,7 +107,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     func badge() -> String {
         let w = model.writing()
-        return w.problem ? "!" : (!w.unchecked.isEmpty && model.memoirLevel() < .alert ? "?" : "")
+        if w.problem { return "!" }
+        return model.phase == .failed || (!w.unchecked.isEmpty && model.memoirLevel() < .alert) ? "?" : ""
     }
 
     // MARK: menu: status line, Open Memoir…, Quit
@@ -152,8 +150,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             .font: NSFont.systemFont(ofSize: 13, weight: lv == .alert || lv == .warn ? .semibold : .regular),
             .foregroundColor: color])
         row.image = lv >= .warn ? Icons.warning(size: 13)
-            : model.accounts.isEmpty ? Icons.symbol("person.crop.circle.badge.plus", size: 13)
-            : model.lastCheck == nil ? Icons.symbol("ellipsis", size: 13)
+            : model.phase == .starting ? Icons.symbol("ellipsis", size: 13)
+            : model.phase == .notSetUp ? Icons.symbol("person.crop.circle.badge.plus", size: 13)
             : w.active ? Icons.scribeResting : Icons.stars
         row.toolTip = "\(model.checkedTitle()). Click for details."
     }
@@ -161,8 +159,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     @objc func openStatus() { showWindow(.status) }
     @objc func openWindowFromMenu() { showWindow(nil) }
     @objc func quit() { NSApp.terminate(nil) }
-
-    func applicationWillTerminate(_ n: Notification) { model.stopViewers() }
 
     // MARK: window
 
@@ -186,7 +182,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         w.setContentSize(NSSize(width: 750, height: 500))
         w.delegate = self
         w.isReleasedWhenClosed = false
-        // Centred the first time; afterwards where it was last left.
+        // Centred the first time; afterwards where it was last left (the one
+        // thing this app writes: its own preference).
         w.center()
         w.setFrameAutosaveName("MemoirWindow")
         return w
@@ -196,9 +193,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     // content view, and an empty unified toolbar so the traffic lights sit
     // lower, in the sidebar.
     static func configuredWindow(offscreen: Bool = false) -> NSWindow {
-        let w = (offscreen ? OffscreenWindow.self : NSWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 750, height: 500),
-                         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                         backing: .buffered, defer: false)
+        #if TESTAIDS
+        let kind: NSWindow.Type = offscreen ? OffscreenWindow.self : NSWindow.self
+        #else
+        let kind: NSWindow.Type = NSWindow.self
+        #endif
+        let w = kind.init(contentRect: NSRect(x: 0, y: 0, width: 750, height: 500),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
         w.title = "Memoir"
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
@@ -228,7 +230,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     // The main menu shown while the window is open: Quit, Close (⌘W), Copy,
-    // Minimize, and ⌘1 to ⌘7 for the pages, ⌘R to check now.
+    // Minimize, and ⌘1 to ⌘6 for the six pages, ⌘R to check now.
     func installMainMenu() {
         let main = NSMenu()
         func sub(_ title: String, _ items: [NSMenuItem]) {
@@ -272,50 +274,56 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         nav.page = Page.allCases[sender.tag]
     }
 
-    @objc func checkNow() {
-        model.refreshActivity()
-        model.refreshStatus()
-    }
+    @objc func checkNow() { model.refreshActivity() }
+}
 
-    // MARK: test aid
+// MARK: test aids (only in a build made with ./build.sh --test-aids)
 
-    // MEMOIR_MENU_DUMP=1 prints the menu as text once the checks have run, then
-    // quits. Pair with MEMOIR_MENU_STATE and MEMOIR_MENU_KEYCHAIN_SERVICE pointing
-    // at scratch sign-in records, so no real install is involved.
+#if TESTAIDS
+extension App {
+    // MEMOIR_MENU_DUMP=1 prints the menu, the pages' wording and the AI
+    // requests as text once the check has run, then quits. No status item, no
+    // window. MEMOIR_MENU_DUMP=obsidian also runs the Obsidian launcher found
+    // under MEMOIR_MENU_HOME (never the installed one) and prints its result.
     func dumpMenuWhenReady() {
         model.refreshActivity()
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { timer in
             guard self.dataReady() else { return }
             timer.invalidate()
             print(self.menuText())
+            print(self.pagesText())
             print(self.requestsText())
-            fflush(stdout)
-            NSApp.terminate(nil)
+            let finish = {
+                fflush(stdout)
+                NSApp.terminate(nil)
+            }
+            guard TestAids.dump == "obsidian", TestAids.home != nil, self.model.obsidianInstalled else { return finish() }
+            self.model.refreshObsidian {
+                let r = self.model.obsidianResult
+                print("== Obsidian refresh \(r?.ok == true ? "succeeded" : "did not succeed"): \(r?.line ?? "")")
+                finish()
+            }
         }
     }
 
-    func dataReady() -> Bool {
-        let m = model
-        return !m.checking && (m.lastCheck != nil || m.accounts.isEmpty) && m.statusLoaded
-    }
+    func dataReady() -> Bool { !model.checking && model.lastCheck != nil }
 
-    // Each AI request the window shows, and a check that its Copy button puts
-    // exactly that text on the pasteboard (the previous pasteboard text is put back).
+    // Each AI request the window shows, and a check that its Copy button
+    // delivers exactly that text. In an aid run Copy keeps the text in memory
+    // (MemoirModel.copy): the pasteboard is never touched.
     func requestsText() -> String {
-        let pb = NSPasteboard.general
-        let before = pb.string(forType: .string)
         var lines: [String] = []
         for (place, text) in model.aiRequests() {
+            model.copied = nil
             model.copy(text)
-            let ok = pb.string(forType: .string) == text
-            lines.append("== AI request (\(place)), copy \(ok ? "matches" : "DIFFERS"):\n\(text)")
+            lines.append("== AI request (\(place)), copy \(model.copied == text ? "matches" : "DIFFERS"):\n\(text)")
         }
-        if let before { model.copy(before) } else { pb.clearContents() }
         return lines.isEmpty ? "(no AI request shown)" : lines.joined(separator: "\n")
     }
 
     // The menu as text, with the icon it would show.
     func menuText() -> String {
+        updateIcon()
         menuNeedsUpdate(menu)
         var lines = ["icon: \(iconName) '\(badge())'", "status level: \(model.level())"]
         for i in menu.items {
@@ -324,7 +332,31 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         return lines.joined(separator: "\n")
     }
+
+    // What the pages say, as text: the lines, each setup step with what was
+    // checked, and what the app found installed.
+    func pagesText() -> String {
+        let m = model
+        var lines = ["== Home: \(m.statusLine())  [\(m.level())]", "== Status: \(m.memoirLine())  [\(m.memoirLevel())]"]
+        if let f = m.checkFailure { lines.append("   \(f.sentence)" + (f.detail.map { " (\($0))" } ?? "")) }
+        for a in m.accounts { lines.append("   \(a.name): \(m.summary(a))  [\(m.level(a))]") }
+        lines.append("== Setup: " + (m.setupProgress().map { "\($0.done) of \($0.total) done" } ?? "checking"))
+        for step in SetupStep.allCases {
+            let s = m.stageState(step)
+            lines.append("   \(step.rawValue + 1). \(step.title): \(s?.done == true ? "done" : "not done") · \(s?.detail ?? "checking")")
+            for f in s?.facts ?? [] { lines.append("      - \(f)") }
+        }
+        lines.append("== Viewers: " + Viewer.allCases.map { "\($0.appName) \(m.viewerInstalled($0) ? "found" : "missing")" }.joined(separator: ", "))
+        lines.append("== Memoirs: Obsidian launcher \(m.obsidianInstalled ? "found" : "missing")")
+        lines.append("== Settings: settings file \(m.settingsFile); accounts file \(m.accountsFile ?? "not known")")
+        for a in m.accounts {
+            let c = m.states[a.name]?.contract
+            lines.append("   \(a.name) · \(a.endpoint) · \(Words.role(c?.view)) · memoir \(c?.identity ?? "not known")\(a.placementProof ? " · endpoint proved by signature before the credential is sent" : "")")
+        }
+        return lines.joined(separator: "\n")
+    }
 }
+#endif
 
 @main
 enum Main {

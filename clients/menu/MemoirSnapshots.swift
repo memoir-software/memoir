@@ -1,29 +1,56 @@
-// Test aid: MEMOIR_APP_SNAPSHOTS=<folder> renders every page of the window
-// offscreen, in light and dark, at window size (750 x 500 pt, 2x), from real
-// read-only server checks, plus the short menu as text, then quits. No status
-// item is created. Run it with a test bundle ID, MEMOIR_MENU_STATE and
-// MEMOIR_MENU_KEYCHAIN_SERVICE pointing at scratch sign-in records (see README).
+// Test aid, only in a build made with ./build.sh --test-aids:
+// MEMOIR_APP_SNAPSHOTS=<folder> renders every page of the window offscreen, in
+// light and dark, at window size (750 x 500 pt, 2x) and once at the page's
+// full height, from one real read-only status check, plus the menu and the
+// pages' wording as text (menu.txt), then quits. No status item is created.
+// The folder is made private (mode 700) and every file in it is written with
+// mode 600: the pictures show addresses, memoir names and save titles.
+#if TESTAIDS
 import AppKit
 import SwiftUI
 
 enum Snapshots {
     static func run(model: MemoirModel, menu: App, dir: String) {
-        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        model.refreshStatus()
+        guard prepare(dir) else {
+            print("\(dir) could not be made a private folder (mode 700) of this user; nothing was written.")
+            exit(2)
+        }
         model.refreshActivity()
         let started = Date()
         Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { timer in
-            // A slow server: after 60 s, render with what is there.
-            guard menu.dataReady() || Date().timeIntervalSince(started) > 60 else { return }
+            // The status check gives up after 90 s; a little longer and the pages are drawn as they are.
+            guard menu.dataReady() || Date().timeIntervalSince(started) > 100 else { return }
             timer.invalidate()
-            render(model: model, dir: dir)
-            let text = menu.menuText() + "\n" + menu.requestsText()
-            try? (text + "\n").write(toFile: dir + "/menu.txt", atomically: true, encoding: .utf8)
-            print(text)
-            print("Snapshots in \(dir)")
-            fflush(stdout)
-            NSApp.terminate(nil)
+            let finish = {
+                render(model: model, dir: dir)
+                let text = menu.menuText() + "\n" + menu.pagesText() + "\n" + menu.requestsText()
+                write(Data((text + "\n").utf8), dir + "/menu.txt")
+                print(text)
+                print("Snapshots in \(dir)")
+                fflush(stdout)
+                NSApp.terminate(nil)
+            }
+            // With MEMOIR_MENU_DUMP=obsidian as well, the launcher found under
+            // MEMOIR_MENU_HOME (never the installed one) runs first, so the
+            // Memoirs page is drawn with its result.
+            if TestAids.dump == "obsidian", TestAids.home != nil, model.obsidianInstalled { model.refreshObsidian { finish() } }
+            else { finish() }
         }
+    }
+
+    // The folder exists, is this user's and is private; false when it cannot be made so.
+    static func prepare(_ dir: String) -> Bool {
+        let files = FileManager.default
+        do {
+            try files.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir)
+            return true
+        } catch { return false }
+    }
+
+    static func write(_ data: Data, _ file: String) {
+        try? FileManager.default.removeItem(atPath: file)
+        FileManager.default.createFile(atPath: file, contents: data, attributes: [.posixPermissions: 0o600])
     }
 
     static func render(model: MemoirModel, dir: String) {
@@ -50,15 +77,13 @@ enum Snapshots {
                       let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { continue }
                 frame.cacheDisplay(in: frame.bounds, to: rep)
                 let file = "\(dir)/\(Page.allCases.firstIndex(of: page)! + 1)-\(page.rawValue)-\(dark ? "dark" : full ? "light-full" : "light").png"
-                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+                if let png = rep.representation(using: .png, properties: [:]) { write(png, file) }
                 window.orderOut(nil)
                 window.close()
             }
         }
     }
-}
 
-extension Snapshots {
     // Header (56 pt) + the page's cards at the content column's width + footer (40 pt).
     static func fullHeight(_ model: MemoirModel, _ page: Page) -> CGFloat {
         let nav = Navigation()
@@ -72,3 +97,4 @@ extension Snapshots {
 final class OffscreenWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
+#endif
