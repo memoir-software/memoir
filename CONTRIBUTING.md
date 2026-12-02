@@ -1,6 +1,6 @@
 # Contribute to Memoir
 
-This repository is where Memoir changes are reviewed, merged and released. Use the [Manual](manual/README.md) to find the intended behavior and the [implementation guide](docs/implementation.md) to locate the code. The server and client live in `src/`, actor instructions in `instructions/`, and behavioral tests and their fictional fixtures in [`test/`](test/README.md). [Where things live](#where-things-live), below, lists every folder. The clients that ship with Memoir, among them [Atlas and Orb](manual/visualizations.md), are described in [`clients/`](clients/README.md), where the viewers and the Obsidian export have their own source and checks.
+This repository is where Memoir changes are reviewed, merged and released. Use the [Manual](manual/README.md) to find the intended behavior and the [implementation guide](docs/implementation.md) to locate the code. The server and client live in `src/`, actor instructions in `instructions/`, and behavioral tests and their fictional fixtures in [`test/`](test/README.md). [Where things live](#where-things-live), below, lists every folder. The clients that ship with Memoir, among them [Atlas and Orb](manual/visualizations.md), are described in [`clients/`](clients/README.md), where the viewers and the Obsidian export have their own source and checks, and the macOS menu app has its own source.
 
 ## Choose the size of your change
 
@@ -29,7 +29,7 @@ For a change to how a report is saved, for example, run `node tools/run-tests.ts
 | Path | What is there |
 | --- | --- |
 | [`src/`](src) | The server, the MCP client and the runtime of the internal AI workers, in TypeScript that Node runs directly. `src/engine/` is the memory engine. [The implementation guide](docs/implementation.md) says how to run and drive it. |
-| [`clients/`](clients/README.md) | The four clients that ship with Memoir: the MCP client, Atlas, Orb and the Obsidian export. |
+| [`clients/`](clients/README.md) | The five clients that ship with Memoir: the MCP client, Atlas, Orb, the Obsidian export and Memoir Menu for macOS. |
 | [`instructions/`](instructions) | The system pages the server delivers to AIs in each role: outside assistants, scribes, editors, reviewers. The server loads every `.md` file in the folder as a page, and `manifest.json` names each role's entry page. They are executable teaching, not documentation. |
 | [`manual/`](manual/README.md) | The Manual: what Memoir is meant to do and why. It is the source of truth for intent; code and tests show what is built. |
 | [`docs/`](docs/README.md) | Guides for using, installing, operating and extending Memoir, with an index by reader. |

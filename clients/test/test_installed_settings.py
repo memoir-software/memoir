@@ -2,7 +2,9 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import plistlib
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -40,7 +42,8 @@ class SettingsTest(unittest.TestCase):
             installer.record(menu, {"atlas": {"source": str(ROOT / "clients/atlas"), "connection": str(manifest)},
                                     "obsidianFolder": str(root / "vault"), "obsidianMemoirs": []})
             paths, signins = installer.independent_settings(root, ROOT, node, legacy, menu)
-            self.assertEqual(len(set(paths.values())), 4)
+            self.assertEqual(len(set(paths.values())), 5)
+            self.assertEqual(installer.read(paths["menu"]), {"accountsFile": str(legacy), "accounts": ["north", "south"]})
             self.assertEqual(installer.read(paths["mcp"])["startup"], ["north"])
             self.assertEqual(installer.read(paths["obsidian"])["memoirs"], [])
             for path in paths.values():
@@ -57,3 +60,49 @@ console.log(JSON.stringify([...loadConnection(process.argv[1]).routes.keys()]));
             result = subprocess.check_output([node, "--input-type=module", "-e", query, view], cwd=ROOT)
             self.assertEqual(json.loads(result), ["south"])
             self.assertEqual(installer.read(legacy), {"connections": accounts})
+
+    def test_application_links_withdraw_only_the_installers_own_menu_entry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp).resolve()
+            root, generation = home / "root", home / "root/generations/one"
+            generation.mkdir(parents=True)
+            for name in ("Atlas", "Orb"):
+                (generation / ("Memoir " + name + ".app")).mkdir()
+            original, installer.Path.home = installer.Path.home, classmethod(lambda cls: home)
+            try:
+                entry = home / "Applications/Memoir Menu.app"
+                installer.application_links(root, generation, None, None, install=True)
+                self.assertFalse(entry.is_symlink())
+                (generation / "Memoir Menu.app").mkdir()
+                installer.application_links(root, generation, generation, None, install=True)
+                self.assertEqual(Path(entry.readlink()), root / "current/Memoir Menu.app")
+                (generation / "Memoir Menu.app").rmdir()
+                installer.application_links(root, generation, generation, None, install=True)
+                self.assertFalse(entry.is_symlink())
+                entry.mkdir()   # someone's own app of that name is left alone
+                installer.application_links(root, generation, generation, None, install=True)
+                self.assertTrue(entry.is_dir())
+                (generation / "Memoir Menu.app").mkdir()
+                with self.assertRaisesRegex(ValueError, "Unrelated application"):
+                    installer.application_links(root, generation, generation, None)
+            finally:
+                installer.Path.home = original
+
+    @unittest.skipUnless(sys.platform == "darwin" and installer.swift_toolchain()
+                         and (ROOT / "clients/node_modules/esbuild").is_dir() and (ROOT / "node_modules/yaml").is_dir(),
+                         "needs a Mac with the Swift toolchain and the build dependencies")
+    def test_the_installer_builds_memoir_menu_on_the_installed_settings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            generation = installer.private(root / "generation", True, True)
+            node = Path(shutil.which("node")).resolve()
+            settings, obsidian = root / "client-settings/menu.json", root / "current/obsidian"
+            app = installer.menu_app(generation, ROOT, node, settings, obsidian)
+            info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+            self.assertEqual((info["CFBundleIdentifier"], info["MemoirNode"], info["MemoirMenuSettings"], info["MemoirObsidian"]),
+                             ("org.memoir.menu", str(node), str(settings), str(obsidian)))
+            self.assertTrue((app / "Contents/Resources/menu/clients/menu/status.mjs").is_file())
+            subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], check=True)
+            self.assertEqual(sorted(p.name for p in generation.iterdir()), ["Memoir Menu.app"])
+            binary = (app / "Contents/MacOS/MemoirMenu").read_bytes()
+            self.assertNotIn(b"MEMOIR_MENU_", binary)   # the test aids are not in an installed app

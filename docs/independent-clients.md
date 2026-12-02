@@ -36,6 +36,7 @@ node clients/build.mjs orb /path/to/memoir-orb
 node clients/build.mjs atlas /path/to/memoir-atlas
 node clients/build.mjs mcp /path/to/memoir-mcp
 node clients/build.mjs obsidian /path/to/memoir-obsidian
+node clients/build.mjs menu /path/to/memoir-menu
 ```
 
 Copy only the desired output directory to the client computer. Open a terminal in that directory.
@@ -46,6 +47,7 @@ Copy only the desired output directory to the client computer. Open a terminal i
 | Atlas | `npm start -- --settings /private/atlas.json`. Open the loopback address it prints. |
 | MCP | Configure the AI host's stdio command as `node` with the absolute paths to `bin/memoir-mcp.mjs` and your private MCP settings as the two arguments. For a hosted binding, append `--listen PORT`. |
 | Obsidian Export | `npm start -- --settings /private/export.json` runs one update. |
+| Memoir Menu status | `npm start -- --settings /private/menu.json` prints one JSON report of the selected accounts: whether each server answers, whether the account is accepted, what is being written and whether an AI host has read the memoir. It never prints a credential. The Mac app in `clients/menu` shows this report. |
 
 Orb's portable default contains numbered pages, relationships and coarse recency. Add `--private-details` to include page text and account reading activity. An existing snapshot opens offline. A refresh requires a reachable account. Atlas requests live content from its loopback browser interface. Discarding a package removes the application code. The private settings, credentials, MCP state and any saved snapshots reside at their separately chosen locations.
 

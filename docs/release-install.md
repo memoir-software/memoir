@@ -33,7 +33,13 @@ a private `--root DIRECTORY` to use a location other than `~/.memoir-mac`.
 Register `~/.memoir-mac/current/client` as the local stdio command in each AI
 host. This launcher supplies the existing connection file and keeps its state
 beside that file. Use **Memoir Atlas** and **Memoir Orb** in your Applications
-folder. For a fresh host registration, use
+folder. Where the Swift toolchain is present (`xcode-select --install`), the
+installer also builds **Memoir Menu**, the menu bar app that shows whether each
+selected memoir is working, and links it there; without the toolchain it says so
+and installs the rest. `~/.memoir-mac/current/menu` prints the same status
+report as JSON. Memoir Menu shows the accounts named in
+`~/.memoir-mac/client-settings/menu.json`, which the installer creates once with
+every signed-in account and then leaves to you. For a fresh host registration, use
 `codex mcp add memoir -- "$HOME/.memoir-mac/current/client"` or
 `claude mcp add --scope user --transport stdio memoir -- "$HOME/.memoir-mac/current/client"`.
 For an existing registration, change its command to the same launcher and clear
@@ -42,7 +48,8 @@ Atlas starts on demand on loopback. Supply `--atlas-port NUMBER` for a
 different port. Orb stores private snapshots in the installation's orb-cache.
 
 An existing companion menu with Atlas settings can adopt the installation with
-`--menu-settings /absolute/private/hosted-settings.json`. Its named sign-in files
+`--menu-settings /absolute/private/hosted-settings.json`; Memoir Menu is then
+not built. Its named sign-in files
 must match the client accounts. The installer preserves the previous settings
 and recognized Orb bundle. Reopen the companion menu once after first adoption
 so it loads its new paths. For a moved account, configure its explicit current
