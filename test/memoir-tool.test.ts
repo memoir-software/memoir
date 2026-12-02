@@ -56,7 +56,6 @@ test('every former operation is reachable through the one memoir tool',async()=>
     // A plain native unit exposes an empty historical archive directory.
     assert.deepEqual(decode(await reached('archives',{memoir:'memoir'})).archives,[]);
     await ok('preparation',{memoir:'memoir',page:'index'});
-    assert.match(text(await ok('read_with_preparation',{memoir:'memoir',page:'index'})),/^Requested read: read\(\{"memoir":"memoir","page":"index"\}\)\n\n# memoir \/ index/);
     await ok('find',{memoir:'memoir',query:'workshop'});
     await ok('source',{memoir:'memoir',title:'Fictional delivery note',excerpt:'Deliveries arrive before nine.'});
     await ok('source',{memoir:'memoir',excerpt:'Fictional notes',title:'Fictional captured notes, today'});

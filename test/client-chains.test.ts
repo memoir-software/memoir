@@ -310,18 +310,6 @@ test('deep delivered doors discover memoirs while current page names win without
     assert.match(text(await read(client,c,'company','renamed')),/COMPANY METHOD/);
   }finally{await f.close();}
 });
-test('a door on a parent that read_with_preparation delivers reaches the client, and a read through it routes',async()=>{
-  const f=await fixture();try{
-    f.door(f.department,f.department.m,f.company.m.memoir,f.target,'bundled-door','method');
-    f.page(f.department,f.department.m,'guide','DEPARTMENT GUIDE');
-    const client=f.client(),c=context(await client.call({command:'startup',arguments:{indexes:false}}));
-    // The door stands on the index, which this context receives only as the guide's required page.
-    assert.equal((await readOne(client,c,'bundled-door','method')).isError,true);assert.equal(f.count('company'),0);
-    const bundle=text(await client.call({command:'read_with_preparation',context:c,arguments:{memoir:'department',page:'guide'}}));
-    assert.match(bundle,/Preparation read: read\(\{"memoir":"department","page":"index"\}\)[\s\S]*→ \[\[bundled-door:method\]\][\s\S]*Requested read: read\(\{"memoir":"department","page":"guide"\}\)[\s\S]*DEPARTMENT GUIDE/);
-    assert.match(text(await read(client,c,'bundled-door','method')),/COMPANY METHOD/);
-  }finally{await f.close();}
-});
 // Retired shared-Store workflow; native unit owners retain current protection assertions.
 
 

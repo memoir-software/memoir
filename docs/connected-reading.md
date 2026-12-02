@@ -68,10 +68,8 @@ explicit task obligations when a page is opened.
 Outside startup, each read returns only the requested page or lists missing
 preparation without page bodies, with each page's size and the total still to
 deliver. The AI reads those pages sequentially, then requests the target again.
-An outside assistant can instead ask the server it is connected to for a page
-with its unread required pages in one result (`read_with_preparation`); a signed
-route to another server refuses that command before any request, so preparation
-there stays one page per read. The actual context must receive each page whole. A
+No command delivers a page together with its required pages: preparation is one
+page per read on every route. The actual context must receive each page whole. A
 missing mandatory source preparation cannot be bypassed because the arriving door was
 optional. Local publication and evidence gates remain in force. The earlier proposed
 validation-time source/grant relaxation is not accepted. Optional observations

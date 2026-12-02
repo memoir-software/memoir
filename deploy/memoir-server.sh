@@ -69,7 +69,7 @@ unmanaged=$(
   { for e in "$(dirname "$instance")"/* "$instance"/* "$instance"/backups/* "$(dirname "$releases")"/*; do
       case $e in ("$instance"|"$instance"/instance.sqlite*|"$instance"/oauth.sqlite*|"$instance"/durable|"$instance"/backups) continue;; esac
       case $e in ("$instance"/backups/*) [[ "${e##*/}" =~ $routine ]] && continue;; esac
-      case $e in ("$releases"|"$(dirname "$releases")"/d459-deps|"$(dirname "$runtime")") continue;; esac
+      case $e in ("$releases"|"$(dirname "$releases")"/deps|"$(dirname "$runtime")") continue;; esac
       [ -e "$e" ] && printf '%s\t%s\n' "$(du -sxm -- "$e" | cut -f1)" "$e"
     done; true; } | awk -F'\t' '$1>=100' | sort -rn | while IFS=$'\t' read -r mb e; do
     by=$({ bash -c "$refs" references.sh --on-server "$e" </dev/null || true; } | awk -F'\t' 'NF>1{print $1}' | sort -u |

@@ -13,7 +13,7 @@
 set -euo pipefail
 commit=$1 releases=$2 runtime=$3 instance=$4 user=$5 reader=$6 processor=$7
 backup=${8:-${reader%.service}-backup} backup_at=${9:-09:00} feedback_command=${10:-feedback}
-deps_root=${11:-$(dirname "$releases")/d459-deps}
+deps_root=${11:-$(dirname "$releases")/deps}
 mode=${12:-deploy} backup_copies=${13:-}
 case $mode in deploy|independent) ;; *) echo "unsupported update mode" >&2; exit 1;; esac
 case $feedback_command in feedback|no-feedback) ;; *) echo "FEEDBACK must be feedback or no-feedback, not $feedback_command" >&2; exit 1;; esac
