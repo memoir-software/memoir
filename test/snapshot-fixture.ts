@@ -24,6 +24,18 @@ export function reviewSequentially(e:Engine,token:string,version:'old'|'proposed
   if(result.status==='withheld'){for(const p of result.missing)reviewSequentially(e,token,version,p.id);result=e.reviewPage(token,version,page,diff);}
   return result;
 }
+/** Pass each entry of review_stage's reads to review_page, in order: none is
+ * withheld, each delivers a body, and after each call review_stage lists the
+ * rest. `prefixes:false` skips that last check on a large stage. */
+export function followReads(e:Engine,token:string,prefixes=true){
+  const reads=e.reviewStage(token).reads;
+  return reads.map(({version,page},i)=>{
+    const result=e.reviewPage(token,version,page);
+    if(result.status!=='delivered')throw new Error(`reads[${i}] (${version} ${page}) was ${result.status}, not delivered.`);
+    if(prefixes&&JSON.stringify(e.reviewStage(token).reads)!==JSON.stringify(reads.slice(i+1)))throw new Error(`After reads[${i}], review_stage does not list the remaining reads.`);
+    return result;
+  });
+}
 /** Unrelated retained material has its own usable path; neither stage edits it. */
 export function filedArchive(e:Engine,token:string,count:number){
   const filed=Array.from({length:count},(_,i)=>`[[${e.draft(token,null,markdown(`Filed note ${i}`,`Filed note ${i} preserves a fictional observation from a completed workshop session. These notes are retained separately from the numbered working record because they concern earlier sessions rather than the current grouping exercise. The note number distinguishes this account from other filed observations; it does not indicate priority or confidence. A reader consulting past work can recover the particular account without bringing every archived session into the current workshop introduction. Keeping the account here preserves its context while allowing the working record to develop independently.\n\nSession ${i}: volunteers recorded the equipment condition before putting the tools away; the account describes an observation rather than permission for later use.`),key()).page}]] preserves the account of earlier session ${i}.`);

@@ -26,6 +26,10 @@ export const supportRule=`Nothing was added. A contribution says what it rests o
  * rule as writers read it in draft_write and the review refusal. */
 export const NEW_PAGE_LIMIT=4000;
 export const NEW_PAGE_RULE=`A new page holds at most ${NEW_PAGE_LIMIT.toLocaleString('en-US')} prose characters. Split its content by subject across linked pages; never make sentences denser to fit.`;
+/** review_pages_unread when a comparison page of the stage is outside the
+ * reviewer's access: no reading there makes an approval acceptable. Like
+ * unavailable_preparation, it never names the page. */
+export const STAGE_PAGE_UNAVAILABLE='A page of this stage is not available to this context, so an approval cannot be accepted. Memoir does not show the page. reads lists the calls this context can still make; they cannot complete the comparison. Give a negative verdict if what you read calls for one; otherwise finish as unable and name what remains unchecked.';
 /** The other half of the size policy, for memory and report scribes in
  * draft_write (#809). Reorganization keeps its own existing-page goal; the
  * reorganization trigger is deliberately not theirs to think about. */
@@ -41,7 +45,7 @@ const explained:Record<string,Explanation> = {
   reorganization_required:{transient:false,message:'Moving, splitting or retiring existing pages is structural work reserved for editors. Nothing changed. Ordinary scribes keep existing pages in place and raise the needed structural change.'},
   reorganization_busy:{transient:true,message:'busyTask protects the page this reorganization would restructure. Nothing was launched. Wait for it with task_wait({task:busyTask.id}), then launch again.'},
   review_page_version:{transient:false,message:'That page is not in the requested version of this stage: the stage adds or removes it. Read it with the version returned here.'},
-  review_pages_unread:{transient:false,message:'Approval needs every old and proposed stage page delivered whole in this context. Read each page in unread with review_page, then give the verdict again.'},
+  review_pages_unread:{transient:false,message:'Approval needs every old and proposed stage page delivered whole in this context. Pass each entry of reads to review_page in order, then give the verdict again.'},
   draft_unread:{transient:false,message:'Read the retained draft with draft_read in this context first; your own earlier drafts count as read only in the context that wrote, read or reviewed them.'},
   tool_unavailable:{transient:false,message:'No operation ran: this session offers no tool by that name. Call only the tools listed for this session, one per response.'},
   task_not_running:{transient:false,message:'This task is not running in this session: it finished, failed, was stopped or is held by another session. Nothing changed. Inspect it with task_inspect instead of repeating the call.'},

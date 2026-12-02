@@ -112,7 +112,7 @@ test('a stage reviewer receives paragraph counts, the comparison on request, and
   const proposed=packet.proposed.find((p:any)=>p.id===m.index);
   assert.deepEqual(proposed.paragraphs,{unchanged:4,moved:1});assert.equal(proposed.changedParagraphs,undefined);
   assert.match(packet.paragraphsNote,/review_page with diff:true/);
-  assert.ok(packet.readingRequired.proposed.includes(m.index));
+  assert.ok(packet.reads.some((x:any)=>x.version==='proposed'&&x.id===m.index));
   assert.throws(()=>e.reviewVerdict(v.token,stage.token,true,checks,key()),(x:unknown)=>x instanceof MemoirError&&x.code==='review_pages_unread');
   // The comparison rides on the required whole read; the old version has the page too.
   const read=reviewSequentially(e,v.token,'proposed',m.index,true) as any;
@@ -156,7 +156,7 @@ for(const changedNotes of [false,true])test(`a correction round compares the las
     changedNotes?'same':{unchanged:4,changes:[{old:'Doors close at six.',new:'Doors close at six on weekdays.'}]});
   // The whole changed page is still required reading. Identical pages in an
   // intact context can reuse the credit from the first round.
-  assert.deepEqual(revised.readingRequired.proposed,changedNotes?[]:[m.index]);
+  assert.deepEqual(revised.reads.map((x:any)=>[x.version,x.id]),changedNotes?[]:[['proposed',m.index]]);
   reviewSequentially(e,v.token,'proposed',m.index);
   e.reviewVerdict(v.token,second.token,false,{...checks,connections:'Name the desk.'},key());
   e.tasks.finish(v.token,'success','Returned final findings.',key());

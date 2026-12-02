@@ -58,7 +58,7 @@ test('native structural review and review_stage carry a metadata map of parents,
   assert.deepEqual(packet.structure,r.structure);
   assert.ok(!JSON.stringify(packet.structure).includes('dry and wet glazing'),'The map carries no page text.');
   assert.equal(credits(),before,'The map grants no reading credit.');
-  assert.deepEqual(new Set(packet.readingRequired.proposed),new Set([methods,practices,m.index]));
+  assert.deepEqual(new Set(packet.reads.filter(x=>x.version==='proposed').map(x=>x.id)),new Set([methods,practices,m.index]));
   assert.throws(()=>e.reviewVerdict(v.token,r.token,true,checks,key()),/review_pages_unread/);
   assert.equal(e.reviewPage(v.token,'proposed',methods).status,'withheld','Structure does not satisfy preparation either.');
  }finally{e.close();}
