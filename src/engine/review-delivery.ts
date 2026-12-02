@@ -141,13 +141,17 @@ export class ReviewDelivery {
    * context may read; `complete` is false when a comparison page is not. */
   owed(s:RecordRow<Context>,r:RecordRow,l=this.ledger(s,r)) {
     const {ids,targets,readable}=this.compared(s,r,l),reads:OwedRead[]=[];
+    const because=(version:ReviewVersion,p:Page,path:Page[]):OwedRead['because']=>{
+      if(ids[version].has(p.id))return {relation:'comparison'};
+      // Any other page of a path is there as the parent or a required page of a later one.
+      const reason=this.dependencies.reasons([{id:p.id}],path)[0].because;
+      if(!reason)throw Error(`Stage preparation ${p.id} prepares no page of its path.`);
+      return reason;
+    };
     for(const {version,page} of readable){
       if(l.credited(version,page))continue;
       const path=l.preparation(version,page.id);
-      for(const p of this.calls(l,version,path)){
-        const reason=ids[version].has(p.id)?undefined:this.dependencies.reasons([{id:p.id}],path)[0].because;
-        reads.push({version,page:p.id,title:p.title,proseCharacters:proseLength(p.body),because:reason??{relation:'comparison'}});
-      }
+      for(const p of this.calls(l,version,path))reads.push({version,page:p.id,title:p.title,proseCharacters:proseLength(p.body),because:because(version,p,path)});
     }
     return {reads,complete:readable.length===targets.length};
   }
