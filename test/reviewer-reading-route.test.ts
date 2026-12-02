@@ -363,6 +363,50 @@ test('as the reviewer is shown them, reads and the refusal\'s nextRead reach eac
  ] as const){const f=make();try{await followShown(f,[...entries]);}finally{f.e.close();}}
 });
 
+/** Travel becomes Journeys and a new page takes the title Travel. */
+const renamedAndNew=()=>drafted([['Travel','Index'],['Other','Index']],({e,m,ids},token)=>{
+ const pages=[m.index,ids.Travel];protect(e,token,pages);e.renamePage(token,ids.Travel,'Journeys',key());
+ for(const p of pages){e.draftRead(token,p);e.prepareEdit(token,p);}
+ ids.Bookings=e.draft(token,null,markdown('Travel',account('Travel bookings')),key()).page;
+ e.draft(token,m.index,(e.draftRead(token,m.index) as {markdown:string}).markdown+link(ids.Bookings,'new Travel'),key());
+ prepareDrafts(e,token);for(const p of pages){e.draftRead(token,p);e.prepareEdit(token,p);}
+},['Rename travel and add an overview','Journeys keeps the account; a new Travel page introduces bookings.']);
+/** Lamp is retired into its parent and Wrench takes the title Lamp. */
+const retiredAndRenamed=()=>drafted(branches,({e,ids},token)=>{
+ protect(e,token,[ids.Lamps,ids.Lamp,ids.Tools,ids.Wrench]);
+ e.draft(token,ids.Lamps,markdown('Lamps',account('Lamps')+'\n\n'+account('Lamp')),key());
+ e.prepareEdit(token,ids.Lamp);e.retirePage(token,ids.Lamp,key());
+ for(const p of [ids.Tools,ids.Wrench])e.prepareEdit(token,p);
+ e.renamePage(token,ids.Wrench,'Lamp',key());
+ for(const p of [ids.Lamps,ids.Tools,ids.Wrench]){e.draftRead(token,p);e.prepareEdit(token,p);}
+ e.prepareEdit(token,ids.Lamp);
+},['Retire the lamp page and rename the wrench','The lamp account moves to its parent; the wrench page is retitled.']);
+/** Lamp is retired into its parent and a new page titled Lamp is added under Tools. */
+const retiredAndNew=()=>drafted(branches,({e,ids},token)=>{
+ protect(e,token,[ids.Lamps,ids.Lamp,ids.Tools]);
+ e.draft(token,ids.Lamps,markdown('Lamps',account('Lamps')+'\n\n'+account('Lamp')),key());
+ e.prepareEdit(token,ids.Lamp);e.retirePage(token,ids.Lamp,key());
+ ids.Storage=e.draft(token,null,markdown('Lamp',account('Lamp storage')),key()).page;
+ e.prepareEdit(token,ids.Tools);e.draft(token,ids.Tools,markdown('Tools',e.page(ids.Tools).body+link(ids.Storage,'new Lamp')),key());
+ prepareDrafts(e,token);for(const p of [ids.Lamps,ids.Tools,ids.Lamp])e.prepareEdit(token,p);
+},['Retire the lamp page and add a new one','The lamp account moves to its parent; a new Lamp page covers storage.']);
+
+// One stage can give a page's old name to another page: the two versions then hold
+// that name for different pages, and each entry reaches the one its own version names.
+for(const [reuse,make,entries,reached] of [
+ ['a renamed page and a new page that takes its old name',renamedAndNew,['old index','proposed index','old travel','proposed journeys','proposed travel'],
+  {'old travel':'The Travel account','proposed journeys':'The Travel account','proposed travel':'The Travel bookings account'}],
+ ['a retired page and a page renamed to its name',retiredAndRenamed,['old index','old lamps','proposed lamps','old tools','old wrench','proposed tools','proposed lamp','old lamp'],
+  {'old wrench':'The Wrench account','proposed lamp':'The Wrench account','old lamp':'The Lamp account'}],
+ ['a retired page and a new page with its name',retiredAndNew,['old index','old lamps','proposed lamps','old tools','proposed tools','proposed lamp','old lamp'],
+  {'proposed lamp':'The Lamp storage account','old lamp':'The Lamp account'}],
+] as const)test(`a name reused within one stage, ${reuse}: each entry, passed as the reviewer is shown it, delivers its own version's page`,async()=>{
+ const f=make();try{
+  const {results}=await followShown(f,[...entries]);
+  for(const [entry,opening] of Object.entries(reached))assert.ok(results[entries.indexOf(entry as never)].markdown.includes(opening),`${entry} delivers the page that opens "${opening}".`);
+ }finally{f.e.close();}
+});
+
 test('a mechanical rename: an approval is accepted without the calls listed only for their text, since credit goes by revision',()=>{
  const f=renamed(),{e,v,r}=f;try{
   const reads=e.reviewStage(v.token).reads,waited=reads.filter((x,i)=>!['proposed Index','proposed Other'].includes(f.calls(reads)[i]));
@@ -372,6 +416,25 @@ test('a mechanical rename: an approval is accepted without the calls listed only
   assert.deepEqual(f.calls(e.reviewStage(v.token).reads),['proposed Other']);
   assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
   assert.deepEqual(credits(f,v.session,r.token),['Index','Other','Travel'].flatMap(title=>[`old ${title}`,`proposed ${title}`]).sort());
+ }finally{e.close();}
+});
+
+test('a rules review lists a rewritten page for its text only where it is compared: preparation keeps credit by revision',()=>{
+ const f=build([['Travel','Index'],['Other','Index']]),{e,m,ids}=f;try{
+  // A scribe edits the rule page Other and renames Travel, which rewrites a link of Index, Other's parent.
+  rule(e,m.memoir,ids.Other);const w=worker(e,m.memoir);
+  for(const p of [ids.Index,ids.Travel]){prepare(e,w.token,p);e.prepareEdit(w.token,p);}
+  e.renamePage(w.token,ids.Travel,'Journeys',key());change(e,w.token,[ids.Other],false);
+  for(const p of [ids.Index,ids.Travel]){e.draftRead(w.token,p);e.prepareEdit(w.token,p);}
+  const r=e.review(w.token,...intent,[],key()),v=start(e,r.reviewers![0]),packet=e.reviewStage(v.token);
+  assert.equal(packet.reviewScope,'rules');assert.deepEqual(packet.proposed.map(p=>p.id),[ids.Other]);
+  // Proposed Index is not compared: read as old Index at the same revision, it is credited without a call.
+  assert.deepEqual(f.calls(packet.reads),['old Index','old Other','proposed Other']);
+  const results=followReads(e,v.token);assert.deepEqual(results.at(-1)!.creditedPreparation?.map(p=>f.title(p.id)),['Index']);
+  // Its text does differ from the old one: asked for, it is delivered rather than called already delivered.
+  const index=e.reviewPage(v.token,'proposed',ids.Index);assert.equal(index.status,'delivered');
+  if(index.status==='delivered')assert.match(index.markdown,/\[\[journeys\]\]/);
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
  }finally{e.close();}
 });
 

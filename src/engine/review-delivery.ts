@@ -254,7 +254,11 @@ export class ReviewDelivery {
     // An ID, or a [[link]] or name delivered in this context, as read
     // takes; one only the other version holds is named as such (#532).
     const other=version==='old'?'proposed':'old',stage=new StageUnion(graph,this.snapshot(r,other));
-    page=this.dependencies.readTarget(s,page,stage);
+    // The requested version's own page by that name comes first: a stage can
+    // give one page's old name to another, and the two versions together
+    // then hold the name twice, which selects nothing.
+    const own=(()=>{try{return this.dependencies.readTarget(s,page,graph);}catch(error){if(error instanceof MemoirError&&error.code==='unavailable')return undefined;throw error;}})();
+    page=own??this.dependencies.readTarget(s,page,stage);
     if(!graph.has(page)&&stage.has(page)&&this.dependencies.allowed(s,stage.get(page)!.memoir))fail('review_page_version',{page,version:other});
     if(!graph.has(page)||!this.dependencies.allowed(s,graph.get(page)!.memoir))fail('unavailable');
     const l=this.ledger(s,r),path=l.preparation(version,page);
