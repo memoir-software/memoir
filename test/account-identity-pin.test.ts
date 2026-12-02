@@ -34,8 +34,9 @@ test('another memoir at the address receives the contract request and nothing af
 
 test('a refused contract is the answer to the request, which is not sent, and is asked again later',async()=>{
   const refused=server(memoir,401),account={endpoint,token:'fictional-token',identity:memoir};
-  const response=await accountResponse(account,{operation:'current_pages'},refused.fetchImpl);
-  assert.equal(response.status,401);
+  // Two requests at once share the one contract call, and each can read the refusal.
+  const responses=await Promise.all([accountResponse(account,{operation:'current_pages'},refused.fetchImpl),accountResponse(account,{operation:'reading_history'},refused.fetchImpl)]);
+  for(const response of responses){assert.equal(response.status,401);assert.deepEqual(await response.json(),{error:'unauthorized'});}
   assert.deepEqual(refused.calls.map(c=>c.operation),['contract']);
   const restored=server(memoir);
   assert.equal((await accountResponse(account,{operation:'current_pages'},restored.fetchImpl)).status,200);

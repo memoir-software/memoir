@@ -10,20 +10,23 @@ interface AccountRoute { endpoint:string; token:string; placement?:UnitLifecycle
  * proves nothing to a stranger's endpoint, since the token travels with the
  * contract request; it catches an address that now serves another memoir. Only
  * a placement proves the endpoint before the token leaves. */
-const pins=new WeakMap<object,Promise<Response|undefined>>();
+const pins=new WeakMap<object,Promise<(()=>Response)|undefined>>();
 const pinFailure=()=>Object.assign(Error('connection_identity'),{code:'connection_identity'});
-async function contractIdentity(account:AccountRoute,fetchImpl:typeof fetch,signal?:AbortSignal):Promise<Response|undefined> {
+async function contractIdentity(account:AccountRoute,fetchImpl:typeof fetch,signal?:AbortSignal):Promise<(()=>Response)|undefined> {
   const response=await fetchImpl(account.endpoint,{
     method:'POST', redirect:'error', signal,
     headers:{'content-type':'application/json',authorization:`Bearer ${account.token}`},
     body:JSON.stringify({operation:'contract'}),
   });
-  // An endpoint that refuses the contract gives its refusal to the caller, whose request is not sent.
-  if(!response.ok||!response.body)return response;
-  const reader=response.body.getReader(),chunks:Uint8Array[]=[];let size=0;
-  for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>4*1024*1024){await reader.cancel();throw pinFailure();}chunks.push(part.value);}
+  const chunks:Uint8Array[]=[];let size=0;
+  if(response.body){const reader=response.body.getReader();
+    for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>4*1024*1024){await reader.cancel();throw pinFailure();}chunks.push(part.value);}}
+  const text=Buffer.concat(chunks).toString('utf8');
+  // An endpoint that refuses the contract gives its refusal to each caller, whose request is not sent.
+  if(!response.ok){const {status,statusText}=response,type=response.headers.get('content-type');
+    return ()=>new Response(text,{status,statusText,headers:type?{'content-type':type}:{}});}
   let identity:unknown;
-  try{identity=JSON.parse(Buffer.concat(chunks).toString('utf8'))?.result?.identity;}catch{}
+  try{identity=JSON.parse(text)?.result?.identity;}catch{}
   if(identity!==account.identity)throw pinFailure();
   return undefined;
 }
@@ -45,7 +48,7 @@ export async function accountResponse(account:AccountRoute, body:unknown, fetchI
       pin.then(refusal=>{if(refusal)pins.delete(account);},error=>{if(error?.code!=='connection_identity')pins.delete(account);});
     }
     const refusal=await pin;
-    if(refusal)return refusal;
+    if(refusal)return refusal();
   }
   if(signal?.aborted)throw new ConnectionTimeout();
   return fetchImpl(account.endpoint,{
