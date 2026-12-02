@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import type {Engine} from '../src/engine/core.ts';
 import {digest} from '../src/store.ts';
 import {proseLength} from '../src/pages.ts';
+import {STAGE_PAGE_UNAVAILABLE} from '../src/refusals.ts';
 import {fixtureEditor} from '../tools/fixture-editor.ts';
 import {ruleDocument} from '../src/editorial-rule-document.ts';
 import {setupUnit,prepare,worker,start,markdown,key,checks,followReads,prepareDrafts} from './snapshot-fixture.ts';
@@ -336,16 +337,46 @@ test('a mechanical rename: an approval is accepted without the calls listed only
  }finally{e.close();}
 });
 
-test('a stage the context may no longer read is refused as before, and no list names its pages',()=>{
+test('a stage the context may no longer read: the packet and its pages are refused, and the verdict says a page is unavailable without naming one',()=>{
  const f=stage(chain,['Lamp']),{e,m,v,r,ids}=f;try{
   e.reviewStage(v.token);const allowed=e.allowed.bind(e);let blocked=true;
   e.allowed=(s,memoir,available)=>!(blocked&&s.id===v.session&&memoir===m.memoir)&&allowed(s,memoir,available);
   assert.equal(refusal(()=>e.reviewStage(v.token)).code,'unavailable_preparation');
   assert.equal(refusal(()=>e.reviewPage(v.token,'old',ids.Lamp)).code,'unavailable');
   const verdict=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));
-  assert.equal(verdict.code,'review_pages_unread');assert.deepEqual(verdict.reads,[]);assert.equal('nextRead' in verdict,false);
-  assert.equal(JSON.stringify(verdict).includes(ids.Lamp),false);
+  assert.equal(verdict.code,'review_pages_unread');assert.equal(verdict.message,STAGE_PAGE_UNAVAILABLE);
+  assert.deepEqual(verdict.reads,[]);assert.equal('nextRead' in verdict,false);
+  assert.doesNotMatch(JSON.stringify(verdict),new RegExp(`${ids.Lamp}|"Lamp"`));
   blocked=false;assert.equal(e.reviewStage(v.token).reads.length,7);
+ }finally{e.close();}
+});
+
+/** No fixture stage spans two memoirs, so the frozen versions present one of
+ * their pages as another memoir's, which no context here may read. */
+function seal(e:Engine,page:string){
+ const delivery=(e as any).reviewDelivery,snapshot=delivery.snapshot.bind(delivery),wrapped=new WeakSet<object>();let sealed=true;
+ delivery.snapshot=(...a:unknown[])=>{const held=snapshot(...a);
+  if(!wrapped.has(held)){wrapped.add(held);const get=held.get.bind(held);held.get=(id:string)=>{const p=get(id);return p&&sealed&&id===page?{...p,memoir:'elsewhere'}:p;};}
+  return held;};
+ return ()=>{sealed=false;};
+}
+test('one comparison page the context may not read: the verdict says so, names no page and carries the reads that remain; with access, reads ends in an accepted approval',()=>{
+ const f=stage(branches,['Wrench','Lamp']),{e,v,r,ids}=f;try{
+  e.reviewStage(v.token);const unseal=seal(e,ids.Lamp),unnamed=new RegExp(`${ids.Lamp}|"Lamp"`);
+  assert.equal(refusal(()=>e.reviewPage(v.token,'old',ids.Lamp)).code,'unavailable');
+  const first=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));
+  assert.equal(first.code,'review_pages_unread');assert.equal(first.message,STAGE_PAGE_UNAVAILABLE);assert.doesNotMatch(JSON.stringify(first),unnamed);
+  assert.deepEqual(f.calls(first.reads),['old Index','old Tools','old Wrench','proposed Wrench']);
+  assert.deepEqual(first.nextRead.arguments,{version:'old',page:ids.Index});
+  for(const {version,page} of first.reads)assert.equal(e.reviewPage(v.token,version,page).status,'delivered');
+  // Everything this context can read is read: an approval is still not acceptable, and no list is left to follow.
+  const second=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));
+  assert.equal(second.code,'review_pages_unread');assert.equal(second.message,STAGE_PAGE_UNAVAILABLE);assert.doesNotMatch(JSON.stringify(second),unnamed);
+  assert.deepEqual(second.reads,[]);assert.equal('nextRead' in second,false);
+  unseal();
+  assert.deepEqual(f.calls(e.reviewStage(v.token).reads),['old Lamps','old Lamp','proposed Lamp']);
+  assert.equal(followReads(e,v.token).length,3);
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
  }finally{e.close();}
 });
 

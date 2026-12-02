@@ -38,7 +38,7 @@ import {paragraphChanges,paragraphCounts,changedParagraphsLimit,requestedParagra
 import {Store,row,id,digest,fail,MemoirError,PublishedIntegrityError,type RecordRow} from '../store.ts';
 import {resolveHandle,handleFor} from '../handles.ts';
 import {storeSnapshot} from '../review-snapshots.ts';
-import {NEW_PAGE_LIMIT,NEW_PAGE_RULE} from '../refusals.ts';
+import {NEW_PAGE_LIMIT,NEW_PAGE_RULE,STAGE_PAGE_UNAVAILABLE} from '../refusals.ts';
 import {parsePage,validateNarrative,narrativeOpening,NARRATIVE_MINIMUM,pageName,renderPage,applyPassageEdits,stripDefinitions,citations,storedCitations,deliveredCitations,proseLength,contentRevision,sameText,refreshLinkNames,linkPassages,type Page} from '../pages.ts';
 import {Contexts} from './contexts.ts';
 import {Branch,PageGraph} from './page-graph.ts';
@@ -3142,10 +3142,12 @@ export class Engine {
         // existing dependency/delta gate still refuses that stale approval.
       }
       // An approval needs every comparison page delivered whole in this
-      // context: the refusal carries the calls still owed, in order.
+      // context: the refusal carries the calls still owed, in order. A page
+      // this context may not read is said plainly and never named.
       const owed=approved?this.reviewDelivery.settle(s,r):undefined;
       if(owed&&!(owed.complete&&!owed.unread))fail('review_pages_unread',{reads:owed.reads,
-        ...(owed.reads.length?{nextRead:{operation:'review_page',arguments:{version:owed.reads[0].version,page:owed.reads[0].page}}}:{})});
+        ...(owed.reads.length?{nextRead:{operation:'review_page',arguments:{version:owed.reads[0].version,page:owed.reads[0].page}}}:{}),
+        ...(owed.complete?{}:{message:STAGE_PAGE_UNAVAILABLE})});
 
       for(const text of [findings.original,findings.preservation,findings.connections])nonempty(text);
       this.store.put(row('verdict',`verdict:${t.id}:${r.id}`,s.memoir,{review:r.id,approved,findings,session:s.id},s.actor,t.id));

@@ -26,6 +26,10 @@ export const supportRule=`Nothing was added. A contribution says what it rests o
  * rule as writers read it in draft_write and the review refusal. */
 export const NEW_PAGE_LIMIT=4000;
 export const NEW_PAGE_RULE=`A new page holds at most ${NEW_PAGE_LIMIT.toLocaleString('en-US')} prose characters. Split its content by subject across linked pages; never make sentences denser to fit.`;
+/** review_pages_unread when a comparison page of the stage is outside the
+ * reviewer's access: no reading there makes an approval acceptable. Like
+ * unavailable_preparation, it never names the page. */
+export const STAGE_PAGE_UNAVAILABLE='A page of this stage is not available to this context, so an approval cannot be accepted. Memoir does not show the page. reads lists the calls this context can still make; they cannot complete the comparison. Give a negative verdict if what you read calls for one; otherwise finish as unable and name what remains unchecked.';
 /** The other half of the size policy, for memory and report scribes in
  * draft_write (#809). Reorganization keeps its own existing-page goal; the
  * reorganization trigger is deliberately not theirs to think about. */
