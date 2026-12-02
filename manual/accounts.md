@@ -14,7 +14,9 @@ Credentials for different memoirs are independent. An assistant can bundle a per
 
 A connector that cannot send a static bearer header signs in through a small
 page of the Memoir MCP client where the person pastes an existing connection
-token once. OAuth access and refresh tokens grant exactly what that connection
+token once. Because any host may register and send a person there, the page
+always tells them to continue only a connection they started themselves.
+OAuth access and refresh tokens grant exactly what that connection
 token grants. A server offers no such page: its one command surface accepts
 its memoir credentials as bearer tokens. The Memoir MCP client accepts
 a token for one privately configured bundle of endpoint-bound credentials and
