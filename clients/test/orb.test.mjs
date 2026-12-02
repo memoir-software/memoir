@@ -86,8 +86,18 @@ test('the independent Orb package uses only selected accounts and verifies each 
   await assert.rejects(stat(join(directory, 'new.html')), {code: 'ENOENT'});
   assert.equal(await readFile(join(directory, 'snapshot.html'), 'utf8'), snapshot);
   calls.length = 0;
+  // A new memoir has no placement signing key: its account names the memoir without a
+  // placement. That name is a pin. Nothing is proved before the token leaves, and the
+  // memoir that answers the contract must be the one named before anything is asked of it.
   await privateJSON('accounts.json', {connections: [{name:'workshop', endpoint, token:member.token, identity:unit.memoir}]});
-  await assert.rejects(run('missing-proof.html'));
-  assert.deepEqual(calls, []);
-  await assert.rejects(stat(join(directory, 'missing-proof.html')), {code:'ENOENT'});
+  await run('pinned.html');
+  assert.equal(calls.filter(call => call.operation === 'unit_placement_proof').length, 0);
+  assert.equal(calls[0].operation, 'contract');
+  assert.ok(calls.some(call => call.operation === 'current_pages'));
+  assert.ok((await readFile(join(directory, 'pinned.html'), 'utf8')).includes('Fictional workshop'));
+  calls.length = 0;
+  await privateJSON('accounts.json', {connections: [{name:'workshop', endpoint, token:member.token, identity:'m_'+'0'.repeat(32)}]});
+  await assert.rejects(run('another-memoir.html'));
+  assert.deepEqual(calls.map(call => call.operation), ['contract']);
+  await assert.rejects(stat(join(directory, 'another-memoir.html')), {code:'ENOENT'});
 });

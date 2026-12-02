@@ -61,6 +61,34 @@ console.log(JSON.stringify([...loadConnection(process.argv[1]).routes.keys()]));
             self.assertEqual(json.loads(result), ["south"])
             self.assertEqual(installer.read(legacy), {"connections": accounts})
 
+    def test_a_new_memoirs_connection_is_accepted_and_a_bad_account_refused_before_activation(self):
+        # unit-create returns exactly these fields for a new memoir: an identity and,
+        # since a new memoir has no placement signing key, no placement.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            node = shutil.which("node")
+            connection = root / "client.json"
+            account = {"name": "my-memoir", "endpoint": "http://127.0.0.1:4319/v1/commands",
+                       "token": "fictional-owner-token", "identity": "m_" + "0" * 32, "startup": True}
+            installer.record(connection, {"connections": [account]})
+            paths, signins = installer.independent_settings(root, ROOT, node, connection, None)
+            self.assertEqual(signins, [account])
+            query = """import {selectedAccounts} from './src/client-accounts.ts';
+import {readPrivateConfiguration} from './src/private-configuration.ts';
+import {loadConnection} from './clients/common/accounts.mjs';
+const [menu, atlas] = process.argv.slice(1);
+console.log(JSON.stringify([selectedAccounts(readPrivateConfiguration(menu), menu), [...loadConnection(atlas).routes]]));"""
+            selected, routes = json.loads(subprocess.check_output(
+                [node, "--input-type=module", "-e", query, paths["menu"], paths["atlas"]], cwd=ROOT))
+            pinned = {k: account[k] for k in ("endpoint", "token", "identity")}
+            self.assertEqual(selected, [{"name": "my-memoir", **pinned}])
+            self.assertEqual(routes, [["my-memoir", pinned]])
+
+            # What only the shared format refuses stops the installer, with words about the file.
+            installer.record(connection, {"connections": [{**account, "endpoint": "http://127.0.0.1:4319/mcp"}]})
+            with self.assertRaisesRegex(ValueError, "cannot use the accounts in " + str(connection)):
+                installer.independent_settings(root, ROOT, node, connection, None)
+
     def test_application_links_withdraw_only_the_installers_own_menu_entry(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp).resolve()
