@@ -199,7 +199,7 @@ test('only outside readers are taught the sizes a withheld read shows, with no o
  for(const context of ['external','owner']){
   const body=systemBody(reading.body,reading.views,context);
   // The sizes inform and do not invite skipping, and reading stays one page per call.
-  assert.match(body,/Missing or changed preparation is listed without bodies, each page with its size, and with the total still to deliver; `find` shows the same total for each match\. The sizes say what is coming, not whether to go on: those pages are the context this memoir puts before the page, often what you did not know to look for, and usually small beside what the task itself will have you read\. Read them individually, in the order listed, then request the target again; after each page you can reconsider what to open next\./,context);
+  assert.match(body,/Missing or changed preparation is listed without bodies, each page with its size, and with the total still to deliver; `find` shows the same total for each match\. The sizes say what is coming, not whether to go on\. Do not let a total turn you away from a page you set out to open: those pages are the context this memoir puts before the page, often what you did not know to look for, and even a long chain is usually small beside what the task itself will have you read\. Read them individually, in the order listed, then request the target again; after each page you can reconsider what to open next\./,context);
   assert.doesNotMatch(body,/read_with_preparation|before you commit|costs nothing/,context);
   assert.equal(body.includes(authored),false,context);
  }

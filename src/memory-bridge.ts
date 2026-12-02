@@ -244,7 +244,7 @@ export class MemoryBridge {
     if(['source_locate','source_passage','source_read'].includes(name))return {...result,origin:undefined};
     if(name==='read'&&result.status==='withheld'){
       // Each missing page keeps its size and the page it prepares, and the
-      // result its total, so the reader can weigh the read before making it.
+      // result its total, so the reader sees what is still to come.
       const missing=result.missing.map((p:any)=>({...located(p.id),proseCharacters:p.proseCharacters,
         ...(p.because?{because:{relation:p.because.relation,of:page(p.because.of)}}:{}),...(p.changed?{changed:true}:{})}));
       return {status:'withheld',missing,remainingDelivery:result.remainingDelivery,...(missing.length?{nextRead:{operation:'read',arguments:located(result.missing[0].id)}}:{})};
