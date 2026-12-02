@@ -30,7 +30,7 @@ export const connectorTool={...contextTool,
 /** The system page that teaches each command beyond its catalog line in
  * `commands`. Tests require every bridge command here and on both pages. */
 export const commandTeaching:Record<string,string>={
-  startup:'commands',status:'commands',read:'external',read_with_preparation:'commands',preparation:'commands',find:'external',help:'commands',
+  startup:'commands',status:'commands',read:'external',preparation:'commands',find:'external',help:'commands',
   contribute:'report-help',message:'owner-management',feedback:'testing',source:'source-help',unsent:'unsent',send:'unsent',wait:'unsent',sent:'unsent',
   failure_notices:'recovery',
   archives:'history-versions',source_locate:'evidence-help',source_passage:'evidence-help',source_reference:'evidence-help',source_read:'evidence-help',source_read_part:'evidence-help',passage_history:'history-versions',page_history:'history-versions',history_read:'history-detail',publication_read:'history-detail',task_inspect:'work-evidence',task_history:'work-evidence',task_history_event:'work-evidence',

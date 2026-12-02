@@ -184,7 +184,7 @@ test('every result an AI receives names pages and memoirs, never by internal ID,
     assert.deepEqual((await outside('archives')).archives,[]);
     assert.equal((await outside('read',{page:shipping})).error,'page_name_required');
     const readOutside=async(page:string):Promise<any>=>{let r=await outside('read',{page});if(r.missing){for(const p of r.missing)await readOutside(p.page);r=await outside('read',{page});}return r;};
-    await readOutside('shipping');await outside('read',{page:'shipping',document:'editorial-rules'});await outside('preparation',{page:'shipping'});await outside('read_with_preparation',{page:'shipping'});await outside('find',{query:'Fridays'});
+    await readOutside('shipping');await outside('read',{page:'shipping',document:'editorial-rules'});await outside('preparation',{page:'shipping'});await outside('find',{query:'Fridays'});
     const revisions=(await outside('page_history',{page:'shipping'})).revisions;
     await outside('history_read',{page:'shipping',snapshot:revisions[0].revision});await outside('passage_history',{page:'shipping',quote:'Shipping'});
     await outside('publication_read',{publication:revisions[0].publication});

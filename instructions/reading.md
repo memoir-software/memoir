@@ -5,7 +5,7 @@ requires: ["purpose"]
 views:
   - readers: [external]
     replace: "Missing or changed preparation is listed without bodies; read those pages individually, then request the target again."
-    with: "Asking for a page costs nothing when its preparation is missing: `read` then lists the missing pages without bodies, with each page's size and the total still to deliver, and `find` shows the same total for each match. Look at that total before you commit to a page. Then read those pages individually and request the target again: one page at a time is the default, because after each page you can reconsider what to open next. Once you have seen the total and want the page whatever its parents say, `read_with_preparation({memoir,page})` delivers its unread required pages in order, then the page, in one result."
+    with: "Missing or changed preparation is listed without bodies, each page with its size, and with the total still to deliver; `find` shows the same total for each match. The sizes say what is coming, not whether to go on. Do not let a total turn you away from a page you set out to open: those pages are the context this memoir puts before the page, often what you did not know to look for, and even a long chain is usually small beside what the task itself will have you read. Read them individually, in the order listed, then request the target again; after each page you can reconsider what to open next."
 ---
 # Read prepared memory
 

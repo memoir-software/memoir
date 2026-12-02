@@ -59,8 +59,8 @@ Preserve the existing SSH allowance.
    (`-n` preserves an existing backup on repeat setup).
    Install it with `sudo install -o root -g root -m 644 /tmp/memoir-Caddyfile /etc/caddy/Caddyfile`.
    Run `sudo systemctl enable --now caddy` and `sudo systemctl reload caddy`.
-5. Inspect `sudo ufw status verbose`. On this development host it already
-   denies incoming traffic and allows SSH. Preserve SSH and add only
+5. Inspect `sudo ufw status verbose`. Where it already denies incoming
+   traffic and allows SSH, preserve SSH and add only
    `sudo ufw allow 80/tcp` and `sudo ufw allow 443/tcp`. If a provider firewall
    also applies, its rules need the same ports. Do not expose the loopback ports.
 6. From outside the server, require normal certificate verification:
@@ -180,7 +180,7 @@ distinguish failed dialing from uncertain effects after connection.
 Run the fictional drill on the server, using the installed Caddy binary and
 the release deployed in step 2:
 from the deployed release directory, for example
-`/opt/memoir/d459-runtime/node tools/caddy-restart-drill.ts /usr/bin/caddy`. The drill takes about 47
+`/opt/memoir/runtime/node tools/caddy-restart-drill.ts /usr/bin/caddy`. The drill takes about 47
 seconds, uses temporary loopback listeners and an isolated Caddy home, and never
 opens live memory. It checks path isolation, the rewrite of `/m/workshop/v1/commands`
 to the reader's `/v1/commands`, sanitizing the peer header, exact

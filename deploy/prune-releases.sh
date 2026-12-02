@@ -39,4 +39,4 @@ list | tail -n +6 | while read -r old; do
   if named "$names" "$r" || named "$names" "$(cd "$r" && pwd -P)"; then continue; fi
   rm -rf "$r"
 done
-"$(dirname "$0")/prune-deps.sh" "$releases" "$(dirname "$releases")/$($server && echo d459-deps || echo deps)"
+"$(dirname "$0")/prune-deps.sh" "$releases" "$(dirname "$releases")/deps"
