@@ -9,6 +9,7 @@ import {digest} from '../src/store.ts';
 import {proseLength} from '../src/pages.ts';
 import {STAGE_PAGE_UNAVAILABLE} from '../src/refusals.ts';
 import {fixtureEditor} from '../tools/fixture-editor.ts';
+import {workerTools} from '../src/runner.ts';
 import {ruleDocument} from '../src/editorial-rule-document.ts';
 import {setupUnit,prepare,worker,start,markdown,key,checks,followReads,prepareDrafts} from './snapshot-fixture.ts';
 
@@ -32,7 +33,7 @@ function build(tree:[string,string][]){
  e.publish(seed.token,e.review(seed.token,'Retain the workshop account','Keep each scope on its own canonical path.',[],key()).token,key());
  e.tasks.finish(seed.token,'success','Saved the fictional tree.',key());
  const title=(id:string)=>Object.keys(ids).find(t=>ids[t]===id)!;
- return {...f,ids,title,calls:(reads:{version:Version;page:string}[])=>reads.map(x=>`${x.version} ${title(x.page)}`)};
+ return {...f,ids,title,calls:(reads:{version:Version;id:string}[])=>reads.map(x=>`${x.version} ${title(x.id)}`)};
 }
 function editor(e:Engine,memoir:string){
  const w=start(e,fixtureEditor(e,memoir,'Clarify the fictional observation.').task);
@@ -81,7 +82,7 @@ for(const scope of ['structural','rules'] as const)test(`${scope} review: reads 
   for(const field of removed)assert.equal(field in packet,false,field);
   assert.deepEqual(f.calls(packet.reads),['old Index','old Sessions','old Autumn','old Bench','old Inspection','old Lamp','proposed Lamp']);
   // Each entry says why it is owed, with the size to plan by; a shared ancestor is listed once.
-  assert.deepEqual(packet.reads[0],{version:'old',page:ids.Index,title:'Index',proseCharacters:proseLength(e.page(ids.Index).body),because:{relation:'parent',of:ids.Sessions,ofTitle:'Sessions'}});
+  assert.deepEqual(packet.reads[0],{version:'old',id:ids.Index,page:'index',title:'Index',proseCharacters:proseLength(e.page(ids.Index).body),because:{relation:'parent',of:'sessions',ofTitle:'Sessions'}});
   assert.deepEqual(packet.reads.slice(-2).map(x=>x.because),[{relation:'comparison'},{relation:'comparison'}]);
   // Before the reads, the verdict's refusal carries the same list.
   const early=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));
@@ -106,7 +107,7 @@ test('a changed parent and its deeper changed child: the proposed parent is list
   const results=followReads(e,v.token);assert.equal(results.length,8);
   assert.deepEqual(results.at(-1)!.creditedPreparation?.map(p=>f.title(p.id)),['Bench','Inspection']);
   assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
-  assert.equal(ids.Autumn,packet.reads[6].page);
+  assert.equal(ids.Autumn,packet.reads[6].id);
  }finally{e.close();}
 });
 
@@ -114,7 +115,7 @@ test('a rules review lists a changed parent that is not compared, with the page 
  const f=stage(chain,['Autumn','Lamp'],'rules'),{e,v,r,ids}=f;try{
   const packet=e.reviewStage(v.token);assert.deepEqual(packet.proposed.map(p=>p.id),[ids.Lamp]);
   assert.deepEqual(f.calls(packet.reads),['old Index','old Sessions','old Autumn','old Bench','old Inspection','old Lamp','proposed Autumn','proposed Lamp']);
-  assert.deepEqual(packet.reads[6].because,{relation:'parent',of:ids.Bench,ofTitle:'Bench'});
+  assert.deepEqual(packet.reads[6].because,{relation:'parent',of:'bench',ofTitle:'Bench'});
   assert.equal(followReads(e,v.token).length,8);
   assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
  }finally{e.close();}
@@ -133,8 +134,8 @@ test('the verdict refusal lists the reads that remain, and its nextRead is deliv
   for(const {version,page} of e.reviewStage(v.token).reads.slice(0,4))assert.equal(e.reviewPage(v.token,version,page).status,'delivered');
   const refused=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));assert.equal(refused.code,'review_pages_unread');
   assert.deepEqual(f.calls(refused.reads),['old Lamps','old Lamp','proposed Lamp']);
-  assert.deepEqual(refused.reads[0].because,{relation:'parent',of:ids.Lamp,ofTitle:'Lamp'});
-  assert.deepEqual(refused.nextRead.arguments,{version:'old',page:ids.Lamps});
+  assert.deepEqual(refused.reads[0].because,{relation:'parent',of:'lamp',ofTitle:'Lamp'});
+  assert.deepEqual(refused.nextRead.arguments,{version:'old',page:'lamps'});
   assert.equal(e.reviewPage(v.token,refused.nextRead.arguments.version,refused.nextRead.arguments.page).status,'delivered');
   // A refused approval credits nothing: the list is what it was, less the call just made.
   assert.deepEqual(f.calls(e.reviewStage(v.token).reads),['old Lamp','proposed Lamp']);
@@ -172,7 +173,7 @@ test('a dependency recheck lists the one changed ancestor: what it prepares was 
   const next=e.review(w.token,...intent,[],key());assert.deepEqual(next.reviewers,r.reviewers);
   const packet=e.reviewStage(v.token);assert.ok(packet.dependencyDelta);
   assert.deepEqual(f.calls(packet.reads),['old Index']);
-  assert.deepEqual(packet.reads[0].because,{relation:'parent',of:ids.Tools,ofTitle:'Tools'});
+  assert.deepEqual(packet.reads[0].because,{relation:'parent',of:'tools',ofTitle:'Tools'});
   assert.equal(followReads(e,v.token).length,1);
   assert.equal(e.reviewVerdict(v.token,next.token,true,checks,key()).status,'awaiting_completion');
  }finally{e.close();}
@@ -251,11 +252,42 @@ function approve(f:ReturnType<typeof drafted>,calls:string[]){
  return packet;
 }
 
+/** A new page under an existing parent, which now introduces it. */
+const added=()=>drafted(branches,({e,ids},token)=>{
+ protect(e,token,[ids.Tools]);ids.Note=e.draft(token,null,markdown('Note',account('Note')),key()).page;
+ e.draft(token,ids.Tools,markdown('Tools',e.page(ids.Tools).body+link(ids.Note,'Note')),key());prepareDrafts(e,token);
+});
+/** A new page under a new parent, which the index now introduces. */
+const nested=()=>drafted(branches,({e,m,ids},token)=>{
+ protect(e,token,[m.index]);ids.Note=e.draft(token,null,markdown('Note',account('Note')),key()).page;
+ ids.Shelf=e.draft(token,null,markdown('Shelf',account('Shelf')+link(ids.Note,'Note')),key()).page;
+ e.draft(token,m.index,markdown('Index',e.page(m.index).body+link(ids.Shelf,'Shelf')),key());prepareDrafts(e,token);
+});
+/** Lamp is retired and its account kept in its parent. */
+const retiring=()=>drafted(branches,({e,ids},token)=>{
+ protect(e,token,[ids.Lamps,ids.Lamp]);
+ e.draft(token,ids.Lamps,markdown('Lamps',account('Lamps')+'\n\n'+account('Lamp')),key());
+ e.prepareEdit(token,ids.Lamp);e.retirePage(token,ids.Lamp,key());for(const p of [ids.Lamps,ids.Lamp])e.prepareEdit(token,p);
+});
+/** Lamp moves from Lamps to Tools. */
+const moving=()=>drafted(branches,({e,ids},token)=>{
+ for(const p of [ids.Lamps,ids.Tools,ids.Lamp,ids.Wrench]){prepare(e,token,p);e.prepareEdit(token,p);}
+ e.reorganizationProtect(token,[ids.Lamps,ids.Tools,ids.Lamp],false,key());
+ e.prepareEdit(token,ids.Lamps);e.draft(token,ids.Lamps,markdown('Lamps',account('Lamps')+'\n\nThe lamp detail now sits with the tools.'),key());
+ e.prepareEdit(token,ids.Tools);e.draft(token,ids.Tools,markdown('Tools',e.page(ids.Tools).body+link(ids.Lamp,'Lamp')),key());
+ prepareDrafts(e,token);for(const p of [ids.Lamps,ids.Tools,ids.Lamp])e.prepareEdit(token,p);
+});
+/** Travel is renamed: Index and Other keep their revision, and their links read otherwise. */
+const renamed=()=>drafted([['Travel','Index'],['Other','Index']],({e,m,ids},token)=>{
+ const add=worker(e,m.memoir);prepare(e,add.token,ids.Other);e.prepareEdit(add.token,ids.Other);
+ e.draft(add.token,ids.Other,markdown('Other',e.page(ids.Other).body+'\n\n→ [[travel]] explains bookings.'),key());e.prepareEdit(add.token,ids.Other);
+ e.publish(add.token,e.review(add.token,'Point to travel','Add a route.',[],key()).token,key());e.tasks.finish(add.token,'success','Saved the route.',key());
+ const pages=[ids.Index,ids.Travel,ids.Other];protect(e,token,pages);e.renamePage(token,ids.Travel,'Journeys',key());
+ for(const p of pages){e.draftRead(token,p);e.prepareEdit(token,p);}
+},['Rename travel','The subject is better described as journeys.']);
+
 test('a new page under an existing parent: the parent is listed old then proposed, before the page it now introduces',()=>{
- const f=drafted(branches,({e,ids},token)=>{
-  protect(e,token,[ids.Tools]);ids.Note=e.draft(token,null,markdown('Note',account('Note')),key()).page;
-  e.draft(token,ids.Tools,markdown('Tools',e.page(ids.Tools).body+link(ids.Note,'Note')),key());prepareDrafts(e,token);
- });try{
+ const f=added();try{
   const packet=approve(f,['proposed Index','old Tools','proposed Tools','proposed Note']);
   assert.deepEqual(packet.old.map(p=>f.title(p.id)),['Tools']);
   assert.deepEqual(packet.reads.map(x=>x.because.relation),['parent','comparison','comparison','comparison']);
@@ -263,71 +295,77 @@ test('a new page under an existing parent: the parent is listed old then propose
 });
 
 test('a new page under a new parent: each changed ancestor keeps old before proposed, though the new pages are listed first',()=>{
- const f=drafted(branches,({e,m,ids},token)=>{
-  protect(e,token,[m.index]);ids.Note=e.draft(token,null,markdown('Note',account('Note')),key()).page;
-  ids.Shelf=e.draft(token,null,markdown('Shelf',account('Shelf')+link(ids.Note,'Note')),key()).page;
-  e.draft(token,m.index,markdown('Index',e.page(m.index).body+link(ids.Shelf,'Shelf')),key());prepareDrafts(e,token);
- });try{
+ const f=nested();try{
   const packet=approve(f,['old Index','proposed Index','proposed Shelf','proposed Note']);
   assert.deepEqual(packet.proposed.map(p=>f.title(p.id)).at(-1),'Index','The stage lists the changed parent last.');
  }finally{f.e.close();}
 });
 
 test('a retired page is listed in its old version only, after the old parent that introduced it',()=>{
- const f=drafted(branches,({e,ids},token)=>{
-  protect(e,token,[ids.Lamps,ids.Lamp]);
-  e.draft(token,ids.Lamps,markdown('Lamps',account('Lamps')+'\n\n'+account('Lamp')),key());
-  e.prepareEdit(token,ids.Lamp);e.retirePage(token,ids.Lamp,key());for(const p of [ids.Lamps,ids.Lamp])e.prepareEdit(token,p);
- });try{
+ const f=retiring();try{
   const packet=approve(f,['old Index','old Lamps','proposed Lamps','old Lamp']);
   assert.deepEqual(packet.retired.map((p:{id:string})=>f.title(p.id)),['Lamp']);
  }finally{f.e.close();}
 });
 
 test('a moved page is listed under its old parent and then under its new one',()=>{
- const f=drafted(branches,({e,ids},token)=>{
-  for(const p of [ids.Lamps,ids.Tools,ids.Lamp,ids.Wrench]){prepare(e,token,p);e.prepareEdit(token,p);}
-  e.reorganizationProtect(token,[ids.Lamps,ids.Tools,ids.Lamp],false,key());
-  e.prepareEdit(token,ids.Lamps);e.draft(token,ids.Lamps,markdown('Lamps',account('Lamps')+'\n\nThe lamp detail now sits with the tools.'),key());
-  e.prepareEdit(token,ids.Tools);e.draft(token,ids.Tools,markdown('Tools',e.page(ids.Tools).body+link(ids.Lamp,'Lamp')),key());
-  prepareDrafts(e,token);for(const p of [ids.Lamps,ids.Tools,ids.Lamp])e.prepareEdit(token,p);
- });try{
+ const f=moving();try{
   approve(f,['old Index','old Lamps','proposed Lamps','old Tools','proposed Tools','old Lamp','proposed Lamp']);
  }finally{f.e.close();}
 });
 
-/** Travel is renamed: Index and Other keep their revision, and their links read otherwise. */
-function renamed(){
- return drafted([['Travel','Index'],['Other','Index']],({e,m,ids},token)=>{
-  const add=worker(e,m.memoir);prepare(e,add.token,ids.Other);e.prepareEdit(add.token,ids.Other);
-  e.draft(add.token,ids.Other,markdown('Other',e.page(ids.Other).body+'\n\n→ [[travel]] explains bookings.'),key());e.prepareEdit(add.token,ids.Other);
-  e.publish(add.token,e.review(add.token,'Point to travel','Add a route.',[],key()).token,key());e.tasks.finish(add.token,'success','Saved the route.',key());
-  const pages=[ids.Index,ids.Travel,ids.Other];protect(e,token,pages);e.renamePage(token,ids.Travel,'Journeys',key());
-  for(const p of pages){e.draftRead(token,p);e.prepareEdit(token,p);}
- },['Rename travel','The subject is better described as journeys.']);
+/** The reviewer's own tools, as the runner offers them: each result and refusal as the reviewer is shown it. */
+function shown(e:Engine,token:string){
+ const tools=workerTools(e,token,'reviewer',undefined,undefined,true);
+ return async(name:string,args:Record<string,unknown>={}):Promise<any>=>{
+  const tool=tools.find(t=>t.name===name)!;
+  try{return JSON.parse(((await tool.execute(key(),tool.prepareArguments!(args) as any)).content[0] as any).text);}
+  catch(error){return JSON.parse((error as Error).message);}
+ };
 }
-const rewritten=['proposed Index','proposed Other'];
+type Shown={version:Version;page:string;title:string;because:unknown};
+/** Pass each entry of reads to review_page exactly as review_stage showed it,
+ * then approve. A stage can rename a page, so an entry names its page as its
+ * own version does; the refusal of an early approval shows the same entries. */
+async function followShown(f:ReturnType<typeof drafted>,entries:string[]){
+ const call=shown(f.e,f.v.token),packet=await call('review_stage'),reads:Shown[]=packet.reads,verdict={review:packet.review,approved:true,findings:checks};
+ assert.deepEqual(reads.map(x=>`${x.version} ${x.page}`),entries);assert.doesNotMatch(JSON.stringify(reads),/\bp_[0-9a-f]{32}\b/);
+ const early=await call('review_verdict',verdict);
+ assert.equal(early.error,'review_pages_unread');assert.deepEqual(early.reads,reads);
+ assert.deepEqual(early.nextRead,{operation:'review_page',arguments:{version:reads[0].version,page:reads[0].page}});
+ const results=[];
+ for(const {version,page,title} of reads){
+  const result=await call('review_page',{version,page});results.push(result);
+  assert.equal(result.status,'delivered',`${version} ${page}: ${result.error??result.status}`);
+  assert.equal(result.version,version);assert.match(result.markdown,new RegExp(`^# ${title}$`,'m'),`${version} ${page} delivers the page that version titles ${title}.`);
+ }
+ assert.deepEqual((await call('review_stage')).reads,[]);
+ assert.equal((await call('review_verdict',verdict)).status,'awaiting_completion');
+ return {reads,results};
+}
 
-test('a mechanical rename: reads names the proposed text of each page whose links it rewrote, and every call delivers that text',()=>{
- const f=renamed(),{e,v,r,ids}=f;try{
-  const packet=e.reviewStage(v.token),calls=f.calls(packet.reads);
-  assert.deepEqual(calls,['old Index','proposed Index','old Travel','proposed Travel','old Other','proposed Other']);
-  for(const call of rewritten)assert.deepEqual(packet.reads[calls.indexOf(call)].because,{relation:'comparison'},call);
-  // Before any read, the verdict refuses for the pages it waits for, with the packet's whole list.
-  const early=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));
-  assert.equal(early.code,'review_pages_unread');assert.deepEqual(early.reads,packet.reads);
-  const results=followReads(e,v.token);
-  for(const call of rewritten){const result=results[calls.indexOf(call)];
-   assert.equal(result.status,'delivered');if(result.status==='delivered')assert.match(result.markdown,/\[\[journeys\]\]/,call);}
-  assert.equal(e.reviewPage(v.token,'old',ids.Index).status,'delivered');
-  assert.deepEqual(e.reviewStage(v.token).reads,[]);
-  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
- }finally{e.close();}
+test('a mechanical rename: reads names the proposed text of each page whose links it rewrote, and each entry, passed as the reviewer is shown it, delivers that text',async()=>{
+ const f=renamed();try{
+  // The renamed page is named as each version names it: its published name selects nothing in the proposed version.
+  const {reads,results}=await followShown(f,['old index','proposed index','old travel','proposed journeys','old other','proposed other']);
+  assert.deepEqual(reads.map(x=>x.title),['Index','Index','Travel','Journeys','Other','Other']);
+  // Proposed Index and Other keep their revision; they are listed for the links the rename rewrote.
+  for(const at of [1,5]){assert.deepEqual(reads[at].because,{relation:'comparison'});assert.match(results[at].markdown,/\[\[journeys\]\]/);assert.match(results[at-1].markdown,/\[\[travel\]\]/);}
+ }finally{f.e.close();}
+});
+
+test('as the reviewer is shown them, reads and the refusal\'s nextRead reach each page in its version: new pages, a retired page and a moved page',async()=>{
+ for(const [make,entries] of [
+  [added,['proposed index','old tools','proposed tools','proposed note']],
+  [nested,['old index','proposed index','proposed shelf','proposed note']],
+  [retiring,['old index','old lamps','proposed lamps','old lamp']],
+  [moving,['old index','old lamps','proposed lamps','old tools','proposed tools','old lamp','proposed lamp']],
+ ] as const){const f=make();try{await followShown(f,[...entries]);}finally{f.e.close();}}
 });
 
 test('a mechanical rename: an approval is accepted without the calls listed only for their text, since credit goes by revision',()=>{
  const f=renamed(),{e,v,r}=f;try{
-  const reads=e.reviewStage(v.token).reads,waited=reads.filter((x,i)=>!rewritten.includes(f.calls(reads)[i]));
+  const reads=e.reviewStage(v.token).reads,waited=reads.filter((x,i)=>!['proposed Index','proposed Other'].includes(f.calls(reads)[i]));
   assert.equal(waited.length,reads.length-2);
   for(const {version,page} of waited)assert.equal(e.reviewPage(v.token,version,page).status,'delivered');
   // Proposed Index was credited as preparation of the renamed page below it; proposed Other still lacks its text.
@@ -367,7 +405,7 @@ test('one comparison page the context may not read: the verdict says so, names n
   const first=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));
   assert.equal(first.code,'review_pages_unread');assert.equal(first.message,STAGE_PAGE_UNAVAILABLE);assert.doesNotMatch(JSON.stringify(first),unnamed);
   assert.deepEqual(f.calls(first.reads),['old Index','old Tools','old Wrench','proposed Wrench']);
-  assert.deepEqual(first.nextRead.arguments,{version:'old',page:ids.Index});
+  assert.deepEqual(first.nextRead.arguments,{version:'old',page:'index'});
   for(const {version,page} of first.reads)assert.equal(e.reviewPage(v.token,version,page).status,'delivered');
   // Everything this context can read is read: an approval is still not acceptable, and no list is left to follow.
   const second=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));

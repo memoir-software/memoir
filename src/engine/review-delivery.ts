@@ -13,8 +13,11 @@ import type {Companions} from '../companions.ts';
 import type {Context,Task} from './core.ts';
 
 type ReviewVersion='old'|'proposed';
-/** One review_page call a reviewer context still owes for its stage, and why. */
-export interface OwedRead {version:ReviewVersion;page:string;title:string;proseCharacters:number;
+/** One review_page call a reviewer context still owes for its stage, and why.
+ * `page` and `because.of` are spelled as that version names the page, which is
+ * what review_page takes: a stage can rename a page, and the published name
+ * then selects nothing in the proposed version. */
+export interface OwedRead {version:ReviewVersion;id:string;page:string;title:string;proseCharacters:number;
   because:{relation:'comparison'}|{relation:string;of:string;ofTitle:string}}
 interface ReviewDeliveryDependencies {
   store:Store;
@@ -152,12 +155,13 @@ export class ReviewDelivery {
   owed(s:RecordRow<Context>,r:RecordRow,l=this.ledger(s,r)) {
     const {ids,targets,readable}=this.compared(s,r,l),reads:OwedRead[]=[];let unread=0;
     const old=new Map(readable.flatMap(t=>t.version==='old'?[[t.page.id,t.page] as const]:[]));
+    const spelled=(version:ReviewVersion,page:string)=>this.dependencies.pageSpelling(s.memoir,page,l.graph(version));
     const because=(version:ReviewVersion,p:Page,path:Page[]):OwedRead['because']=>{
       if(ids[version].has(p.id))return {relation:'comparison'};
       // Any other page of a path is there as the parent or a required page of a later one.
       const reason=this.dependencies.reasons([{id:p.id}],path)[0].because;
       if(!reason)throw Error(`Stage preparation ${p.id} prepares no page of its path.`);
-      return reason;
+      return {...reason,of:spelled(version,reason.of)};
     };
     const walk=(version:ReviewVersion,target:string)=>{
       const path=l.preparation(version,target);
@@ -171,7 +175,7 @@ export class ReviewDelivery {
         const call=now.needs==='read'||now.text;
         l.place(version,p,call);
         if(now.needs==='read')unread++;
-        if(call)reads.push({version,page:p.id,title:p.title,proseCharacters:proseLength(p.body),because:because(version,p,path)});
+        if(call)reads.push({version,id:p.id,page:spelled(version,p.id),title:p.title,proseCharacters:proseLength(p.body),because:because(version,p,path)});
       }
     };
     for(const {version,page} of readable)if(!l.credited(version,page))walk(version,page.id);

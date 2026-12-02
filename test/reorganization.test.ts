@@ -432,7 +432,7 @@ test('intact correction rounds retain reviewer identity, feedback and exact cred
   assert.throws(()=>e.reviewVerdict(v.token,second.token,true,checks,key()),{code:'stage_not_delivered'});
   const revised=e.reviewStage(v.token);assert.equal(revised.reviewRound,2);assert.equal(revised.lastReview,true);
   assert.equal(revised.previousReview,first.token);assert.deepEqual(revised.previousFindings,checks);assert.equal(revised.previousFindingsNote,undefined);
-  assert.deepEqual(revised.reads.map(x=>[x.version,x.page,x.because.relation]),[['proposed',m.index,'comparison']],'Only the changed proposed page needs rereading in this intact context.');
+  assert.deepEqual(revised.reads.map(x=>[x.version,x.id,x.because.relation]),[['proposed',m.index,'comparison']],'Only the changed proposed page needs rereading in this intact context.');
   assert.throws(()=>e.reviewVerdict(v.token,second.token,true,checks,key()),{code:'review_pages_unread'});
   const correction=e.reviewPage(v.token,'proposed',m.index);assert.equal(correction.status,'delivered');assert.equal(correction.markdown,markdown('Index',corrected)+'\n');
   const finalChecks={...checks,preservation:'Retain the observation-versus-permission distinction for future additions.'};
@@ -528,7 +528,7 @@ for(const outcome of ['correct','unable'] as const)test(outcome==='correct'
   assert.throws(()=>e.reviewVerdict(successor.token,second.token,true,checks,key()),{code:'stage_not_delivered'});
   const p=e.reviewStage(successor.token);assert.equal(p.reviewRound,2);assert.equal(p.lastReview,true);
   assert.equal(p.previousReview,first.token);assert.deepEqual(p.previousFindings,findings);
-  const owed=(version:string)=>p.reads.filter(x=>x.version===version).map(x=>x.page);
+  const owed=(version:string)=>p.reads.filter(x=>x.version===version).map(x=>x.id);
   assert.deepEqual(owed('old'),[m.index]);assert.deepEqual(new Set(owed('proposed')),new Set([m.index,...children]));
   assert.throws(()=>e.reviewVerdict(successor.token,second.token,true,checks,key()),{code:'review_pages_unread'});
   assert.equal(e.store.list('verdict',{parent:v.task}).length,1);
@@ -1229,9 +1229,9 @@ test('review_stage lists the reads still owed, each after its preparation; deliv
   e.prepareEdit(w.token,m.index);e.draft(w.token,m.index,markdown('Index',index+'\n\nA proposed index clarification.'),key());
   const r=e.review(w.token,'Clarify both','The index and observations change; records stays identical.',[],key());
   const v=start(e,r.reviewers![0]);const packet=e.reviewStage(v.token);
-  const calls=(reads:typeof packet.reads)=>reads.map(x=>[x.version,x.page]);
+  const calls=(reads:typeof packet.reads)=>reads.map(x=>[x.version,x.id]);
   assert.deepEqual(calls(packet.reads),[['old',m.index],['old',mid],['old',child],['proposed',m.index],['proposed',child]]);
-  assert.deepEqual(packet.reads[1],{version:'old',page:mid,title:'Records',proseCharacters:proseLength(e.store.get(mid)!.data.body),because:{relation:'parent',of:child,ofTitle:'Observations'}},
+  assert.deepEqual(packet.reads[1],{version:'old',id:mid,page:'records',title:'Records',proseCharacters:proseLength(e.store.get(mid)!.data.body),because:{relation:'parent',of:'observations',ofTitle:'Observations'}},
     'Records is outside the stage but prepares the child, once; its size lets the reviewer plan before reading (#357, #712).');
   assert.ok(!('preparationCharacters' in packet),'One list, not a parallel size map (#712).');
   for(const id of [m.index,mid,child])assert.equal(e.reviewPage(v.token,'old',id).status,'delivered');
