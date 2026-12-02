@@ -3,7 +3,7 @@
 # to one release, on stdout:
 #   render-feedback.sh NODE FEEDBACK DATABASE
 # server-deploy.sh installs it as /usr/local/bin/memoir-feedback for every
-# release (docs/hosted-trial-operator.md). FEEDBACK is resolved first: through a
+# release (docs/deploy.md#what-it-does). FEEDBACK is resolved first: through a
 # symlinked directory the inspector's entry-point check fails and prints nothing.
 set -euo pipefail
 node=$1 database=$3

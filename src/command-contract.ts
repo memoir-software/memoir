@@ -11,9 +11,7 @@ export function releaseRank(c:CommandContract){const patch=/^v?0\.4\.(\d+)$/.exe
 
 export interface CommandInput {command:string;context?:string;arguments?:Record<string,unknown>;}
 /** Reads may write credits/evidence receipts, but need no retained response.
- * Supplied mutation fields and unknown commands conservatively retain recovery.
- * read_with_preparation is deliberately absent: repeated, it would skip the
- * required pages it already credited and deliver only its target. */
+ * Supplied mutation fields and unknown commands conservatively retain recovery. */
 const repeatableReads=new Set(['archives','read','preparation','find','page_history','history_read','passage_history','publication_read','task_history','task_history_event','source_locate','source_passage','source_read','source_read_part','source_reference',
   'help','status','failure_notices','sent','wait','memoirs','structure','page_view','reading_sample','editorial_view','inbox','message_read','monitor','editor_status','editor_inbox','editor_explore','editor_page_usage','editor_activity']);
 export function repeatableRead(input:CommandInput){

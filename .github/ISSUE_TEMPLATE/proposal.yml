@@ -1,0 +1,30 @@
+name: Proposal
+description: A new feature, a change to permissions or stored data, or a large refactor, before you build it.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Open a proposal before investing in an implementation, and wait for maintainer agreement on direction. Please search existing issues first. A documentation correction, a small bug fix or a focused regression test can go directly to a pull request.
+
+        Use fictional examples. Keep real memoirs, credentials and private logs out.
+  - type: textarea
+    id: benefit
+    attributes:
+      label: Who benefits
+      description: The person or AI this helps, and the situation they are in today.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: The behavior you propose
+      description: What Memoir would do, seen from outside. Name the Manual chapter it touches if you know it.
+    validations:
+      required: true
+  - type: textarea
+    id: tradeoff
+    attributes:
+      label: The trade-off
+      description: What it costs, what it makes harder, and what you considered instead.
+    validations:
+      required: true

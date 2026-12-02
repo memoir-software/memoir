@@ -404,9 +404,6 @@ test('repeatable reads retain no source call or pending row and same-ID retry re
 
 test('mutation-bearing fields, task inspection, startup and unknown commands retain protected recovery',()=>{
   for(const command of ['startup','task_inspect','contribute','memory','report','message','feedback','source','send','message_done','idle_time','editor_scribe_launch','future_command'])assert.equal(repeatableRead({command}),false,command);
-  // A bundle credits every page it delivers: repeated, it would skip the parents it
-  // already credited and return only the target, so it keeps its response instead.
-  assert.equal(repeatableRead({command:'read_with_preparation',arguments:{memoir:'personal',page:'shipping'}}),false);
   for(const command of ['read','preparation','find','task_history','source_passage','status','wait','editor_status','unsent','held'])assert.equal(repeatableRead({command}),true,command);
   for(const [command,key] of [['unsent','remove'],['held','send'],['held','discard']])for(const value of [false,null,undefined,[]])assert.equal(repeatableRead({command,arguments:{[key]:value}}),false);
 });

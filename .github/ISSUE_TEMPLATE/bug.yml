@@ -1,0 +1,52 @@
+name: Bug report
+description: Something Memoir did differently from what its guides or Manual say.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. Please search existing issues first.
+
+        Keep real memoirs, credentials, account connection files and private logs out of this report, including screenshots. A fictional example makes it reproducible for everyone. For a vulnerability, use the private route in SECURITY.md instead of this form.
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Include the exact refusal or error code if there was one.
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Revision
+      description: The release tag or full commit you used, and whether it was a release or a source checkout.
+      placeholder: v0.4.7, or a 40-character commit
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Node version, and the AI host or client involved.
+      placeholder: macOS 15, Node 24.4.1, Claude Code over stdio
+    validations:
+      required: false
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it with fictional data
+      description: Commands, a small invented memoir or page, or the test that shows it.
+    validations:
+      required: true
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Nothing private
+      options:
+        - label: This report contains no real memoir content, credential, connection file or private log.
+          required: true

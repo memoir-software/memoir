@@ -183,7 +183,7 @@ task crossed 14 days.
 
 0.2 reads storage version 2. A database from 0.1 (version 1) needs the 0.2
 migration once, before the routine update; the update refuses it with
-`storage_change` (#553). The migration keeps page history (pages, revisions,
+`storage_change`. The migration keeps page history (pages, revisions,
 publications, retirements), the sources that history cites, accounts,
 credentials, memoirs, grants, budgets, system pages and dated reminders. It
 drops everything else, including tasks, messages, scribe transcripts, outside

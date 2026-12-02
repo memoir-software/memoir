@@ -10,7 +10,7 @@ A Memoir server has exactly one command and authentication surface,
 `POST /v1/commands`: the canonical command API. Every caller is a client of it:
 the Memoir MCP client that AI hosts use, the personal menu and any custom UI.
 AIs never call a server directly. A server answers no MCP, OAuth login, icon or
-other route (project owner, November 16, 2026; #1212).
+other route (project owner, November 16, 2026).
 
 The Memoir MCP client is bundled with the server. It is installed beside it by
 default but runs as its own process and works the same when hosted elsewhere,
@@ -34,7 +34,7 @@ host one Memoir connection; check for an inherited connector before adding a
 separate native entry for the same access.
 
 The server's former direct MCP entry, with its OAuth pages and icons, and its
-separate account/export route were removed (#1212). Exports are operations of
+separate account/export route were removed. Exports are operations of
 the command surface. Nothing redirects or translates credentials from them.
 
 *Why: one default keeps single-server setup simple and avoids competing tools.
@@ -89,10 +89,7 @@ client sends it again. A safety stop recorded while the command ran is recorded 
 after such a rollback. A request that an earlier release reserved without a complete
 response keeps uncertain effects and is not executed again.
 Ordinary reads retain no source response or acknowledgment proof: repeated requests
-check current permission and may return current contents. `read_with_preparation`
-is a protected command, not an ordinary read: repeated, it would skip the required
-pages it already credited ([Reading](reading.md#ii3-reading-and-required-preparation)).
-The requester can retain
+check current permission and may return current contents. The requester can retain
 its outstanding input and any output actually received until its adapter accepts it.
 That local output can be delivered again without claiming source replay or proof of
 understanding. Other
@@ -160,11 +157,11 @@ reviewer whose task ends after its runner closed can retain that file until the
 host next reconciles its durable directory. Task records do not delete host files.
 Permanent work evidence remains in the memoir database in both cases.
 
-The server supplies internal provider access and configuration. Sessions do not own provider keys or silently substitute caller credentials when that resource fails. Selecting an external assistant profile does not reconfigure internal workers. Nothing about providers is hard-coded: the model for each role, the subscription or API-key connection and its credentials are configuration, and the core worker receives resolved provider-neutral inputs. Switching to API keys or another provider must remain possible. A connection may declare its model capacity (`contextWindow`); the declaration supersedes the provider registry or account catalog for admission against the context ceiling. The context ceiling remains the operator's cost and session-length control and stays the same across routes; a stale registry must not force it down when the route changes (Seb M., 2026-11-17). Interchangeability is not proof that every backend satisfies the same recovery contract.
+The server supplies internal provider access and configuration. Sessions do not own provider keys or silently substitute caller credentials when that resource fails. Selecting an external assistant profile does not reconfigure internal workers. Nothing about providers is hard-coded: the model for each role, the subscription or API-key connection and its credentials are configuration, and the core worker receives resolved provider-neutral inputs. Switching to API keys or another provider must remain possible. A connection may declare its model capacity (`contextWindow`); the declaration supersedes the provider registry or account catalog for admission against the context ceiling. The context ceiling remains the operator's cost and session-length control and stays the same across routes; a stale registry must not force it down when the route changes (decided 2026-11-17). Interchangeability is not proof that every backend satisfies the same recovery contract.
 
-The selected model for ordinary scribes, editors and independent reviewers is Sol 6.2 with medium reasoning (Seb M., November 17, 2026). This choice changes neither their mandate nor their publication and preservation duties. Other roles retain their configured selections. Applying it requires checking the running configuration; the documented choice alone does not establish what a service has loaded.
+The selected model for ordinary scribes, editors and independent reviewers is Sol 6.2 with medium reasoning (decided November 17, 2026). This choice changes neither their mandate nor their publication and preservation duties. Other roles retain their configured selections. Applying it requires checking the running configuration; the documented choice alone does not establish what a service has loaded.
 
-The subscription connection remains an available host profile (D-532); the actual configured subscription or API-key route must be inspected before an operational model change, and a model change alone preserves that route. Several instances may share one subscription sign-in, one credential profile: one refreshes the shared token while the others wait for it, retrying automatically if it takes too long, and one sign-in at a time may replace it. An abandoned lock is retained until an operator verifies that all profile users have stopped and removes it; an old timestamp or absent PID is not authority to steal a possibly replaced lock. No provider entitlement, account eligibility, quota conversion or shared-use allowance is established by the Manual. The concrete approved setup must be checked when implemented. A shared memory server and the resource funding each actor's inference are separate choices.
+The subscription connection remains an available host profile; the actual configured subscription or API-key route must be inspected before an operational model change, and a model change alone preserves that route. Several instances may share one subscription sign-in, one credential profile: one refreshes the shared token while the others wait for it, retrying automatically if it takes too long, and one sign-in at a time may replace it. An abandoned lock is retained until an operator verifies that all profile users have stopped and removes it; an old timestamp or absent PID is not authority to steal a possibly replaced lock. No provider entitlement, account eligibility, quota conversion or shared-use allowance is established by the Manual. The concrete approved setup must be checked when implemented. A shared memory server and the resource funding each actor's inference are separate choices.
 
 Internal sessions keep all Memoir calls and outputs fully in the actual context throughout the session. A missing required record cannot retain reading credit; unrecoverable required context raises a serious alarm.
 
@@ -267,8 +264,8 @@ that Memoir is trying the AI service again, since when and when it next tries,
 and the notice clears by itself when a request succeeds. The notice is
 separate from the monitor's problems and health state, which stay as they
 were, so a client that does not know it behaves as before. Startup, batch
-status and the waits shown to AIs stay ordinary pending work. Sébastien Martin
-decided both points on November 30, 2026.
+status and the waits shown to AIs stay ordinary pending work. Both points
+were decided on November 30, 2026.
 
 *Why: a request that got no answer carries no verdict of the provider's, so
 stopping the memoir for it demands a repair where nothing is known to be
@@ -764,6 +761,6 @@ Slow-operation observations and warnings are not a watchdog, a semantic-health c
   Optional update-check metadata uses a separate host sidecar. Its check or notice
   suppression may survive a startup rollback; this transaction supplies no
   cross-database notice-delivery guarantee.
-- Why the processor sometimes holds the write lock longer than the reading service's 5 s wait is not yet known (#809); its slow-transaction log is how to find out. A longer wait is no fix, since the reading service waits synchronously and every outside call waits with it. An ordinary `read` stopped by `memoir_busy` supplies no prerequisite bodies or new reading credit.
-- A stage reviewer's `review_page` and verdict decode and verify only the frozen pages they reach, but `review_stage` still decodes both frozen versions whole for its stage map, and a reorganization writer's `publication_review` still passes over the whole readable memory several times (#877, #880).
-- Multi-memoir reads use the same one-page and update-notice behavior as single-memoir reads; changed teaching is named for explicit reading (#868).
+- Why the processor sometimes holds the write lock longer than the reading service's 5 s wait is not yet known; its slow-transaction log is how to find out. A longer wait is no fix, since the reading service waits synchronously and every outside call waits with it. An ordinary `read` stopped by `memoir_busy` supplies no prerequisite bodies or new reading credit.
+- A stage reviewer's `review_page` and verdict decode and verify only the frozen pages they reach, but `review_stage` still decodes both frozen versions whole for its stage map, and a reorganization writer's `publication_review` still passes over the whole readable memory several times.
+- Multi-memoir reads use the same one-page and update-notice behavior as single-memoir reads; changed teaching is named for explicit reading.

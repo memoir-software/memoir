@@ -6,12 +6,13 @@ import {contributionCommands} from './contribution-commands.ts';
 import {Type} from 'typebox';
 import {Check} from 'typebox/value';
 import {Engine} from './engine/core.ts';
-import {MemoirError,PublishedIntegrityError,fail,digest} from './store.ts';
+import {MemoirError,fail,digest} from './store.ts';
 import {refusalFields} from './refusals.ts';
 import {progressMeaning,type Progress} from './batch-progress.ts';
 import {currentArguments} from './argument-names.ts';
 import {memoirAvailability} from './availability.ts';
 import {inboxStatus} from './inbox.ts';
+import {onboardingNotice,setOnboardingOffers} from './onboarding-notice.ts';
 import type {MessageKind} from './engine/messages.ts';
 import {nextChange,waitLimits,waitsEnded} from './batch-wait.ts';
 import {enrollDogfood,dogfoodStatus,closeDogfood} from './test-feedback.ts';
@@ -71,7 +72,7 @@ export class MemoryBridge {
   private assertScope(reader:Reader,name:string,args:any) {
     if(name==='startup')return reader.memoir;
     const memoir=this.selected(reader,args.memoir??(args.archive?this.installedName:this.handleMemoir(reader,name,args)));
-    const accountBound=new Set(['status','failure_notices','contribute','message','feedback','source','unsent','send','sent',...editorTools(false).map(t=>t.name)]);
+    const accountBound=new Set(['status','failure_notices','contribute','message','feedback','source','unsent','send','sent','onboarding',...editorTools(false).map(t=>t.name)]);
     // The owner's unsent items and launches can address private editor memory.
     const editorMemory=['contribute','source','unsent','send'].includes(name)&&this.hostOwnerConnection()&&
       this.engine.contexts.hostEditorMemoryNames(reader.token,this.installedName).some(a=>a.memoir===memoir);
@@ -142,7 +143,11 @@ export class MemoryBridge {
         pages.push(result);
       }
       // The owner learns of the editor's tools from one line; everything else is discovered from it.
-      if(this.hostOwnerConnection())status+=` ${ownerNotice(labels[reader.memoir]??this.installedName)}`;
+      if(this.hostOwnerConnection()){
+        status+=` ${ownerNotice(labels[reader.memoir]??this.installedName)}`;
+        // Until the owner declines, their startup points to progressive onboarding.
+        const onboarding=onboardingNotice(this.engine.store,reader.memoir,labels[reader.memoir]??this.installedName);if(onboarding)status+=` ${onboarding}`;
+      }
       const waiting=inboxStatus(this.engine.inbox(reader.token),deferred);if(waiting)status+=` ${waiting}`;
       const pause=memoirAvailability(this.engine.store,reader.memoir);if(pause)status+=` ${pause.message}`;
       delivered=[status,...(pages.length?['Memoir supplies required instructions first, then required memoir pages, with dependencies before dependents.',...pages.map(p=>`Startup read: read(${JSON.stringify(this.engine.contexts.hostPageReference(reader.token,p.id,labels))})\n\n${p.markdown}`)]:['Preparation is current.'])].join('\n\n');
@@ -166,47 +171,15 @@ export class MemoryBridge {
     const memoir=this.selected(r,a.memoir);
     return memoir===r.memoir?memoir:this.engine.editor.destination(r.token,memoir);
   }
-  /** read_with_preparation: the named page after its unread or changed
-   * required pages, in order, because the reader asked for them together.
-   * Each page is an ordinary read, whole, with its own credit, usage and
-   * event, led by the call that reads it alone. The pages must fit one
-   * result: otherwise every read is undone and the answer is the plain
-   * read's list of what is missing. */
-  private readWithPreparation(r:Reader,a:any,labels:Record<string,string>) {
-    if(this.selected(r,a.memoir)==='system')fail('invalid_arguments','read_with_preparation reads ordinary memoir pages. Read a system page with read. Nothing was done.');
-    const e=this.engine,page=this.scopedPage(r,a.memoir,a.page,labels,true),tooLarge='read_with_preparation_output_budget';
-    try{
-      return e.store.delivery(()=>{
-        const plan=e.preparationStatus(r.token,page);
-        const pages=[...plan.slice(0,-1).filter(p=>!p.delivered),plan.at(-1)!].map(p=>{
-          const result=e.read(r.token,p.id,labels);
-          if(result.status!=='delivered')fail('preparation_changed','Preparation changed while loading. Nothing was delivered; read the pages one at a time.');
-          return result;
-        });
-        return {pages,markdown:pages.map((p,i)=>`${i<pages.length-1?'Preparation':'Requested'} read: read(${JSON.stringify(e.contexts.hostPageReference(r.token,p.id,labels))})\n\n${p.markdown}`).join('\n\n')};
-      },result=>{if(result.pages.length>1&&result.markdown.length>pageHeadroom-8192)throw new RangeError(tooLarge);});
-    }catch(error){
-      // The command API runs this inside the command's own transaction, where
-      // a corrupt published path is answered and never reaches the store's
-      // error hook. Stop service before answering, as a plain read does.
-      if(error instanceof PublishedIntegrityError)e.haltPublishedIntegrity(error);
-      if(!(error instanceof RangeError)||error.message!==tooLarge)throw error;
-      return {...e.read(r.token,page,labels),message:'These pages together are too large for one result, so none was delivered; read them one at a time.'};
-    }
-  }
   private tools() {
     const e=this.engine,owner=this.hostOwnerConnection();
     const tool=(name:string,description:string,fields:any,execute:(r:Reader,a:any,key:string,labels:Record<string,string>)=>unknown)=>({name,description,
       inputSchema:Type.Object({...fields,memoir:Object.hasOwn(handleMemoirCommands,name)?optional(text()):text()},{additionalProperties:false}),
-      ...(['read','read_with_preparation','history_read'].includes(name)?{_meta:{'anthropic/maxResultSizeChars':pageHeadroom}}:{}),execute});
+      ...(['read','history_read'].includes(name)?{_meta:{'anthropic/maxResultSizeChars':pageHeadroom}}:{}),execute});
     // A shared command's page argument is resolved as reading resolves names.
-    const common=sharedCommands(false).map(c=>tool(c.name,c.description,c.fields,(r,a,k,labels)=>
+    const shared=sharedCommands(false).map(c=>tool(c.name,c.description,c.fields,(r,a,k,labels)=>
       c.execute(e,r.token,{...a,...(c.page&&!a.archive?{page:this.scopedPage(r,a.memoir,a.page,labels,c.page.retired,c.page.snapshot?.(a))}:{}),...(c.memoir?{memoir:this.selected(r,a.memoir)}:{})},labels)));
-    // Outside assistants only, so it is defined here and not among the shared
-    // commands: workers and the remote read API keep one page per read.
-    const bundle=tool('read_with_preparation','Deliver one named page after its unread or changed required pages, in order, in one result: each page whole, led by its own read call, the named page last. Plain read stays the default: one page at a time lets you reconsider after each.',
-      {page:text()},(r,a,_k,labels)=>this.readWithPreparation(r,a,labels));
-    const shared=common.flatMap(c=>c.name==='read'?[c,bundle]:[c]),inspect=shared.findIndex(c=>c.name==='task_history');
+    const inspect=shared.findIndex(c=>c.name==='task_history');
     return [
       // Startup names no memoir: it prepares this context's entry and installed index.
       {name:'startup',description:'Deliver this context\'s system teaching and the installed memoir index with their unread preparation. indexes:false leaves the index for an explicit later read.',
@@ -241,6 +214,9 @@ export class MemoryBridge {
       // The owner's AI acts as editor with the editor's own tools; page
       // arguments are the owner's names, resolved as reading resolves them:
       // a name in this memoir, or another memory's as memoir-name:page-name.
+      // Only the owner is offered onboarding, so only the owner can end or resume the offers.
+      ...(owner?[tool('onboarding','Turn this memoir\'s onboarding offers off once its owner says they do not need them, or on again. Off removes the onboarding line from the owner\'s startup; the pages stay readable.',
+        {offers:Type.Union([Type.Literal('on'),Type.Literal('off')])},(r,a)=>setOnboardingOffers(e,r.account,r.memoir,a.offers))]:[]),
       ...(owner?editorTools(false).map(t=>tool(t.name,t.description,t.fields,(r,{memoir,...a},k,labels)=>t.execute(e,r.token,{...a,
         ...(t.fields.memoir?{memoir:this.selected(r,memoir)}:{}),...(a.page?{page:this.scopedPage(r,undefined,a.page,labels)}:{}),...(a.reference?{reference:this.scopedPage(r,undefined,a.reference,labels)}:{}),...(a.required?{required:a.required.map((page:string)=>this.scopedPage(r,undefined,page,labels))}:{})},k))):[]),
     ];
@@ -266,13 +242,12 @@ export class MemoryBridge {
     // A source's origin is the internal account that admitted it, which no outside call takes.
     if(name==='source_reference')return {page:result.page,reference:result.reference,source:{...result.source,origin:undefined}};
     if(['source_locate','source_passage','source_read'].includes(name))return {...result,origin:undefined};
-    if(['read','read_with_preparation'].includes(name)&&result.status==='withheld'){
+    if(name==='read'&&result.status==='withheld'){
       // Each missing page keeps its size and the page it prepares, and the
-      // result its total, so the reader can weigh the read before making it.
+      // result its total, so the reader sees what is still to come.
       const missing=result.missing.map((p:any)=>({...located(p.id),proseCharacters:p.proseCharacters,
         ...(p.because?{because:{relation:p.because.relation,of:page(p.because.of)}}:{}),...(p.changed?{changed:true}:{})}));
-      return {status:'withheld',missing,remainingDelivery:result.remainingDelivery,...(missing.length?{nextRead:{operation:'read',arguments:located(result.missing[0].id)}}:{}),
-        ...(result.message?{message:result.message}:{})};
+      return {status:'withheld',missing,remainingDelivery:result.remainingDelivery,...(missing.length?{nextRead:{operation:'read',arguments:located(result.missing[0].id)}}:{})};
     }
     if(name==='find'){
       // What a read of each match would still deliver, as a withheld read of it reports.
@@ -350,8 +325,8 @@ export class MemoryBridge {
     }
   }
   /** After a release changes teaching this context read, its next result says
-   * so once and names the changed pages; the call runs as asked. Seb M.
-   * (2026-10-25, #868): the AI continues, tells the user if something seems
+   * so once and names the changed pages; the call runs as asked. Decided
+   * 2026-10-25 (#868): the AI continues, tells the user if something seems
    * wrong and rereads when something does not work. "Once" is a durable
    * receipt per changed page revision, so serialized siblings, restarts and
    * later deploys need no time window; a resent call gets its notice again. */
@@ -386,7 +361,7 @@ export class MemoryBridge {
       // A contribution chooses its destination after reading that memoir's
       // index, which a deferred startup has not delivered (#465). Any revision
       // read counts: a contribution is sent once, and the scribe reconciles it
-      // with later page changes (Seb M., 2026-10-27, #986). Adding chooses the
+      // with later page changes (decided 2026-10-27, #986). Adding chooses the
       // destination; feedback chooses none. A send carries only what passed
       // this check.
       if(['contribute','message','source'].includes(name)&&!this.engine.readOnce(this.engine.session(reader.token),reader.index))
@@ -395,10 +370,10 @@ export class MemoryBridge {
       const result:any=tool.execute(reader,args.memoir===undefined?{...args,memoir:this.labels(reader)[memoir]}:args,key,labels);
       // Keep page prose as real lines so native file fallback remains readable.
       const {markdown,...metadata}=result??{};
-      const output=['read','read_with_preparation','startup'].includes(name)&&typeof markdown==='string'?(notice?`${notice}\n\n`:'')+markdown:
+      const output=['read','startup'].includes(name)&&typeof markdown==='string'?(notice?`${notice}\n\n`:'')+markdown:
         name==='history_read'&&typeof markdown==='string'?noticed(notice,this.shown(reader,name,metadata,labels,memoir))+'\n\n'+markdown:
         noticed(notice,this.shown(reader,name,result,labels,memoir));
-      const packet=withSystemDeliveries({content:[{type:'text' as const,text:output}]},['read','history_read'].includes(name)?[result]:name==='read_with_preparation'?result.pages??[]:[]);
+      const packet=withSystemDeliveries({content:[{type:'text' as const,text:output}]},['read','history_read'].includes(name)?[result]:[]);
       return name==='startup'?{...packet,[systemDeliveries]:result[systemDeliveries]??[],[doorDeliveries]:result[doorDeliveries]??[]}:packet;
     }catch(error){
       if(!(error instanceof MemoirError))throw error;

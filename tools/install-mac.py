@@ -61,6 +61,16 @@ def result(*cmd, cwd=None):
     return json.loads(subprocess.check_output(cmd, cwd=cwd))
 
 
+def viewers_root(code):
+    # Releases through v0.4.7 keep Atlas and Orb under visualizations/; later ones under clients/.
+    # A built client package has the same layout as the release it was built from.
+    return "clients" if (Path(code) / "clients/atlas").is_dir() else "visualizations"
+
+
+def load_probe(code):
+    return f"import {{loadConnection}} from './{viewers_root(code)}/atlas/server.mjs'"
+
+
 def prepare(root, channel, expected):
     ref, commit = selector.selection(channel)
     require(not expected or expected == commit, "The channel has changed since review.")
@@ -75,13 +85,16 @@ def prepare(root, channel, expected):
         if channel == "development":
             with (code / "RELEASE").open("x") as stream:
                 stream.write(commit + "\n")
-        atlas = code / "visualizations/atlas"
+        atlas = code / viewers_root(code) / "atlas"
         for command in (["npm", "ci", "--no-audit", "--no-fund"], ["npm", "run", "build"]):
             subprocess.run(command, cwd=atlas, check=True, stdout=sys.stderr)
         if (code / "clients/build.mjs").is_file():
             packages = private(slot / "client-packages", True, True)
             subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=code / "clients", check=True, stdout=sys.stderr)
-            for name in ("mcp", "atlas", "orb", "obsidian"):
+            names = ["mcp", "atlas", "orb", "obsidian"]
+            if (code / "clients/menu/status.mjs").is_file():  # releases after v0.4.8
+                names.append("menu")
+            for name in names:
                 subprocess.run(["node", "clients/build.mjs", name, packages / name], cwd=code, check=True, stdout=sys.stderr)
         record(stamp, selected)
     selected = read(stamp)
@@ -93,7 +106,7 @@ def prepare(root, channel, expected):
                 and not selector.output("git", "status", "--porcelain", "--untracked-files=no", cwd=code),
                 "Prepared checkout differs from the verified selection.")
     for name in ("src/macos-service.ts", "src/client-main.ts", "src/unit-routine-backup.ts",
-                 "visualizations/atlas/dist/index.html", "visualizations/orb/macos-open.mjs"):
+                 viewers_root(code) + "/atlas/dist/index.html", viewers_root(code) + "/orb/macos-open.mjs"):
         require((code / name).is_file(), f"Missing installation component: {name}")
     require(selector.selection(channel) == (ref, commit), "The channel changed during installation preparation.")
     return selected
@@ -157,7 +170,7 @@ validateClientConfiguration(readPrivateConfiguration(process.argv[1]),false);"""
     require(all("lifecycle" not in account for account in accounts),
             "Configure the current explicit signed placement for every lifecycle-routed viewer account.")
     # Probe parsing only. Older stable viewers use named single-account files.
-    probe = """import {loadConnection} from './visualizations/atlas/server.mjs';
+    probe = load_probe(code) + """;
 import {readFileSync} from 'node:fs';
 const accounts = JSON.parse(readFileSync(process.argv[1])).connections;
 const routes = loadConnection(process.argv[1]).routes;
@@ -182,7 +195,7 @@ if (routes?.size !== accounts.length || accounts.some(account => {
     manifest = files / "accounts.json"
     record(manifest, {"connections": names})
     subprocess.run([node, "--input-type=module", "-e",
-                    "import {loadConnection} from './visualizations/atlas/server.mjs'; loadConnection(process.argv[1])",
+                    load_probe(code) + "; loadConnection(process.argv[1])",
                     manifest], cwd=code, check=True)
     return manifest
 
@@ -214,13 +227,28 @@ process.stdout.write(JSON.stringify(config.connections));"""
     if "startupPages" in original:
         mcp["startupPages"] = original["startupPages"]
     paths = {}
-    for name, values in (("atlas", base), ("orb", base), ("obsidian", obsidian), ("mcp", mcp)):
+    for name, values in (("atlas", base), ("orb", base), ("menu", base), ("obsidian", obsidian), ("mcp", mcp)):
         path = directory / (name + ".json")
         if name == "mcp" and "accountsFile" in original:
             path = connection
         elif not path.exists() and not path.is_symlink():
             record(path, values)
         paths[name] = private(path)
+    # The installed clients read these settings through the shared account format,
+    # which is stricter than the original file's own. Refuse here, before anything
+    # is activated, what they would refuse at their first start.
+    # A release from before the shared format has no such module and nothing to check.
+    check = """import {readPrivateConfiguration} from './src/private-configuration.ts';
+let selectedAccounts;
+try{({selectedAccounts}=await import('./src/client-accounts.ts'));}catch{process.exit(0);}
+for(const path of process.argv.slice(1))selectedAccounts(readPrivateConfiguration(path),path);"""
+    accepted = subprocess.run([node, "--input-type=module", "-e", check, *map(str, paths.values())], cwd=code,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    require(accepted, "The clients of the selected release cannot use the accounts in " + str(account_file) + ". "
+            "Each account needs a name, a token and an endpoint ending in /v1/commands (HTTPS, or HTTP on loopback), "
+            "and a placement must name the same memoir and endpoint. Releases before v0.4.10 also refuse an account "
+            "that names its memoir (identity) without a placement. Correct the file or select a newer release, then "
+            "run the installer again.")
     return paths, read(account_file)["connections"]
 
 
@@ -249,12 +277,34 @@ def prepare_menu(generation, connection, viewer_config, settings_path, code, nod
         binding["stdioConfiguration"] = str(viewer_config)
     record(view, binding)
     subprocess.run([node, "--input-type=module", "-e",
-                    "import {loadConnection} from './visualizations/atlas/server.mjs'; loadConnection(process.argv[1])",
+                    load_probe(code) + "; loadConnection(process.argv[1])",
                     view], cwd=code, check=True)
     record(generation / "previous-menu-settings.json", settings)
     return view, {"path": str(settings_path), "port": atlas.get("port", 43129),
                   "source": str(Path(atlas["source"]).expanduser().resolve(strict=True)),
                   "connection": str(manifest)}
+
+
+def swift_toolchain():
+    # /usr/bin/swiftc exists on every Mac and opens an installation dialog when
+    # the command line tools are absent, so ask xcode-select and xcrun instead.
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    try:
+        return (subprocess.run(["/usr/bin/xcode-select", "-p"], **quiet).returncode == 0
+                and subprocess.run(["/usr/bin/xcrun", "--find", "swiftc"], **quiet).returncode == 0)
+    except OSError:
+        return False
+
+
+def menu_app(generation, code, node, settings, obsidian):
+    """Build Memoir Menu into the generation: a window on the installed status package's report."""
+    env = {**os.environ, "MEMOIR_NODE": str(node)}
+    subprocess.run(["/bin/zsh", str(code / "clients/menu/build.sh"), "--output", str(generation),
+                    "--settings", str(settings), "--obsidian", str(obsidian)],
+                   cwd=code, env=env, check=True, stdout=sys.stderr)
+    app = generation / "Memoir Menu.app"
+    require((app / "Contents/MacOS/MemoirMenu").is_file(), "Memoir Menu was not built.")
+    return app
 
 
 def app_bundle(generation, name, body):
@@ -308,11 +358,18 @@ def stop_atlas(menu):
 def application_links(root, generation, previous, menu, install=False):
     applications = Path.home() / "Applications"
     applications.mkdir(exist_ok=True)
-    for name in ("Atlas", "Orb"):
+    for name in ("Atlas", "Orb", "Menu"):
         app_name = "Memoir " + name + ".app"
         destination = applications / app_name
         stable = root / "current" / app_name
-        if destination.is_symlink() and Path(os.readlink(destination)) == stable:
+        ours = destination.is_symlink() and Path(os.readlink(destination)) == stable
+        if name == "Menu" and not (generation / app_name).exists():
+            # Memoir Menu is built only where Swift is available. Withdraw our own
+            # entry when this generation has none; leave anything else alone.
+            if ours and install:
+                destination.unlink()
+            continue
+        if ours:
             continue
         if destination.exists() or destination.is_symlink():
             # An explicitly selected companion menu already opens this local
@@ -349,8 +406,8 @@ def prepare_generation(root, selected, args):
         (generation / "clients").symlink_to(packages, target_is_directory=True)
     viewer_config = settings["atlas"] if independent else viewers(code, node, connection, generation)
     viewer_config, menu = prepare_menu(generation, connection, viewer_config, args.menu_settings, code, node, accounts)
-    atlas_dir = (packages / "atlas" if independent else code) / "visualizations/atlas"
-    orb_dir = (packages / "orb" if independent else code) / "visualizations/orb"
+    atlas_dir = (packages / "atlas" if independent else code) / viewers_root(code) / "atlas"
+    orb_dir = (packages / "orb" if independent else code) / viewers_root(code) / "orb"
     port = menu["port"] if menu else args.atlas_port
     require(type(port) is int and 1024 <= port <= 65535, "Select a nonprivileged Atlas port.")
     service = generation / "service"
@@ -376,6 +433,17 @@ def prepare_generation(root, selected, args):
                                            "--state-for", connection])
         executable(generation / "obsidian", [node, packages / "obsidian/clients/obsidian/export.mjs",
                                              "--settings", settings["obsidian"]])
+        status = packages / "menu/clients/menu/status.mjs"
+        if status.is_file():
+            # The status report Memoir Menu shows, also usable from a terminal.
+            executable(generation / "menu", [node, status, "--settings", settings["menu"]], "")
+            if args.menu_settings:
+                print("Memoir Menu not built: an existing companion menu was selected.", file=sys.stderr)
+            elif not swift_toolchain():
+                print("Memoir Menu not built: no Swift toolchain. Install it with xcode-select --install, "
+                      "then repeat this command.", file=sys.stderr)
+            else:
+                menu_app(generation, code, node, settings["menu"], root / "current/obsidian")
     else:
         executable(generation / "client", [node, code / "src/client-main.ts", connection])
     executable(generation / "atlas", [node, atlas_dir / "server.mjs", "--connection", viewer_config])
@@ -390,7 +458,8 @@ def prepare_generation(root, selected, args):
     (generation / "code").symlink_to(code, target_is_directory=True)
     metadata = {**selected, "node": str(node), "unit": str(unit), "backup": str(routine), "labels": labels,
                 "connection": str(connection), "viewerConnection": str(viewer_config), "atlasPort": port,
-                "menuSettings": menu["path"] if menu else None}
+                "menuSettings": menu["path"] if menu else None,
+                "menuApp": (generation / "Memoir Menu.app").exists()}
     record(generation / "installation.json", metadata)
     return generation, metadata, backup, menu
 
@@ -469,7 +538,7 @@ def activate(root, selected, args):
         require(read(settings_file) == settings, "Menu settings changed during activation.")
         # Use the stable paths also when the menu keeps settings in memory.
         atlas_root = "clients/atlas" if (generation / "clients").exists() else "code"
-        settings["atlas"].update(source=str(root / "current" / atlas_root / "visualizations/atlas"),
+        settings["atlas"].update(source=str(root / "current" / atlas_root / viewers_root(code) / "atlas"),
                                  connection=str(root / "current/menu-accounts.json"), node=metadata["node"])
         record(settings_file, settings)
     application_links(root, generation, previous, menu, install=True)
@@ -477,7 +546,8 @@ def activate(root, selected, args):
     link.symlink_to(generation, target_is_directory=True)
     os.replace(link, current)
     marker.unlink()
-    return {**selected, "current": str(current), "service": str(generation / "service"), "labels": labels}
+    return {**selected, "current": str(current), "service": str(generation / "service"), "labels": labels,
+            "menuApp": metadata["menuApp"]}
 
 
 def main():

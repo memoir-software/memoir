@@ -74,7 +74,7 @@ Use `publication_read` with a change's `data.publication` and `task_inspect` for
 
 The complete workflow is in [editor-work](../instructions/editor-work.md). `task_history` lists bounded event metadata; `task_history_event` reads an event in explicit JSON text chunks. The [history guide](history.md) gives signatures, offsets and access rules. Retain all chunks before claiming complete delivery. Old actor records are reached only through explicit legacy archive inspection, never native task authority.
 
-Stored links within a memoir display the target's name: a link written with a page ID is saved under that name, so an index never shows an opaque `[[p_…]]` (#138). Read and preparation tools accept a page ID, or a name delivered in a page this context has read. An ordinary scribe can publish a same-target link spelling edit, such as a renamed target's old spelling, that keeps the same target and placement: this preserves the semantic revision while retaining the exact edit in publication history. Changing canonical parents still requires editorial authority; ordinary scribes may rename pages.
+Stored links within a memoir display the target's name: a link written with a page ID is saved under that name, so an index never shows an opaque `[[p_…]]`. Read and preparation tools accept a page ID, or a name delivered in a page this context has read. An ordinary scribe can publish a same-target link spelling edit, such as a renamed target's old spelling, that keeps the same target and placement: this preserves the semantic revision while retaining the exact edit in publication history. Changing canonical parents still requires editorial authority; ordinary scribes may rename pages.
 
 ## Integrity belongs to the engine
 

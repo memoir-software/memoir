@@ -8,10 +8,10 @@ Orb draws itself outward from the index when it opens, and keeps moving at rest:
 
 Orb opens on the full memoir in **2D**. A dropdown appears when there are multiple memoirs to choose from. Choose **3D** to unfold the disc into a rotating sphere. Drag to pan in 2D or rotate in 3D (Shift-drag pans there). Scrolling always zooms toward the pointer, with a mouse wheel, two fingers on a trackpad or a pinch; the − and + buttons do the same, and a reset button appears once the view has moved. Hover a page to see its title and opening narrative, with the full title path along the bottom. Click or tap the light to open the full page in a detailed snapshot. The region names focus their branches. Press **/** to find a page, **D** to switch dimensions, **P** to save the canvas as a PNG, and **Escape** to close a page or leave a branch.
 
-From the repository root with Node 24.4 or newer in the 24.x series:
+From the repository root with Node 24.4 or newer in the 24.x series, after `npm ci` there:
 
 ```sh
-node visualizations/orb/orb.mjs --demo --out demo-orb.html
+node clients/orb/orb.mjs --demo --out demo-orb.html
 ```
 
 The offline demo lets you switch between two fictional memoirs, each with its own full tree and example sessions.
@@ -29,7 +29,7 @@ Private snapshots include up to 50 recent dated sessions for each configured acc
 ### Open from a macOS menu
 
 ```sh
-node visualizations/orb/macos-open.mjs --connection /private/connection.json --directory /private/orb-cache
+node clients/orb/macos-open.mjs --connection /private/connection.json --directory /private/orb-cache
 ```
 
 The first launch builds a private snapshot. Later launches open the saved file immediately while the launcher refreshes that file for the next reload or visit. Refreshing keeps its existing URL and preserves the last complete snapshot on failure. A change in connections or credentials selects a separate cache. Use `--refresh-only` to prepare a snapshot without opening a browser.

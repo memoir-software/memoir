@@ -2,7 +2,7 @@
 
 ## Choose stable or development
 
-From a maintained Memoir checkout, run one command using Git, the authenticated GitHub CLI, Python 3, Bash, tar and Node 24.4 or later in series 24. Choose a new directory under an existing private parent. The stable channel prepares the latest published stable GitHub release. The development channel prepares a checkout of current canonical main after verifying a successful scripted workflow on the same Git tree.
+From a maintained Memoir checkout, run one command using Git, curl, Python 3, Bash, tar and Node 24.4 or later in series 24. It needs no GitHub account: the helper asks GitHub without credentials, which a public repository answers. Where that is refused, as for a private copy of the repository or an address that has used up GitHub's hourly allowance for anonymous requests, it asks again through the GitHub CLI when one is installed and signed in. Choose a new directory under an existing private parent. The stable channel prepares the latest published stable GitHub release. The development channel prepares a checkout of current canonical main after verifying a successful scripted workflow on the same Git tree.
 
 ```sh
 python3 tools/prepare-channel.py stable "$HOME/memoir-stable"
@@ -33,7 +33,13 @@ a private `--root DIRECTORY` to use a location other than `~/.memoir-mac`.
 Register `~/.memoir-mac/current/client` as the local stdio command in each AI
 host. This launcher supplies the existing connection file and keeps its state
 beside that file. Use **Memoir Atlas** and **Memoir Orb** in your Applications
-folder. For a fresh host registration, use
+folder. Where the Swift toolchain is present (`xcode-select --install`), the
+installer also builds **Memoir Menu**, the menu bar app that shows whether each
+selected memoir is working, and links it there; without the toolchain it says so
+and installs the rest. `~/.memoir-mac/current/menu` prints the same status
+report as JSON. Memoir Menu shows the accounts named in
+`~/.memoir-mac/client-settings/menu.json`, which the installer creates once with
+every signed-in account and then leaves to you. For a fresh host registration, use
 `codex mcp add memoir -- "$HOME/.memoir-mac/current/client"` or
 `claude mcp add --scope user --transport stdio memoir -- "$HOME/.memoir-mac/current/client"`.
 For an existing registration, change its command to the same launcher and clear
@@ -42,7 +48,8 @@ Atlas starts on demand on loopback. Supply `--atlas-port NUMBER` for a
 different port. Orb stores private snapshots in the installation's orb-cache.
 
 An existing companion menu with Atlas settings can adopt the installation with
-`--menu-settings /absolute/private/hosted-settings.json`. Its named sign-in files
+`--menu-settings /absolute/private/hosted-settings.json`; Memoir Menu is then
+not built. Its named sign-in files
 must match the client accounts. The installer preserves the previous settings
 and recognized Orb bundle. Reopen the companion menu once after first adoption
 so it loads its new paths. For a moved account, configure its explicit current
@@ -124,7 +131,7 @@ clone's current branch do not determine installed identity. No tagging, pushing,
 hosted deployment or automatic update is part of this procedure. Keep operator
 configuration and private instance data outside the release; keep its code fixed.
 
-The source checkout includes the contributor Manual and full test suite. The operator archive includes MIT attribution and both local viewers under `next/visualizations/`. On the computer where you want to view a memoir, use the [Atlas](../visualizations/atlas/README.md) or [Orb](../visualizations/orb/README.md) instructions. A minimal native server installation needs only its service files.
+The source checkout includes the contributor Manual and full test suite. The operator archive includes MIT attribution and both local viewers under `next/clients/` (`next/visualizations/` in releases through v0.4.7). On the computer where you want to view a memoir, use the [Atlas](../clients/atlas/README.md) or [Orb](../clients/orb/README.md) instructions. A minimal native server installation needs only its service files.
 
 ## Use the release
 

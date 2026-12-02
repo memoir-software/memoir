@@ -155,7 +155,7 @@ tag on `origin`. The first two numbers are the series in
 [`VERSION_SERIES`](../VERSION_SERIES). Series `0.4` identifies releases of the
 native unit runtime. Operators moving an existing `0.3` installation follow the
 [one-time transition](v03-operator-transition.md). The earlier `0.2` series began with its
-migration (#553). Change the series by editing that file
+migration. Change the series by editing that file
 in an ordinary pull request. The deploy reuses a commit's existing `v*` tag; otherwise it
 tags the commit with the next number in the series (`v0.1.0`, `v0.1.1`, …) and
 pushes the tag once the release has passed its checks. Redeploying a commit
@@ -203,9 +203,10 @@ instance or, with `--mcp-client`, of one.
    `~/Library/Application Support/Memoir/releases/COMMIT`: the commit's package
    in the release's `next/` directory, plus a `next/RELEASE` file holding
    `VERSION COMMIT`. Every release keeps this internal `next/` path, which the
-   services and server scripts use ([`release-archive.sh`](../deploy/release-archive.sh), D-561).
-   A commit with the root package is archived without `workspace/`, `manual/`,
-   `DECISIONS.md`, `.github/` and the top-level guides; a commit from before D-561 (a
+   services and server scripts use ([`release-archive.sh`](../deploy/release-archive.sh)).
+   A commit with the root package is archived without `manual/`, `.github/`
+   and the top-level guides (the script's exclusion list also names `workspace/`
+   and a decision log, which are not in this repository); a commit from before the package moved to the root (a
    rollback) already has `next/` and is archived as it was. Deploy from a
    current checkout: an older checkout's script cannot archive a later commit
    and fails at this step, before tagging or touching the server.
@@ -213,7 +214,7 @@ instance or, with `--mcp-client`, of one.
    their code reads, and report its short hash.
    Node dependencies are installed once per lockfile and shared.
    A new commit is typechecked and runs the update and monitor tests.
-2. **Ships it to the server** as `/opt/memoir/d459-releases/COMMIT` (root-owned),
+2. **Ships it to the server** as `/opt/memoir/releases/COMMIT` (root-owned),
    once, and runs the [server half](../deploy/server-deploy.sh) for the
    instance, which:
    - stops the processor and then the reader. The processor gives in-flight
@@ -395,9 +396,9 @@ state. An in-flight response can fail; inspect contribution effects before retry
 To check the supervision on the server:
 
 ```sh
-sudo systemctl show memoir-d459-real-memory.service memoir-d459-real-process.service \
+sudo systemctl show memoir-workshop-memory.service memoir-workshop-process.service \
   -p Restart -p RestartUSec -p RestartPreventExitStatus -p StartLimitBurst -p UnitFileState -p WantedBy
-ls -l /etc/systemd/system/multi-user.target.wants/ | grep memoir-d459
+ls -l /etc/systemd/system/multi-user.target.wants/ | grep memoir-workshop
 ```
 
 ## When it refuses
@@ -442,7 +443,7 @@ counts per memoir.
 ## One deploy at a time
 
 A second deploy started while one runs refuses before it changes anything
-there, and names the running one (#167). There are two locks:
+there, and names the running one. There are two locks:
 
 - **This Mac:** `~/Library/Application Support/Memoir/deploy.lock`, a symbolic
   link naming the holder's process ID, version and start time
@@ -580,7 +581,7 @@ fictional server holds two instances, Workshop and Garden:
 {
   "ssh": ["ssh", "-F", "/dev/null", "-i", "ADMIN_KEY", "-o", "BatchMode=yes",
           "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=KNOWN_HOSTS", "ADMIN@SERVER"],
-  "server": {"releases": "/opt/memoir/d459-releases", "runtime": "/opt/memoir/d459-runtime/node", "user": "memoir"},
+  "server": {"releases": "/opt/memoir/releases", "runtime": "/opt/memoir/runtime/node", "user": "memoir"},
   "instances": [
     {"name": "garden", "instance": "/var/lib/memoir/garden",
      "reader": "memoir-garden-memory.service", "processor": "memoir-garden-process.service",
@@ -718,7 +719,7 @@ for an older one, first decompress it beside itself (`zstd -d NAME.zst`). Check
 it with `sha256sum -c NAME.sha256`, and copy it over `instance.sqlite` (removing the
 `-wal` and `-shm` files) as the service account, and delete `INSTANCE/durable/`.
 This discards everything written since that backup. Backups hold the database
-only, not the Pi Durable conversation files in `INSTANCE/durable/` (#200): a
+only, not the Pi Durable conversation files in `INSTANCE/durable/`: a
 restore loses the internal sessions that were in flight or paused. The next
 processor start (or deploy) fails their tasks, settling a request a crash left
 with unknown usage at the configured per-call amount; an editor or account
@@ -757,17 +758,17 @@ deployed instance and a restarted MCP client ran before the deploy, and any rele
 systemd unit (its `WorkingDirectory`, `ExecStart` or unit file), a running
 process (its command line or working directory) or
 `/usr/local/bin/memoir-feedback` names, and removes every other directory in
-`/opt/memoir/d459-releases`, including ones staged by hand. The Mac keeps its five
+`/opt/memoir/releases`, including ones staged by hand. The Mac keeps its five
 newest local releases plus any release a running process still names, such as
-a running server, optional hook or deliberately retained pre-cutover process ([`prune-releases.sh`](../deploy/prune-releases.sh), #213),
+a running server, optional hook or deliberately retained pre-cutover process ([`prune-releases.sh`](../deploy/prune-releases.sh)),
 and any release a plist in `~/Library/LaunchAgents` names, such as an
 independent server's reader or processor that launchd starts from it even
-while it is stopped (#1020). A local release is about
+while it is stopped. A local release is about
 source-sized; its dependencies are shared, one directory per lockfile (about 620 MB of
 Node packages on the Mac). After pruning releases, each side removes the
 dependency directories no remaining release links to and no running process
-names ([`prune-deps.sh`](../deploy/prune-deps.sh), #214): `deps/node-HASH` and
-`deps/menu-HASH` on the Mac, `/opt/memoir/d459-deps/HASH` on the server. A
+names ([`prune-deps.sh`](../deploy/prune-deps.sh)): `deps/node-HASH` and
+`deps/menu-HASH` on the Mac, `/opt/memoir/deps/HASH` on the server. A
 release kept for an open session or a LaunchAgent keeps its dependencies.
 
 ### Roll back to a release from before instance settings
@@ -835,7 +836,7 @@ instance, the name it kept), RUNTIME and RELEASES from `server`.
 ## Scheduled backups
 
 Between deploys, a systemd timer on the server for each instance, by default
-named after its reader (`memoir-d459-real-memory-backup.timer`), or its
+named after its reader (`memoir-workshop-memory-backup.timer`), or its
 `backupUnit`, runs [`scheduled-backup.sh`](../deploy/scheduled-backup.sh)
 every day at its `backupAt` time, by default 09:00 UTC, night in America. Both services keep running. It
 copies the database only if the database file or its write-ahead log has been
@@ -855,7 +856,7 @@ until the copy released the lock (1.8 s in that test). The deploy runs the
 scheduled-backup, backup compression and history compression (`test/content-packs.test.ts`)
 tests under the server's own Node, on its own cores, before stopping anything, since both can differ from the Mac's: Node 24.21
 refused an option that 24.4 accepted, and zstd's worker threads failed on a large
-backup on the server's fewer cores (#840), so compression uses one thread. The result is an ordinary SQLite file with the same
+backup on the server's fewer cores, so compression uses one thread. The result is an ordinary SQLite file with the same
 name pattern, permissions, `.sha256`, retention and compression of older copies as a deploy's backup, so
 the off-server copy, the restore drill and the rollback steps above treat both
 alike.
@@ -878,11 +879,11 @@ boot. To see the schedule and the last result:
 
 ```sh
 sudo systemctl list-timers 'memoir-*-backup.timer'
-sudo journalctl -u memoir-d459-real-memory-backup.service -n 20
+sudo journalctl -u memoir-workshop-memory-backup.service -n 20
 ```
 
 The journal shows `"state": "backed_up"` with the file and checksum, or
-`"state": "unchanged"`. To take one at once: `sudo systemctl start memoir-d459-real-memory-backup.service`.
+`"state": "unchanged"`. To take one at once: `sudo systemctl start memoir-workshop-memory-backup.service`.
 
 ## Off-server copies
 
@@ -939,7 +940,7 @@ backups only; a held copy of another file is restored by hand
 database that 0.2 moved aside:
 
 ```sh
-deploy/memoir-backup.sh fetch-hold /var/lib/memoir/d459-real/pre-0.2/instance.sqlite \
+deploy/memoir-backup.sh fetch-hold /var/lib/memoir/workshop/pre-0.2/instance.sqlite \
   pre-0.2-instance.sqlite 2026-12-31 "0.1 history that 0.2 dropped"
 ``` If a deploy cannot copy its backup, it warns and still finishes;
 run `pull` once the server can be reached.

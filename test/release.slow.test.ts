@@ -114,7 +114,7 @@ test('pruning keeps the five newest releases, the current one and any a running 
 });
 
 test('the server removes the shared dependencies no remaining release links to (#214)',()=>{
-  const dir=mkdtempSync(join(tmpdir(),'memoir deps-')),releases=join(dir,'d459-releases'),deps=join(dir,'d459-deps');
+  const dir=mkdtempSync(join(tmpdir(),'memoir deps-')),releases=join(dir,'server-releases'),deps=join(dir,'deps');
   const dep=['1111','2222','3333.incoming'];
   for(const d of dep)mkdirSync(join(deps,d,'node_modules'),{recursive:true});
   mkdirSync(join(releases,'a/next'),{recursive:true});mkdirSync(join(releases,'b/next/node_modules'),{recursive:true});
@@ -165,7 +165,7 @@ test('a legacy host-source link refuses deployment before fetch, staging or serv
 });
 
 test('the server keeps its five newest releases, the current one and any a unit, a process or the feedback command names; hand-staged ones go too',t=>{
-  const dir=mkdtempSync(join(tmpdir(),'memoir server prune-')),real=join(dir,'opt/d459-releases'),releases=join(dir,'opt/releases link'),deps=join(dir,'opt/d459-deps'),bin=join(dir,'bin');
+  const dir=mkdtempSync(join(tmpdir(),'memoir server prune-')),real=join(dir,'opt/server-releases'),releases=join(dir,'opt/releases link'),deps=join(dir,'opt/deps'),bin=join(dir,'bin');
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   mkdirSync(real,{recursive:true});symlinkSync(real,releases);mkdirSync(bin);
   const rel=Array.from({length:11},(_,i)=>join(releases,String(i%10).repeat(i<10?40:39)+'x'));
@@ -191,10 +191,10 @@ test('the server keeps its five newest releases, the current one and any a unit,
 test('server status reports free disk and every unmanaged entry of at least 100 MB beside the instance and the releases',t=>{
   // A fictional server reached through `bash -c`: sudo and systemctl are
   // stubs, and the running release's inspector is a stub printing its JSON.
-  const dir=mkdtempSync(join(tmpdir(),'memoir status-')),lib=join(dir,'var lib memoir'),instance=join(lib,'d459-real'),opt=join(dir,'opt'),releases=join(opt,'d459-releases'),bin=join(dir,'bin');
+  const dir=mkdtempSync(join(tmpdir(),'memoir status-')),lib=join(dir,'var lib memoir'),instance=join(lib,'workshop'),opt=join(dir,'opt'),releases=join(opt,'server-releases'),bin=join(dir,'bin');
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
-  const release=join(releases,'a'.repeat(40),'next'),runtime=join(opt,'d459-runtime/node');
-  for(const d of [join(instance,'backups/pre-compaction-20261020'),join(instance,'durable'),join(instance,'pre-0.2'),join(lib,'fictional-backup'),join(lib,'small'),release,join(opt,'d459-deps/1111'),dirname(runtime),join(opt,'releases'),bin])mkdirSync(d,{recursive:true});
+  const release=join(releases,'a'.repeat(40),'next'),runtime=join(opt,'server-runtime/node');
+  for(const d of [join(instance,'backups/pre-compaction-20261020'),join(instance,'durable'),join(instance,'pre-0.2'),join(lib,'fictional-backup'),join(lib,'small'),release,join(opt,'deps/1111'),dirname(runtime),join(opt,'releases'),bin])mkdirSync(d,{recursive:true});
   writeFileSync(join(release,'RELEASE'),`v0.2.9 ${'a'.repeat(40)}`);
   writeFileSync(runtime,'#!/bin/bash\necho \'{"fictional":"status"}\'\n',{mode:0o755});
   writeFileSync(join(bin,'sudo'),'#!/bin/bash\n[ "$1" = -u ] && shift 2\nexec "$@"\n',{mode:0o755});
@@ -203,7 +203,7 @@ test('server status reports free disk and every unmanaged entry of at least 100 
   writeFileSync(join(bin,'systemctl'),`#!/bin/bash\ncase $1 in show) if [ "$2" = --all ]; then printf '%s' '${units}'; else echo '${release}'; fi;; is-active) echo active;; esac\n`,{mode:0o755});
   const big=Buffer.alloc(101*1024*1024,1);
   for(const f of ['instance.sqlite','instance.sqlite.search.sqlite','durable/session','backups/2026-10-24T09-00-00-000Z.sqlite','backups/2026-10-23T09-00-00-000Z.sqlite.zst','pre-0.2/instance.sqlite','backups/pre-compaction-20261020/instance.sqlite'])writeFileSync(join(instance,f),big);
-  for(const f of [join(lib,'fictional-backup/instance.sqlite'),join(opt,'releases/old.tar'),join(opt,'d459-deps/1111/big'),join(release,'big')])writeFileSync(f,big);
+  for(const f of [join(lib,'fictional-backup/instance.sqlite'),join(opt,'releases/old.tar'),join(opt,'deps/1111/big'),join(release,'big')])writeFileSync(f,big);
   writeFileSync(join(lib,'small/file'),'small');
   const config=join(dir,'deploy.json');
   writeFileSync(config,JSON.stringify({ssh:['bash','-c'],server:{releases,runtime,instance,user:'memoir',reader:'reader.service',processor:'process.service'}}));
@@ -228,9 +228,9 @@ test('server status reports free disk and every unmanaged entry of at least 100 
 
 test('server notice passes its key, text and dry-run flag to the running release\'s local-admin as the service account',t=>{
   // Same fictional server as status: the inspector stub records its arguments.
-  const dir=mkdtempSync(join(tmpdir(),'memoir notice-')),instance=join(dir,'var lib memoir/d459-real'),releases=join(dir,'opt/d459-releases'),bin=join(dir,'bin');
+  const dir=mkdtempSync(join(tmpdir(),'memoir notice-')),instance=join(dir,'var lib memoir/workshop'),releases=join(dir,'opt/server-releases'),bin=join(dir,'bin');
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
-  const release=join(releases,'next'),runtime=join(dir,'opt/d459-runtime/node'),seen=join(dir,'seen');
+  const release=join(releases,'next'),runtime=join(dir,'opt/server-runtime/node'),seen=join(dir,'seen');
   for(const d of [instance,release,dirname(runtime),bin])mkdirSync(d,{recursive:true});
   writeFileSync(runtime,`#!/bin/bash\nprintf '%s\\0' "$@" > '${seen}'\necho '{"fictional":"notice"}'\n`,{mode:0o755});
   writeFileSync(join(bin,'sudo'),'#!/bin/bash\n[ "$1" = -u ] && shift 2\nexec "$@"\n',{mode:0o755});

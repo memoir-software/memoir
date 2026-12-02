@@ -32,7 +32,7 @@ login token for each person. Other installations choose their own URL.
 
 ## Existing direct connections
 
-A memoir server no longer offers its own MCP entry (#1212): its only surface is
+A memoir server no longer offers its own MCP entry: its only surface is
 `/v1/commands`, and AI hosts reach it through this client. Existing v0.3 connections used a different endpoint. There is no automatic migration,
 redirect or token translation: a user connects the client's URL with their own
 client token, verifies their expected memoirs and read/save behavior, then
@@ -311,11 +311,7 @@ authorized contents on retry. The explicit classifier includes page, history and
 source reads, status/help/wait, account observations and owner inspection. `unsent`
 is repeatable only without `remove`; `held` only without `send` or `discard`.
 Supplied mutation fields, startup, `task_inspect` and unknown commands retain
-protected recovery. `read_with_preparation` is deliberately absent from the
-classifier, so every client and server protects it as an unknown command: a
-repeated bundle would skip the parents it already credited and return only the
-target, so its reads and complete packet commit together and replay by request ID.
-Reusing a protected request ID as a read still refuses.
+protected recovery. Reusing a protected request ID as a read still refuses.
 
 The client retains a complete output until its adapter accepts the write. Only
 that acceptance acknowledges protected results; reads send no acknowledgment. An

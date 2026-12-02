@@ -26,7 +26,7 @@ if [ "$1" = usage ]; then sed -n 4,8p "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; f
 name=$(instance_names ${only[@]+"${only[@]}"}) || exit 1
 [ "$(printf '%s\n' "$name" | wc -l)" -eq 1 ] || { echo "several instances are configured ($(printf '%s' "$name" | tr '\n' ' ')): name one with --instance NAME" >&2; exit 2; }
 ssh_argv=(); while IFS= read -r a; do ssh_argv+=("$a"); done < <(ssh_command)
-# Settings reach the remote script as single-quoted arguments, so paths may hold spaces (#371).
+# Settings reach the remote script as single-quoted arguments, so paths may hold spaces.
 quote() { local s=$1 q="'\\''"; printf "'%s' " "${s//\'/$q}"; }
 args=$(for key in runtime instance user reader processor releases; do quote "$(instance_setting "$name" "$key")"; done)
 # notice passes its key, the text file's contents and --dry-run to local-admin.
@@ -69,7 +69,7 @@ unmanaged=$(
   { for e in "$(dirname "$instance")"/* "$instance"/* "$instance"/backups/* "$(dirname "$releases")"/*; do
       case $e in ("$instance"|"$instance"/instance.sqlite*|"$instance"/oauth.sqlite*|"$instance"/durable|"$instance"/backups) continue;; esac
       case $e in ("$instance"/backups/*) [[ "${e##*/}" =~ $routine ]] && continue;; esac
-      case $e in ("$releases"|"$(dirname "$releases")"/d459-deps|"$(dirname "$runtime")") continue;; esac
+      case $e in ("$releases"|"$(dirname "$releases")"/deps|"$(dirname "$runtime")") continue;; esac
       [ -e "$e" ] && printf '%s\t%s\n' "$(du -sxm -- "$e" | cut -f1)" "$e"
     done; true; } | awk -F'\t' '$1>=100' | sort -rn | while IFS=$'\t' read -r mb e; do
     by=$({ bash -c "$refs" references.sh --on-server "$e" </dev/null || true; } | awk -F'\t' 'NF>1{print $1}' | sort -u |

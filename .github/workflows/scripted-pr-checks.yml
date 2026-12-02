@@ -1,9 +1,14 @@
 name: Scripted PR checks
-on: pull_request
+# On pull requests, and on main itself so that its head shows a status and the
+# development channel (tools/prepare-channel.py) finds a check for it.
+on:
+  pull_request:
+  push:
+    branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: scripted-pr-${{ github.event.pull_request.number }}
+  group: scripted-pr-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 jobs:
   scripted:
@@ -12,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -21,7 +26,7 @@ jobs:
       - name: Typecheck and run the core and report checks
         shell: bash
         env:
-          MEMOIR_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MEMOIR_PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           umask 022
@@ -46,12 +51,12 @@ jobs:
           run_logged typecheck npm run check
           run_logged service-identity python3 tools/check-private-source-identity.py
           run_logged core npm run test:core
-          run_logged report node tools/run-tests.ts test/e2e-0.2-sending.test.ts
-          run_logged atlas-setup npm --prefix visualizations/atlas ci --no-audit --no-fund
-          run_logged atlas-build npm --prefix visualizations/atlas run build
-          run_logged atlas npm --prefix visualizations/atlas test
-          run_logged account-isolation node visualizations/atlas/test/independent-core.mjs .
-          run_logged orb node --test visualizations/orb/*.test.mjs
+          run_logged report node tools/run-tests.ts test/e2e-sending.test.ts
+          run_logged atlas-setup npm --prefix clients/atlas ci --no-audit --no-fund
+          run_logged atlas-build npm --prefix clients/atlas run build
+          run_logged atlas npm --prefix clients/atlas test
+          run_logged account-isolation node clients/atlas/test/independent-core.mjs .
+          run_logged orb node --test clients/orb/*.test.mjs
           run_logged client-build-setup npm --prefix clients ci --no-audit --no-fund
           run_logged independent-clients node --test clients/test/*.test.mjs
           run_logged mirror-retry python3 -B -m unittest discover -s clients/test

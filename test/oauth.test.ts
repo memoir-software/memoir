@@ -129,7 +129,7 @@ test('a connector logs in by pasting a Memoir MCP client token and gets exactly 
       return {init,tool,text:JSON.stringify([init,tool])};
     };
     const viaConnector=await advertised(tokens.access_token),viaBearer=await advertised(h.token);
-    // Seb M., 2026-10-21: the server instructions say what Memoir is and to start
+    // Decided 2026-10-21: the server instructions say what Memoir is and to start
     // it first in every conversation, whatever the topic (hosts that defer tool
     // definitions show only them, #934); the tool
     // description says only how; neither repeats the other or startup's pages.
@@ -192,6 +192,19 @@ test('refusals: replayed code, bad PKCE, another client or redirect, and forged 
     assert.equal(altered.status,400);
     const page=await fetch(c.authorizeUrl);
     assert.match(page.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);assert.equal(page.headers.get('x-frame-options'),'DENY');
+    // Registration is open: a stranger can prepare a genuine page under any name, returning to a shared
+    // host callback with their own state. Every page therefore says to continue only a connection one started,
+    // also when a wrong token shows it again.
+    const reg=await fetch(`${h.base}/oauth/register`,{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({client_name:'Your Memoir <b>administrator</b>',redirect_uris:[claude]})});
+    assert.equal(reg.status,201);
+    const lure=`${h.base}/oauth/authorize?${formBody({response_type:'code',client_id:(await reg.json() as any).client_id,redirect_uri:claude,
+      code_challenge:'A'.repeat(43),code_challenge_method:'S256',state:'strangers-own-state',resource:`${issuer}/v1/mcp`})}`;
+    const lured=await (await fetch(lure)).text();
+    const warning=/<p class="warn">Continue only if you started this connection yourself, a moment ago, from your AI host\. Anyone can make a link to this page and choose the name it shows\. If this link reached you any other way, close the page: pasting your token here would give its sender your access to Memoir\.<\/p>/;
+    assert.match(lured,/It calls itself <strong>Your Memoir &#60;b&#62;administrator&#60;\/b&#62;<\/strong>/);assert.match(lured,warning);assert.doesNotMatch(lured,/this computer/);
+    assert.match(html,warning);
+    const again=await c.submit(html,'credential_wrong');assert.equal(again.status,401);assert.match(await again.text(),warning);
   }finally{await h.stop();}
 });
 
@@ -226,7 +239,7 @@ test('expiry: codes after a minute, access after an hour, refresh after thirty d
   const base=`http://127.0.0.1:${(server.address() as any).port}`,c=await connector(base,'http://127.0.0.1:43210/callback');
   try{
     // Loopback clients are warned and may come back on another port.
-    assert.match(await c.showPage(),/this computer/);
+    assert.match(await c.showPage(),/<p class="warn">This returns to a program on this computer\. Continue only if you started this connection yourself, a moment ago, from your AI host\./);
     const late=await c.login(f.a.token);time+=61_000;
     assert.equal((await c.exchange(late)).status,400);
     const tokens=await (await c.exchange(await c.login(f.a.token),{redirect_uri:'http://127.0.0.1:50000/callback'})).json() as any;

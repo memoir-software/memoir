@@ -522,14 +522,6 @@ export class Engine {
       return {status:'halted',incident};
     });
   }
-  /** For a caller that answers a published-path failure inside an enclosing
-   * transaction. The failure then never leaves that transaction, so the
-   * store's error hook does not record it: the caller stops service here,
-   * after undoing its own work, and the stop commits with its answer. A
-   * failure the hook already recorded is not recorded twice. If that
-   * transaction then fails anyway, its owner records the same stop again
-   * from the incident the rollback removed. */
-  haltPublishedIntegrity(failure:{memoir:string;evidence:unknown}){return this.tripIntegrity(failure.memoir,failure.evidence);}
   private insertPage(p:Omit<Page,'revision'|'updated'>, reason:string):Page {
     const previous=this.store.get<Page>(p.id)?.data,revision=contentRevision(p);
     const full={...p,revision,updated:previous?.revision===revision?previous.updated:this.now()};
@@ -812,7 +804,7 @@ export class Engine {
     const missing=new Map<string,Page>();let code='';
     const add=(pages:Page[],layer:string)=>{for(const p of pages)if(!missing.has(p.id)&&!this.systemPrepared(s,p)){missing.set(p.id,p);code||=layer;}};
     // An outside context prepared once stays prepared across a release; its
-    // next result names the changed pages instead (Seb M., 2026-10-25, #868).
+    // next result names the changed pages instead (decided 2026-10-25, #868).
     if(!this.preparedOutside(s))add(this.preparation(s,s.data.entry,undefined,this.sharedSystemBoundary(s)),'system_preparation');
     // Published preparation follows keyed reads. Only a staged page edit or
     // retirement can change the required pages' paths in a writer's branch.

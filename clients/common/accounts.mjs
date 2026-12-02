@@ -51,6 +51,12 @@ function single(value) {
       throw Error("The selected account and placement must name the same memoir and endpoint.");
     return { endpoint: endpoint.href, token: value.token, placement: value.placement };
   }
+  // A pin without a placement: the common transport compares it with the memoir that answers.
+  if (value.identity !== undefined) {
+    if (typeof value.identity !== "string" || !value.identity || value.identity.length > 256)
+      throw Error("Invalid memoir identity in the selected account.");
+    return { endpoint: endpoint.href, token: value.token, identity: value.identity };
+  }
   return { endpoint: endpoint.href, token: value.token };
 }
 export function loadConnection(path) {

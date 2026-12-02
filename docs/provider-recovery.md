@@ -5,7 +5,7 @@ manual restart. The foreground processor now schedules another attempt when a
 failed generation executes no tools, has a known internal charge under the configured accounting policy, and is classified as a temporary provider
 failure. It continues the same run and session with earlier results and effects.
 A failed request's internal charge is known at once: the configured per-call
-amount on the API-key route (D-523), zero on the subscription route (D-447),
+amount on the API-key route, zero on the subscription route,
 with provider usage still unknown; neither is a provider bill. Both connections
 report the transport facts the classification below reads (HTTP status,
 connection failure, opened stream, terminal event). Before October 15, 2026 the
@@ -30,8 +30,8 @@ processor) stays an operator stop with no fact. Every other rejection of
 whatever the network error was (for example `EPIPE` on a stale socket). The
 fetch boundary records it as `transport_rejected`, and it is temporary when
 the attempt has no HTTP response and no terminal stream event: the provider
-said nothing, so the failure cannot be its verdict. Sébastien Martin decided
-this on November 30, 2026: a request that got no answer is retried on the
+said nothing, so the failure cannot be its verdict. This was decided
+on November 30, 2026: a request that got no answer is retried on the
 usual schedule within the thirty-minute window below, the memoir pauses only
 when that window ends, and a recovery that lasts is shown to people
 ([Human monitor contract](#human-monitor-contract)). An answer Memoir does not

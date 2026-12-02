@@ -1,7 +1,7 @@
 # Publish Memoir over HTTPS
 
-A Memoir server has one command and authentication surface, `/v1/commands`
-(#1212). AI hosts never reach it directly: they connect to the
+A Memoir server has one command and authentication surface, `/v1/commands`.
+AI hosts never reach it directly: they connect to the
 [Memoir MCP client](client.md#configure-and-run), which serves MCP, its OAuth
 login and the brand icons, and calls each server's `/v1/commands` as a client.
 The personal menu and custom UIs call `/v1/commands` too. One public host can
@@ -59,8 +59,8 @@ Preserve the existing SSH allowance.
    (`-n` preserves an existing backup on repeat setup).
    Install it with `sudo install -o root -g root -m 644 /tmp/memoir-Caddyfile /etc/caddy/Caddyfile`.
    Run `sudo systemctl enable --now caddy` and `sudo systemctl reload caddy`.
-5. Inspect `sudo ufw status verbose`. On this development host it already
-   denies incoming traffic and allows SSH. Preserve SSH and add only
+5. Inspect `sudo ufw status verbose`. Where it already denies incoming
+   traffic and allows SSH, preserve SSH and add only
    `sudo ufw allow 80/tcp` and `sudo ufw allow 443/tcp`. If a provider firewall
    also applies, its rules need the same ports. Do not expose the loopback ports.
 6. From outside the server, require normal certificate verification:
@@ -111,8 +111,8 @@ SVG URLs from its configured HTTPS `publicUrl` only for that negotiated revision
 earlier supported revisions omit the field, as does a client without a
 configured HTTPS origin. Request Host/forwarding headers never select the URL.
 No extra logo field is added to OAuth metadata. Host icon selection and display
-still need a native ChatGPT/Claude.ai check after deployment; #400 remains open
-for that acceptance evidence.
+still need a native ChatGPT/Claude.ai check after deployment; that acceptance
+evidence remains open.
 
 ## Check authenticated access without printing a token or memory
 
@@ -180,7 +180,7 @@ distinguish failed dialing from uncertain effects after connection.
 Run the fictional drill on the server, using the installed Caddy binary and
 the release deployed in step 2:
 from the deployed release directory, for example
-`/opt/memoir/d459-runtime/node tools/caddy-restart-drill.ts /usr/bin/caddy`. The drill takes about 47
+`/opt/memoir/runtime/node tools/caddy-restart-drill.ts /usr/bin/caddy`. The drill takes about 47
 seconds, uses temporary loopback listeners and an isolated Caddy home, and never
 opens live memory. It checks path isolation, the rewrite of `/m/workshop/v1/commands`
 to the reader's `/v1/commands`, sanitizing the peer header, exact
@@ -255,19 +255,19 @@ without a completed upstream request. Lost replies and upstream 503 responses
 caused no replay. The final outage returned 502 after 45,045 ms. The same initial
 restart test on Ubuntu's Caddy 2.6.2 failed with `invalid Read on closed Body`.
 
-On October 17, 2026, the drill with the `/v1/memory` handle (#381) passed on
+On October 17, 2026, the drill with the `/v1/memory` handle passed on
 macOS arm64 with Caddy 2.11.7's official binary, checked against its SHA-512
 checksum, and `caddy validate` accepted the Caddyfile; the outage hold was
 45,018 ms. The Linux server and the installed proxy were not rechecked.
 
-Later that day, the #400 fictional drill passed on Linux with the installed
+Later that day, a further fictional drill passed on Linux with the installed
 Caddy 2.11.7 and Node 24.21.0: all five icon paths reached the fixture on GET
 and HEAD, extra paths stayed 404, the 60,070-byte request and 4 MiB boundary
 passed, and the outage hold was 45,190 ms. Four counted MCP effects confirmed
 no sent-POST or upstream-503 replay. This used isolated ports and a fixture
 upstream, not the installed public proxy or a native connector host.
 
-These records predate the one-surface template (#1212), whose `/m/NAME/` rewrite
+These records predate the one-surface template, whose `/m/NAME/` rewrite
 has not yet been drilled with Caddy. These were isolated HTTP fixtures, not the running Memoir instance. At this
 source checkpoint, public TLS issuance, authenticated public-host use and a live
 Memoir deploy with a held call remain unverified. After installation, record

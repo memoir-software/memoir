@@ -77,7 +77,7 @@ test('pages code delivers or points to are in the view of each reader that recei
   // Fixed pointers in code, by the contexts that receive them.
   const internal=['report','editor','reviewer'];
   for(const [page,contexts] of [['task-work',internal],['resource-state',internal],['testing',[...internal,'external','owner']],['report',['report']],['dated-review',['report']],
-   ['editor-alignment',['editor']],['editor-work',['editor']],['owner',['owner']],['inbox',['external','owner']]] as [string,string[]][])
+   ['editor-alignment',['editor']],['editor-work',['editor']],['owner',['owner']],['onboarding',['owner']],['inbox',['external','owner']]] as [string,string[]][])
    for(const context of contexts)inView(page,context);
  }finally{e.close();}
 });
@@ -193,15 +193,14 @@ test('the testing page, as delivered to each role, shows only call forms that ro
  }
 });
 
-test('only outside readers are taught the reading cost and read_with_preparation; workers keep the authored page and its revision',()=>{
+test('only outside readers are taught the sizes a withheld read shows, with no one-call command; workers keep the authored page and its revision',()=>{
  const reading=byName.get('reading')!,authored='Missing or changed preparation is listed without bodies; read those pages individually, then request the target again.';
  assert.ok(reading.body.includes(authored));assert.equal(reading.body.includes('read_with_preparation'),false);
  for(const context of ['external','owner']){
   const body=systemBody(reading.body,reading.views,context);
-  // The cost comes first: a reader is told to look at the total before committing, and meets the bundle only after it.
-  assert.match(body,/Asking for a page costs nothing when its preparation is missing: `read` then lists the missing pages without bodies, with each page's size and the total still to deliver, and `find` shows the same total for each match\. Look at that total before you commit to a page\. Then read those pages individually and request the target again: one page at a time is the default, because after each page you can reconsider what to open next\./,context);
-  assert.match(body,/Once you have seen the total and want the page whatever its parents say, `read_with_preparation\(\{memoir,page\}\)` delivers its unread required pages in order, then the page, in one result\./,context);
-  assert.ok(body.indexOf('Look at that total')<body.indexOf('read_with_preparation'),context);
+  // The sizes inform and do not invite skipping, and reading stays one page per call.
+  assert.match(body,/Missing or changed preparation is listed without bodies, each page with its size, and with the total still to deliver; `find` shows the same total for each match\. The sizes say what is coming, not whether to go on\. Do not let a total turn you away from a page you set out to open: those pages are the context this memoir puts before the page, often what you did not know to look for, and even a long chain is usually small beside what the task itself will have you read\. Read them individually, in the order listed, then request the target again; after each page you can reconsider what to open next\./,context);
+  assert.doesNotMatch(body,/read_with_preparation|before you commit|costs nothing/,context);
   assert.equal(body.includes(authored),false,context);
  }
  for(const role of ['report','editor','reviewer'])assert.equal(systemBody(reading.body,reading.views,role),reading.body,role);
@@ -214,7 +213,7 @@ test('only outside readers are taught the reading cost and read_with_preparation
  try{
   for(const account of [f.a,e.createAccount(m.memoir,'Fictional reader')]){
    const started=new MemoryBridge(e,account.token).call('startup',{indexes:false},crypto.randomUUID(),crypto.randomUUID()).content[0].text;
-   assert.match(started,/`read_with_preparation\(\{memoir,page\}\)` delivers its unread required pages in order/);assert.equal(started.includes(authored),false);
+   assert.match(started,/The sizes say what is coming, not whether to go on/);assert.equal(started.includes('read_with_preparation'),false);assert.equal(started.includes(authored),false);
   }
   for(const w of [worker(e,m.memoir),editor(e,m.memoir,f.s.token)]){
    const delivered=e.read(w.token,'sys_reading');assert.equal(delivered.status,'delivered');

@@ -1,4 +1,4 @@
-/** No AI sees or types an internal page or memoir ID (Seb M., 2026-10-26):
+/** No AI sees or types an internal page or memoir ID (decided 2026-10-26):
  * every result, refusal and delivered text names pages and memoirs as a
  * person does, and every other record by a short handle, through one
  * presentation boundary (src/presentation.ts). */
@@ -184,7 +184,7 @@ test('every result an AI receives names pages and memoirs, never by internal ID,
     assert.deepEqual((await outside('archives')).archives,[]);
     assert.equal((await outside('read',{page:shipping})).error,'page_name_required');
     const readOutside=async(page:string):Promise<any>=>{let r=await outside('read',{page});if(r.missing){for(const p of r.missing)await readOutside(p.page);r=await outside('read',{page});}return r;};
-    await readOutside('shipping');await outside('read',{page:'shipping',document:'editorial-rules'});await outside('preparation',{page:'shipping'});await outside('read_with_preparation',{page:'shipping'});await outside('find',{query:'Fridays'});
+    await readOutside('shipping');await outside('read',{page:'shipping',document:'editorial-rules'});await outside('preparation',{page:'shipping'});await outside('find',{query:'Fridays'});
     const revisions=(await outside('page_history',{page:'shipping'})).revisions;
     await outside('history_read',{page:'shipping',snapshot:revisions[0].revision});await outside('passage_history',{page:'shipping',quote:'Shipping'});
     await outside('publication_read',{publication:revisions[0].publication});
@@ -200,6 +200,7 @@ test('every result an AI receives names pages and memoirs, never by internal ID,
     const {item}=await outside('message',{text:'Fictional reply.',to:sender});
     assert.equal((await outside('unsent')).items.find((i:any)=>i.item===item).to,sender);
     await outside('editor_page_usage',{page:'shipping'});
+    await outside('onboarding',{offers:'off'});
     await outside('help',{command:'read'});
     assert.deepEqual(b.list().map(t=>t.name).filter(n=>!called.has(n)),[]);
 

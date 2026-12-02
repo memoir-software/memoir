@@ -1,8 +1,6 @@
 # v0.4 implementation contracts
 
-This is the implementation boundary for the selected v0.4 transition in
-#1050 and
-#1077. It is a design for work in
+This is the implementation boundary for the selected v0.4 transition. It is a design for work in
 progress, not a claim that the v0.3 runtime implements it. The owning Manual
 chapters must be reconciled before the corresponding behavior ships. The
 [change map](v04-manual-map.md) identifies that work. No live migration or
@@ -105,7 +103,7 @@ preserving the login token. OAuth remains bound to the login token; backend
 permission/revocation checks remain authoritative. This does not allow the token
 holder to add accounts or grant itself access. No password/person directory is
 added. The self-contained `memoir1.` direct token of the removed server MCP
-entry is recognized only when importing a captured legacy client (#1212).
+entry is recognized only when importing a captured legacy client.
 
 Preserving a login does not preserve an AI context through a changed connection
 configuration. Current changes to connection membership, names, endpoints,

@@ -9,8 +9,8 @@ to decide when a change also needs broader coverage.
 
 | Behavior | Tests to run or extend |
 | --- | --- |
-| A fresh reader receives whole authorized pages after required preparation. | [Preparation delivery](../test/preparation-delivery.test.ts) for read credit and withheld pages. [Reading cost](../test/reading-cost.test.ts) for what an outside read or search says is still to deliver, and a page with its required pages in one result. [Instruction delivery](../test/instruction-delivery.test.ts) for the information a worker actually receives at each step. |
-| A source-backed report is saved once and can be found and checked later. | [Sending and readback](../test/e2e-0.2-sending.test.ts) for the path through the outside tools and a fresh reader. [Session reports](../test/session-report.test.ts) for reconciliation, confirmation and reopening. [Source passages](../test/source-passages.test.ts) for exact text and fresh evidence receipts. |
+| A fresh reader receives whole authorized pages after required preparation. | [Preparation delivery](../test/preparation-delivery.test.ts) for read credit and withheld pages. [Reading cost](../test/reading-cost.test.ts) for what an outside read or search says is still to deliver. [Instruction delivery](../test/instruction-delivery.test.ts) for the information a worker actually receives at each step. |
+| A source-backed report is saved once and can be found and checked later. | [Sending and readback](../test/e2e-sending.test.ts) for the path through the outside tools and a fresh reader. [Session reports](../test/session-report.test.ts) for reconciliation, confirmation and reopening. [Source passages](../test/source-passages.test.ts) for exact text and fresh evidence receipts. |
 | Other accounts and connected memoirs only receive what they may read. | [Session reports](../test/session-report.test.ts) for local account boundaries. [Connected worker reads](../test/worker-chains.test.ts) for separate services, revocation and recovery. |
 | Independent review applies to the exact proposed changes. | [Structural companions](../test/structural-companions.test.ts) for policy changes and approval freshness. [Review snapshots](../test/native-review-snapshots.test.ts) for retained frozen content. |
 | Interrupted work resumes with its original assignment and fresh preparation. | [Restore and handoff](../test/unit-restore-handoff.test.ts) for durable drafts and sources. [Process interruption](../test/pi-durable-runner.slow.test.ts) for interruption during a tool call or model request. |
@@ -27,11 +27,11 @@ under `tools/fixtures/` with their owning trial driver. Name the guarantee in
 the test, and add a route to the table when it would help the next contributor
 find a new test family.
 
-For example, run `node tools/run-tests.ts test/e2e-0.2-sending.test.ts` to check
+For example, run `node tools/run-tests.ts test/e2e-sending.test.ts` to check
 report submission through readback. A scripted worker refusal reports its role,
 tool call number, expected result and actual code. To rerun just the readback
 case, use `node tools/run-tests.ts --test-name-pattern='one report keeps knowledge'
-test/e2e-0.2-sending.test.ts`.
+test/e2e-sending.test.ts`.
 
 Use a fictional real-model scenario when success depends on what the assistant
 understands, decides or writes. The [changing-memory fixtures](../tools/fixtures/scribe-growth.md)
@@ -40,7 +40,7 @@ original sources, and record the model and exact source revision. Follow the
 [Manual's trial requirements](../manual/document-craft.md#designing-teaching-and-testing-behavior)
 and obtain applicable provider authority before a real-model run.
 
-On pull requests, **Scripted PR checks** runs typechecking, the core and report readback checks, both viewers’ tests, and an Atlas test using two independent fictional servers. The job identifies the tested commit. The separate **Fictional native Linux unit acceptance** workflow exercises a packaged reader and processor on a disposable VM. Maintainers can run it manually for a release candidate.
+On pull requests and on every push to `main`, **Scripted PR checks** runs typechecking, the core and report readback checks, both viewers’ tests, and an Atlas test using two independent fictional servers. The job identifies the tested commit. The separate **Fictional native Linux unit acceptance** workflow exercises a packaged reader and processor on a disposable VM. Maintainers can run it manually for a release candidate.
 
 ## Propose a change
 
@@ -48,9 +48,10 @@ Start with the [contributor guide](../CONTRIBUTING.md) and the chapter of the [M
 
 The implementation is the Node package at the repository root. It requires Node 24.4
 or later in the Node 24 series. From the root, install the pinned dependencies with
-`tools/install-deps.sh`: it clones them from one store per lockfile shared by every
+`npm ci`. If you keep several worktrees, use `tools/install-deps.sh` instead: it
+clones the same dependencies from one store per lockfile shared by every
 worktree (`$MEMOIR_DEPS`, default `~/.cache/memoir-deps`, about 630 MB each), so a
-worktree adds almost no disk. Use the verification table below to choose
+worktree adds almost no disk, and it runs `npm ci` where cloning is unavailable. Use the verification table below to choose
 `npm run check` and the smallest set of tests that exercises the changed
 contract. Run your chosen files with the test runner, for example
 `node tools/run-tests.ts test/preparation-delivery.test.ts`. The runner cleans up

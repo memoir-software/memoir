@@ -150,7 +150,7 @@ a{color:var(--accent)}.error{color:#c0392b}</style></head><body><main>${body}</m
     const target=new URL(redirect),local=loopback(redirect);
     page(res,status,`<h1>Connect Memoir</h1>
 <p>An AI host asks to use your Memoir. It calls itself <strong>${escape(String(c.name||'unnamed'))}</strong>. After you connect, you return to <strong>${escape(target.host)}</strong>.</p>
-${local?'<p class="warn">This returns to a program on this computer. Continue only if you started this connection yourself.</p>':''}
+<p class="warn">${local?'This returns to a program on this computer. ':''}Continue only if you started this connection yourself, a moment ago, from your AI host. Anyone can make a link to this page and choose the name it shows. If this link reached you any other way, close the page: pasting your token here would give its sender your access to Memoir.</p>
 <form method="post" action="/oauth/authorize">${hidden}
 <p><label for="token">Paste your Memoir connection token</label></p>
 <input id="token" name="token" type="password" autocomplete="off" spellcheck="false" required>

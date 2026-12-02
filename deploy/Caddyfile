@@ -7,7 +7,7 @@
 	}
 }
 
-# One public host (#1212): the Memoir MCP client's MCP path, its OAuth login and
+# One public host: the Memoir MCP client's MCP path, its OAuth login and
 # fixed brand icons, and each memoir server's one command surface under
 # /m/NAME/v1/commands. Every service stays bound to loopback.
 # Copy to /etc/caddy/Caddyfile after checking DNS, the MCP client's --listen

@@ -6,14 +6,14 @@
 # running process or one of the optional FILEs names. On the Mac a release is
 # a verified one (.verified); unverified builds are left alone, and a release
 # also stays while a LaunchAgent plist names it, so launchd can still start an
-# independent server that runs from it (#1020; MEMOIR_LAUNCH_AGENTS, default
+# independent server that runs from it (MEMOIR_LAUNCH_AGENTS, default
 # ~/Library/LaunchAgents). This protects
 # active server/hooks and deliberately retained pre-cutover processes. Direct
 # MCP hosts have no pinned local client release. On the server (--server)
 # every directory in RELEASES is a release, hand-staged ones included, and a
 # release also stays while a systemd unit names it (its WorkingDirectory,
 # ExecStart or unit file) or a process runs in it.
-# Then removes the shared dependency directories no kept release uses (#214).
+# Then removes the shared dependency directories no kept release uses.
 set -euo pipefail
 server=false; if [ "${1-}" = --server ]; then server=true; shift; fi
 releases=$1 current=$2; shift 2
@@ -39,4 +39,4 @@ list | tail -n +6 | while read -r old; do
   if named "$names" "$r" || named "$names" "$(cd "$r" && pwd -P)"; then continue; fi
   rm -rf "$r"
 done
-"$(dirname "$0")/prune-deps.sh" "$releases" "$(dirname "$releases")/$($server && echo d459-deps || echo deps)"
+"$(dirname "$0")/prune-deps.sh" "$releases" "$(dirname "$releases")/deps"

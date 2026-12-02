@@ -272,7 +272,7 @@ test('successful unknown charges and non-subscription failures do not inherit fa
  }finally{e.close();}}
 });
 
-// Decided by Sébastien Martin on November 30, 2026: a request that got no
+// Decided on November 30, 2026: a request that got no
 // answer is retried whatever its network error (docs/provider-recovery.md).
 test('a fetch rejected before any response schedules recovery whatever its error; a session stop and an error that reached no fetch do not',async()=>{
  const listed=['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EAI_AGAIN'],unlisted=['UNCLASSIFIED','EPIPE','EHOSTDOWN','no code','unexplained abort'];

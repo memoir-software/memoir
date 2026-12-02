@@ -15,13 +15,13 @@ export const contextTool={name:memoirToolName,
   inputSchema:{type:'object',properties:{command:{type:'string',minLength:1},context:{type:'string',minLength:1},arguments:{type:'object'}},required:['command'],additionalProperties:false},
   // MCP treats an unannotated tool as destructive and open-world, which makes
   // Codex and ChatGPT Work always ask. Memoir saves are sent messages, not deletions,
-  // within one server. Not read-only: Seb M. decided on October 17, 2026 to
+  // within one server. Not read-only: the project decided on October 17, 2026 to
   // keep one tool rather than split reads out.
   annotations:{destructiveHint:false,openWorldHint:false},
   _meta:{'anthropic/maxResultSizeChars':pageHeadroom}};
 /** The same tool for OAuth connector hosts (ChatGPT, Claude.ai). The server
  * instructions say what Memoir is and to start it first; this description
- * only says how, and startup's result teaches the rest (Seb M., 2026-10-21:
+ * only says how, and startup's result teaches the rest (decided 2026-10-21:
  * the two complement each other and repeat nothing). History: #401, #407, #599. */
 export const connectorTool={...contextTool,
   description:'Begin with {"command":"startup"}; its result explains everything else.',
@@ -30,11 +30,11 @@ export const connectorTool={...contextTool,
 /** The system page that teaches each command beyond its catalog line in
  * `commands`. Tests require every bridge command here and on both pages. */
 export const commandTeaching:Record<string,string>={
-  startup:'commands',status:'commands',read:'external',read_with_preparation:'commands',preparation:'commands',find:'external',help:'commands',
+  startup:'commands',status:'commands',read:'external',preparation:'commands',find:'external',help:'commands',
   contribute:'report-help',message:'owner-management',feedback:'testing',source:'source-help',unsent:'unsent',send:'unsent',wait:'unsent',sent:'unsent',
   failure_notices:'recovery',
   archives:'history-versions',source_locate:'evidence-help',source_passage:'evidence-help',source_reference:'evidence-help',source_read:'evidence-help',source_read_part:'evidence-help',passage_history:'history-versions',page_history:'history-versions',history_read:'history-detail',publication_read:'history-detail',task_inspect:'work-evidence',task_history:'work-evidence',task_history_event:'work-evidence',
-  editor_status:'owner',editor_inbox:'owner',editor_activity:'owner',editor_explore:'owner',editor_page_usage:'owner',
+  onboarding:'onboarding',editor_status:'owner',editor_inbox:'owner',editor_activity:'owner',editor_explore:'owner',editor_page_usage:'owner',
   editorial_view:'commands-inspect',
   memoirs:'commands-inspect',monitor:'commands-inspect',structure:'commands-inspect',reading_sample:'commands-inspect',page_view:'commands-inspect',message_read:'inbox',message_done:'inbox',inbox:'inbox',held:'inbox',idle_time:'unsent',
 };

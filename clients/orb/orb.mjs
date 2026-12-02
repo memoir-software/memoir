@@ -2,9 +2,9 @@ import { readFile, open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { loadConnection } from '../../clients/common/accounts.mjs';
-import { accountCommand, accountResponse } from '../../clients/common/transport.mjs';
-import { applyViewerBrand } from '../brand.mjs';
+import { loadConnection } from '../common/accounts.mjs';
+import { accountCommand, accountResponse } from '../common/transport.mjs';
+import { applyViewerBrand } from '../common/brand.mjs';
 import { orbGraph, crossLinks, demo } from './graph.mjs';
 
 // The default account export keeps only relationships and coarse recency.

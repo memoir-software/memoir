@@ -11,6 +11,7 @@ import {startupPagesSchema,validStartupPages,type StartupPage} from './startup-p
 import {currentArguments} from './argument-names.ts';
 import {resolveArguments} from './handles.ts';
 import {recordUnexpectedFailure,unavailableMessage,memoirAvailability} from './availability.ts';
+import {onboardingNotice} from './onboarding-notice.ts';
 import {inboxStatus} from './inbox.ts';
 import {MemoirError,fail,digest} from './store.ts';
 import {createHash} from 'node:crypto';
@@ -155,7 +156,7 @@ export class ConnectionBridge {
       for(const selection of result.selections){const line=selection.status==='prepared'
         ?`Memoir: ${selection.name}.${selection.owner?` ${ownerNotice(selection.name)}`:''}`
         :`Could not open ${selection.memoir??selection.connection}: ${selection.message??selection.error}.`;
-        const notices=[selection.inbox,selection.availability?.message].filter((s):s is string=>typeof s==='string'&&!!s);
+        const notices=[selection.inbox,selection.onboarding,selection.availability?.message].filter((s):s is string=>typeof s==='string'&&!!s);
         lines.push(line,...notices);selections.push({name:selection.name??selection.memoir??selection.connection,text:line,notices,failed:selection.status!=='prepared',deferred:!!result.deferred&&selection.status==='prepared'});
       }
     }else if(result.error)lines.push(`${result.error}: ${result.message}`);
@@ -189,6 +190,7 @@ export class ConnectionBridge {
       }else if(!deferred)this.prepare(context,reader.index,pages);
       const waiting=inboxStatus(this.engine.inbox(reader.token),deferred);
       selection={memoir:name,name,status:'prepared',...(memoirAvailability(this.engine.store,reader.memoir)?{availability:memoirAvailability(this.engine.store,reader.memoir)}:{}),owner:this.bridge.hostOwnerConnection(),...(waiting?{inbox:waiting}:{})};
+      const onboarding=selection.owner?onboardingNotice(this.engine.store,reader.memoir,name):undefined;if(onboarding)selection.onboarding=onboarding;
     }catch(error){selection={connection:name,status:'failed',...this.failure(error,'startup')};}
     state.startup={status:selection.status==='failed'?'partial':'prepared',testMode,selections:[selection],...(deferred?{deferred}:{})};
     return this.packet(state.startup,pages);
@@ -258,7 +260,7 @@ export class ConnectionBridge {
       this.assertRoute(route,context);
       const {memoir:_,...rest}=args;
       const finish=(result:any)=>{
-        if(['read','read_with_preparation'].includes(name))this.discover(context);
+        if(name==='read')this.discover(context);
         if(!result.isError&&name==='status'){
           const data=JSON.parse(result.content[0].text);result.content[0].text=JSON.stringify({...data,memoir:args.memoir,startup:{status:(this.startupOutcome(context,state) as any)?.status??'not_started',memoirs:[this.name]}});
         }

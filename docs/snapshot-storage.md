@@ -2,7 +2,7 @@
 
 A structural stage review freezes every page its writer may read twice, as
 `old` (published) and `proposed` (with the stage applied), and its publication
-record copies the review's data. Rows written before #172 hold those pages
+record copies the review's data. Older rows hold those pages
 inline, so each review and each publication stored the whole authorized memory
 twice; measured live, that was most of the database.
 

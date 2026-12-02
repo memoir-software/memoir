@@ -2,13 +2,13 @@
 
 A menu, dashboard or Obsidian copy needs only an account credential for the
 memoir it shows. Like every other client, including the Memoir MCP client that AI
-hosts use, it talks to the server's one command surface, `POST /v1/commands`
-(#1212). It sends the same `memoir` commands, with the same arguments, results
+hosts use, it talks to the server's one command surface, `POST /v1/commands`.
+It sends the same `memoir` commands, with the same arguments, results
 and refusals, that an AI's commands reach. Large outputs are two further
 operations of that surface. Nothing here needs a source checkout, an
 administrator credential or a model call.
 
-See the included [Atlas](../visualizations/atlas/README.md) and [Orb](../visualizations/orb/README.md) for runnable clients.
+See the included [Atlas](../clients/atlas/README.md) and [Orb](../clients/orb/README.md) for runnable clients.
 The contracts below are sufficient to build a menu, dashboard or Obsidian copy.
 Keep credentials outside source control and do not log request headers.
 
@@ -87,7 +87,7 @@ below. Without it they answer as an AI reads them: pages and memoirs by name
 cited sources as `{title, captured}`, footnote definitions citing `s-`
 handles), every other record by its short handle (messages `m-`, accounts
 `a-`, tasks `t-`), with no page `revision`; `memoirs` gives `next` as a
-memoir name (#952). `root`, `reference`, `page`, `message` and `monitor`'s
+memoir name. `root`, `reference`, `page`, `message` and `monitor`'s
 `id` accept a name or handle or the stable ID either way, so IDs a UI stored
 keep working. `help` with `{"command":"monitor"}` returns a command's exact schema.
 
@@ -104,7 +104,7 @@ repeated failures), 403 for a memoir you may not inspect and 503
 `memoir_unavailable` while the memoir is paused.
 
 **Rights follow the account.** You see every account's sent requests to your
-memoir with its submitter and progress. New report cards show item dispositions. The sender can retrieve the reply through its batch. Raw intake and the associated working transcript are restricted, including in exported copies. Earlier requests retain their D-557 inspection rights. You can inspect your own held and withdrawn drafts. Other accounts' drafts and other
+memoir with its submitter and progress. New report cards show item dispositions. The sender can retrieve the reply through its batch. Raw intake and the associated working transcript are restricted, including in exported copies. Earlier requests retain the inspection rights they had. You can inspect your own held and withdrawn drafts. Other accounts' drafts and other
 memoirs stay out of view. An owner's view adds
 aggregate private-processing health without private content. Each request names
 its `submitter`: `name` is the submitting account's name, `A Memoir scribe` or
@@ -286,8 +286,8 @@ account APIs; no particular visualization or client is required.
 ## Account exports
 
 Complete exports and current-page copies can exceed what one command result
-should carry, so they are separate operations of the same surface, not commands
-(D-544). They take the same credential and create no reading session or credit.
+should carry, so they are separate operations of the same surface, not commands.
+They take the same credential and create no reading session or credit.
 
 - `{"operation":"current_pages"}`: `{"result": memoir-current-pages-1}` for your
   memoir, or add `"memoir"` set to a readable ID from `memoirs`, including the
