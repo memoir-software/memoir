@@ -76,19 +76,30 @@ export class ReviewDelivery {
    * this intact context, as the other version, an ordinary read or an earlier
    * round, needs no reread once its own preparation in this version is
    * credited (#352, #357). `place` records a call not made yet, so the rule
-   * can be followed forward over the reads a list names. */
+   * can be followed forward over the reads a list names. One ledger reads
+   * each version's credit rows once, and asks once per page and revision
+   * whether it was delivered elsewhere; `grant` keeps both answers true. */
   private ledger(s:RecordRow<Context>,r:RecordRow) {
     const db=this.store.db,key=(version:ReviewVersion)=>`${s.id}:${r.id}:${version}`,other=(version:ReviewVersion):ReviewVersion=>version==='old'?'proposed':'old';
     const graph=(version:ReviewVersion)=>this.snapshot(r,version);
     const placed=new Map<string,string>(),reads=new Set<string>();
-    const credited=(version:ReviewVersion,p:Page)=>placed.get(`${version}:${p.id}`)===p.revision||db.prepare('SELECT revision FROM credits WHERE session=? AND page=?').get(key(version),p.id)?.revision===p.revision;
-    const earlier=(version:ReviewVersion,p:Page)=>reads.has(`${other(version)}:${p.id}:${p.revision}`)||
-      !!db.prepare('SELECT session FROM credits WHERE (session=? OR session GLOB ?) AND session!=? AND page=? AND revision=? LIMIT 1').get(s.id,`${s.id}:*`,key(version),p.id,p.revision);
+    const rows=new Map<ReviewVersion,Map<string,string>>(),elsewhere=new Map<string,Map<string,boolean>>();
+    const real=(version:ReviewVersion)=>{let held=rows.get(version);
+      if(!held)rows.set(version,held=new Map(db.prepare('SELECT page,revision FROM credits WHERE session=?').all(key(version)).map(c=>[c.page as string,c.revision as string])));
+      return held;};
+    const credited=(version:ReviewVersion,p:Page)=>placed.get(`${version}:${p.id}`)===p.revision||real(version).get(p.id)===p.revision;
+    const earlier=(version:ReviewVersion,p:Page)=>{
+      if(reads.has(`${other(version)}:${p.id}:${p.revision}`))return true;
+      let held=elsewhere.get(p.id);if(!held)elsewhere.set(p.id,held=new Map());
+      let found=held.get(`${version}:${p.revision}`);
+      if(found===undefined)held.set(`${version}:${p.revision}`,found=!!db.prepare('SELECT session FROM credits WHERE (session=? OR session GLOB ?) AND session!=? AND page=? AND revision=? LIMIT 1').get(s.id,`${s.id}:*`,key(version),p.id,p.revision));
+      return found;};
     const preparation=(version:ReviewVersion,page:string)=>this.dependencies.preparation(s,page,graph(version));
     /** `read` means a call comes first: the page's own, or one its preparation still needs. */
     const needs=(version:ReviewVersion,p:Page):'nothing'|'credit'|'read'=>credited(version,p)?'nothing':
       earlier(version,p)&&preparation(version,p.id).slice(0,-1).every(x=>credited(version,x))?'credit':'read';
-    const grant=(version:ReviewVersion,p:Page)=>{db.prepare('INSERT OR REPLACE INTO credits VALUES(?,?,?,?)').run(key(version),p.id,p.revision,this.now());};
+    const grant=(version:ReviewVersion,p:Page)=>{db.prepare('INSERT OR REPLACE INTO credits VALUES(?,?,?,?)').run(key(version),p.id,p.revision,this.now());
+      rows.get(version)?.set(p.id,p.revision);elsewhere.delete(p.id);};
     const place=(version:ReviewVersion,p:Page,read:boolean)=>{placed.set(`${version}:${p.id}`,p.revision);if(read)reads.add(`${version}:${p.id}:${p.revision}`);};
     // Whether an earlier delivery gave this same text: a mechanical rename
     // keeps the revision but not the link names (#873). Another review
@@ -98,7 +109,8 @@ export class ReviewDelivery {
       const was=review?review.kind==='review'&&review.data.snapshots?this.snapshot(review,k.slice(at+1) as ReviewVersion).get(p.id):undefined:this.store.get<Page>(p.id)?.data;
       return !!was&&sameText(was,p);
     });
-    return {graph,credited,preparation,needs,grant,place,delivered};
+    const forget=()=>{placed.clear();reads.clear();};
+    return {graph,credited,preparation,needs,grant,place,forget,delivered};
   }
   /** Credit, in order, each page of a path that needs no call: real credit. */
   private credit(l:ReturnType<ReviewDelivery['ledger']>,version:ReviewVersion,path:Page[]) {
@@ -127,8 +139,8 @@ export class ReviewDelivery {
    * already delivered whole here at the same revision is credited by the read
    * that follows it or by the verdict, and is not listed. Lists what this
    * context may read; `complete` is false when a comparison page is not. */
-  owed(s:RecordRow<Context>,r:RecordRow) {
-    const l=this.ledger(s,r),{ids,targets,readable}=this.compared(s,r,l),reads:OwedRead[]=[];
+  owed(s:RecordRow<Context>,r:RecordRow,l=this.ledger(s,r)) {
+    const {ids,targets,readable}=this.compared(s,r,l),reads:OwedRead[]=[];
     for(const {version,page} of readable){
       if(l.credited(version,page))continue;
       const path=l.preparation(version,page.id);
@@ -143,8 +155,9 @@ export class ReviewDelivery {
    * every comparison page already delivered whole here is credited now that
    * its preparation in that version is (#357), never fetching a whole version. */
   settle(s:RecordRow<Context>,r:RecordRow) {
-    const owed=this.owed(s,r);
-    if(!owed.reads.length&&owed.complete){const l=this.ledger(s,r);
+    const l=this.ledger(s,r),owed=this.owed(s,r,l);
+    // The list placed calls nobody made: the grants follow the real rows alone.
+    if(!owed.reads.length&&owed.complete){l.forget();
       for(const {version,page} of this.compared(s,r,l).targets)if(!l.credited(version,page))this.credit(l,version,l.preparation(version,page.id));}
     return owed;
   }
