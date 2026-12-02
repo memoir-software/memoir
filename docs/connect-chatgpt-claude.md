@@ -21,6 +21,12 @@ URL and that person's MCP client login token. Keep the token out
 of chats. You paste it only on the Memoir page, never into the host's own fields
 or a conversation.
 
+Paste it only on a page that your own **Connect** in the host opened a moment
+before. Anyone can register a connector name with a Memoir MCP client and make
+a link to its genuine page; a token pasted there gives that person's host
+session the token's access. The page says so each time. A link to it that
+reaches you in a message or from another site is to be closed, not used.
+
 **Partly verified with the real hosts.** The flow is tested against a local
 server with scripted clients. On October 17, 2026, a first ChatGPT chat
 connected over OAuth to the development server: startup, reading and an approved

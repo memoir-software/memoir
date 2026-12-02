@@ -18,8 +18,31 @@ def output(*command, cwd=None):
     return subprocess.check_output(command, cwd=cwd, text=True).strip()
 
 
+def attempt(*command):
+    try:
+        done = subprocess.run(command, capture_output=True, text=True)
+    except OSError:
+        return None, "is not installed"
+    if done.returncode:
+        return None, "answered: " + (done.stderr.strip().splitlines() or [f"exit {done.returncode}"])[-1]
+    return done.stdout, None
+
+
 def api(route):
-    return json.loads(output("gh", "api", "--hostname", "github.com", f"repos/{REPOSITORY}/{route}"))
+    # A public repository answers without credentials, so the installation needs no GitHub
+    # account. A private one, or an address that has used up GitHub's hourly allowance for
+    # anonymous requests, is asked again through a signed-in GitHub CLI when there is one.
+    answer, anonymous = attempt(
+        "curl", "--silent", "--show-error", "--fail", "--location", "--proto", "=https", "--max-time", "30",
+        "--header", "Accept: application/vnd.github+json", f"https://api.github.com/repos/{REPOSITORY}/{route}")
+    if answer is None:
+        answer, signed = attempt("gh", "api", "--hostname", "github.com", f"repos/{REPOSITORY}/{route}")
+    if answer is None:
+        raise ValueError(
+            f"GitHub gave no answer about {REPOSITORY} ({route.split('?')[0]}). Without credentials, curl {anonymous}. "
+            f"The GitHub CLI {signed}. A public repository needs no account: check the network, or wait an hour "
+            "if this address has used up GitHub's anonymous allowance. A private repository needs `gh auth login`")
+    return json.loads(answer)
 
 
 def selection(channel):

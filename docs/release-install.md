@@ -2,7 +2,7 @@
 
 ## Choose stable or development
 
-From a maintained Memoir checkout, run one command using Git, the authenticated GitHub CLI, Python 3, Bash, tar and Node 24.4 or later in series 24. Choose a new directory under an existing private parent. The stable channel prepares the latest published stable GitHub release. The development channel prepares a checkout of current canonical main after verifying a successful scripted workflow on the same Git tree.
+From a maintained Memoir checkout, run one command using Git, curl, Python 3, Bash, tar and Node 24.4 or later in series 24. It needs no GitHub account: the helper asks GitHub without credentials, which a public repository answers. Where that is refused, as for a private copy of the repository or an address that has used up GitHub's hourly allowance for anonymous requests, it asks again through the GitHub CLI when one is installed and signed in. Choose a new directory under an existing private parent. The stable channel prepares the latest published stable GitHub release. The development channel prepares a checkout of current canonical main after verifying a successful scripted workflow on the same Git tree.
 
 ```sh
 python3 tools/prepare-channel.py stable "$HOME/memoir-stable"
