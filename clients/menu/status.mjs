@@ -38,6 +38,7 @@ async function probe(endpoint, overall) {
 
 function failure(error) {
   if (error?.name === 'ConnectionTimeout' || error?.name === 'TimeoutError' || error?.name === 'AbortError') return 'timeout';
+  if (error?.code === 'connection_identity') return 'identity_changed';   // the common transport's pin, in this report's word
   if (error instanceof Upstream || error?.server) return serverCode(error.code) ?? 'invalid_response';
   if (code(error?.code)) return error.code;                       // a local refusal such as lifecycle_endpoint_unavailable
   if (code(error?.message)) return error.message;

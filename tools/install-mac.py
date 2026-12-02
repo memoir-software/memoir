@@ -234,6 +234,21 @@ process.stdout.write(JSON.stringify(config.connections));"""
         elif not path.exists() and not path.is_symlink():
             record(path, values)
         paths[name] = private(path)
+    # The installed clients read these settings through the shared account format,
+    # which is stricter than the original file's own. Refuse here, before anything
+    # is activated, what they would refuse at their first start.
+    # A release from before the shared format has no such module and nothing to check.
+    check = """import {readPrivateConfiguration} from './src/private-configuration.ts';
+let selectedAccounts;
+try{({selectedAccounts}=await import('./src/client-accounts.ts'));}catch{process.exit(0);}
+for(const path of process.argv.slice(1))selectedAccounts(readPrivateConfiguration(path),path);"""
+    accepted = subprocess.run([node, "--input-type=module", "-e", check, *map(str, paths.values())], cwd=code,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    require(accepted, "The clients of the selected release cannot use the accounts in " + str(account_file) + ". "
+            "Each account needs a name, a token and an endpoint ending in /v1/commands (HTTPS, or HTTP on loopback), "
+            "and a placement must name the same memoir and endpoint. Releases before v0.4.10 also refuse an account "
+            "that names its memoir (identity) without a placement. Correct the file or select a newer release, then "
+            "run the installer again.")
     return paths, read(account_file)["connections"]
 
 

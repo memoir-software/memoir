@@ -74,6 +74,8 @@ test('the Memoir Menu status package reports only selected accounts, proves a si
     {name: 'lighthouse', endpoint, token: member.token, identity: unit.memoir, placement},
     {name: 'refused', endpoint: backendUrl, token: 'not-a-real-credential'},
     {name: 'elsewhere', endpoint: 'http://127.0.0.1:' + stranger.address().port + '/v1/commands', token: 'kept-at-home'},
+    {name: 'pinned', endpoint: backendUrl, token: member.token, identity: unit.memoir},
+    {name: 'mispinned', endpoint: backendUrl, token: member.token, identity: 'm_' + '0'.repeat(32)},
   ]});
   await privateJSON('menu.json', {accountsFile: 'accounts.json', accounts: ['lighthouse', 'refused', 'elsewhere']});
   const run = async (settings = 'menu.json') => {
@@ -115,6 +117,14 @@ test('the Memoir Menu status package reports only selected accounts, proves a si
   const unauthenticated = calls.filter(call => ['GET', 'unit_placement_proof'].includes(call.operation));
   assert.ok(unauthenticated.every(call => call.authorization === undefined));
   assert.equal(calls.filter(call => call.operation === 'unit_placement_proof').length, authenticated.length);
+
+  // A new memoir's account names its memoir without a placement. The name is compared with the
+  // memoir that answers; nothing more is asked of an address that answers for another one.
+  await privateJSON('pins.json', {accountsFile: 'accounts.json', accounts: ['pinned', 'mispinned']});
+  const [pinned, mispinned] = (await run('pins.json')).report.accounts;
+  assert.deepEqual([pinned.placementProof, pinned.signInError, pinned.contract.identity], [false, null, unit.memoir]);
+  assert.equal(pinned.monitor.memoir.name, 'Fictional lighthouse log');
+  assert.deepEqual([mispinned.signInError, mispinned.contract, mispinned.monitor], ['identity_changed', null, null]);
 
   // A route that cannot prove itself receives no credential, and the report says why in a fixed code.
   prove = false;
