@@ -3144,7 +3144,7 @@ export class Engine {
       // An approval needs every comparison page delivered whole in this
       // context: the refusal carries the calls still owed, in order.
       const owed=approved?this.reviewDelivery.settle(s,r):undefined;
-      if(owed&&!(owed.complete&&!owed.reads.length))fail('review_pages_unread',{reads:owed.reads,
+      if(owed&&!(owed.complete&&!owed.unread))fail('review_pages_unread',{reads:owed.reads,
         ...(owed.reads.length?{nextRead:{operation:'review_page',arguments:{version:owed.reads[0].version,page:owed.reads[0].page}}}:{})});
 
       for(const text of [findings.original,findings.preservation,findings.connections])nonempty(text);

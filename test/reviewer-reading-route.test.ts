@@ -9,7 +9,7 @@ import {digest} from '../src/store.ts';
 import {proseLength} from '../src/pages.ts';
 import {fixtureEditor} from '../tools/fixture-editor.ts';
 import {ruleDocument} from '../src/editorial-rule-document.ts';
-import {setupUnit,prepare,worker,start,markdown,key,checks,followReads} from './snapshot-fixture.ts';
+import {setupUnit,prepare,worker,start,markdown,key,checks,followReads,prepareDrafts} from './snapshot-fixture.ts';
 
 type Version='old'|'proposed';
 type Call=[Version,string,string];
@@ -230,6 +230,109 @@ for(const [order,expected] of Object.entries(orders))test(`reading credit is unc
   assert.deepEqual(credits(f,v.session,r.token),[...expected.before].sort());
   assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
   assert.deepEqual(credits(f,v.session,r.token),[...new Set([...expected.before,...every('old'),...every('proposed')])].sort());
+ }finally{e.close();}
+});
+
+/** The reviewer of the stage a structural writer drafted on a published tree. */
+function drafted(tree:[string,string][],draft:(f:ReturnType<typeof build>,token:string)=>void,summary:readonly [string,string]=intent){
+ const f=build(tree),{e,m}=f,w=editor(e,m.memoir);draft(f,w.token);
+ const r=e.review(w.token,...summary,[],key()),v=start(e,r.reviewers![0]);
+ return {...f,w,r,v};
+}
+const protect=(e:Engine,token:string,pages:string[])=>{for(const p of pages){prepare(e,token,p);e.prepareEdit(token,p);}e.reorganizationProtect(token,pages,false,key());for(const p of pages)e.prepareEdit(token,p);};
+const link=(id:string,title:string)=>`\n\n[[${id}]] supplies the ${title} detail.`;
+/** Follow reads strictly, then approve: nothing is withheld and nothing is left unread. */
+function approve(f:ReturnType<typeof drafted>,calls:string[]){
+ const {e,v,r}=f,packet=e.reviewStage(v.token);
+ assert.deepEqual(f.calls(packet.reads),calls);
+ assert.equal(followReads(e,v.token).length,calls.length);assert.deepEqual(e.reviewStage(v.token).reads,[]);
+ assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
+ return packet;
+}
+
+test('a new page under an existing parent: the parent is listed old then proposed, before the page it now introduces',()=>{
+ const f=drafted(branches,({e,ids},token)=>{
+  protect(e,token,[ids.Tools]);ids.Note=e.draft(token,null,markdown('Note',account('Note')),key()).page;
+  e.draft(token,ids.Tools,markdown('Tools',e.page(ids.Tools).body+link(ids.Note,'Note')),key());prepareDrafts(e,token);
+ });try{
+  const packet=approve(f,['proposed Index','old Tools','proposed Tools','proposed Note']);
+  assert.deepEqual(packet.old.map(p=>f.title(p.id)),['Tools']);
+  assert.deepEqual(packet.reads.map(x=>x.because.relation),['parent','comparison','comparison','comparison']);
+ }finally{f.e.close();}
+});
+
+test('a new page under a new parent: each changed ancestor keeps old before proposed, though the new pages are listed first',()=>{
+ const f=drafted(branches,({e,m,ids},token)=>{
+  protect(e,token,[m.index]);ids.Note=e.draft(token,null,markdown('Note',account('Note')),key()).page;
+  ids.Shelf=e.draft(token,null,markdown('Shelf',account('Shelf')+link(ids.Note,'Note')),key()).page;
+  e.draft(token,m.index,markdown('Index',e.page(m.index).body+link(ids.Shelf,'Shelf')),key());prepareDrafts(e,token);
+ });try{
+  const packet=approve(f,['old Index','proposed Index','proposed Shelf','proposed Note']);
+  assert.deepEqual(packet.proposed.map(p=>f.title(p.id)).at(-1),'Index','The stage lists the changed parent last.');
+ }finally{f.e.close();}
+});
+
+test('a retired page is listed in its old version only, after the old parent that introduced it',()=>{
+ const f=drafted(branches,({e,ids},token)=>{
+  protect(e,token,[ids.Lamps,ids.Lamp]);
+  e.draft(token,ids.Lamps,markdown('Lamps',account('Lamps')+'\n\n'+account('Lamp')),key());
+  e.prepareEdit(token,ids.Lamp);e.retirePage(token,ids.Lamp,key());for(const p of [ids.Lamps,ids.Lamp])e.prepareEdit(token,p);
+ });try{
+  const packet=approve(f,['old Index','old Lamps','proposed Lamps','old Lamp']);
+  assert.deepEqual(packet.retired.map((p:{id:string})=>f.title(p.id)),['Lamp']);
+ }finally{f.e.close();}
+});
+
+test('a moved page is listed under its old parent and then under its new one',()=>{
+ const f=drafted(branches,({e,ids},token)=>{
+  for(const p of [ids.Lamps,ids.Tools,ids.Lamp,ids.Wrench]){prepare(e,token,p);e.prepareEdit(token,p);}
+  e.reorganizationProtect(token,[ids.Lamps,ids.Tools,ids.Lamp],false,key());
+  e.prepareEdit(token,ids.Lamps);e.draft(token,ids.Lamps,markdown('Lamps',account('Lamps')+'\n\nThe lamp detail now sits with the tools.'),key());
+  e.prepareEdit(token,ids.Tools);e.draft(token,ids.Tools,markdown('Tools',e.page(ids.Tools).body+link(ids.Lamp,'Lamp')),key());
+  prepareDrafts(e,token);for(const p of [ids.Lamps,ids.Tools,ids.Lamp])e.prepareEdit(token,p);
+ });try{
+  approve(f,['old Index','old Lamps','proposed Lamps','old Tools','proposed Tools','old Lamp','proposed Lamp']);
+ }finally{f.e.close();}
+});
+
+/** Travel is renamed: Index and Other keep their revision, and their links read otherwise. */
+function renamed(){
+ return drafted([['Travel','Index'],['Other','Index']],({e,m,ids},token)=>{
+  const add=worker(e,m.memoir);prepare(e,add.token,ids.Other);e.prepareEdit(add.token,ids.Other);
+  e.draft(add.token,ids.Other,markdown('Other',e.page(ids.Other).body+'\n\n→ [[travel]] explains bookings.'),key());e.prepareEdit(add.token,ids.Other);
+  e.publish(add.token,e.review(add.token,'Point to travel','Add a route.',[],key()).token,key());e.tasks.finish(add.token,'success','Saved the route.',key());
+  const pages=[ids.Index,ids.Travel,ids.Other];protect(e,token,pages);e.renamePage(token,ids.Travel,'Journeys',key());
+  for(const p of pages){e.draftRead(token,p);e.prepareEdit(token,p);}
+ },['Rename travel','The subject is better described as journeys.']);
+}
+const rewritten=['proposed Index','proposed Other'];
+
+test('a mechanical rename: reads names the proposed text of each page whose links it rewrote, and every call delivers that text',()=>{
+ const f=renamed(),{e,v,r,ids}=f;try{
+  const packet=e.reviewStage(v.token),calls=f.calls(packet.reads);
+  assert.deepEqual(calls,['old Index','proposed Index','old Travel','proposed Travel','old Other','proposed Other']);
+  for(const call of rewritten)assert.deepEqual(packet.reads[calls.indexOf(call)].because,{relation:'comparison'},call);
+  // Before any read, the verdict refuses for the pages it waits for, with the packet's whole list.
+  const early=refusal(()=>e.reviewVerdict(v.token,r.token,true,checks,key()));
+  assert.equal(early.code,'review_pages_unread');assert.deepEqual(early.reads,packet.reads);
+  const results=followReads(e,v.token);
+  for(const call of rewritten){const result=results[calls.indexOf(call)];
+   assert.equal(result.status,'delivered');if(result.status==='delivered')assert.match(result.markdown,/\[\[journeys\]\]/,call);}
+  assert.equal(e.reviewPage(v.token,'old',ids.Index).status,'delivered');
+  assert.deepEqual(e.reviewStage(v.token).reads,[]);
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
+ }finally{e.close();}
+});
+
+test('a mechanical rename: an approval is accepted without the calls listed only for their text, since credit goes by revision',()=>{
+ const f=renamed(),{e,v,r}=f;try{
+  const reads=e.reviewStage(v.token).reads,waited=reads.filter((x,i)=>!rewritten.includes(f.calls(reads)[i]));
+  assert.equal(waited.length,reads.length-2);
+  for(const {version,page} of waited)assert.equal(e.reviewPage(v.token,version,page).status,'delivered');
+  // Proposed Index was credited as preparation of the renamed page below it; proposed Other still lacks its text.
+  assert.deepEqual(f.calls(e.reviewStage(v.token).reads),['proposed Other']);
+  assert.equal(e.reviewVerdict(v.token,r.token,true,checks,key()).status,'awaiting_completion');
+  assert.deepEqual(credits(f,v.session,r.token),['Index','Other','Travel'].flatMap(title=>[`old ${title}`,`proposed ${title}`]).sort());
  }finally{e.close();}
 });
 

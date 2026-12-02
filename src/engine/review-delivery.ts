@@ -109,8 +109,12 @@ export class ReviewDelivery {
       const was=review?review.kind==='review'&&review.data.snapshots?this.snapshot(review,k.slice(at+1) as ReviewVersion).get(p.id):undefined:this.store.get<Page>(p.id)?.data;
       return !!was&&sameText(was,p);
     });
+    /** `delivered`, counting too a call the list has placed in the other version. */
+    const given=(version:ReviewVersion,p:Page)=>{
+      const was=reads.has(`${other(version)}:${p.id}:${p.revision}`)?graph(other(version)).get(p.id):undefined;
+      return !!was&&sameText(was,p)||delivered(version,p);};
     const forget=()=>{placed.clear();reads.clear();};
-    return {graph,credited,preparation,needs,grant,place,forget,delivered};
+    return {graph,credited,preparation,needs,grant,place,forget,delivered,given};
   }
   /** Credit, in order, each page of a path that needs no call: real credit. */
   private credit(l:ReturnType<ReviewDelivery['ledger']>,version:ReviewVersion,path:Page[]) {
@@ -135,12 +139,19 @@ export class ReviewDelivery {
   }
   /** Every review_page call this context still owes for the stage, in an
    * order in which none is withheld and after which the verdict finds nothing
-   * unread: each comparison page after the preparation it still lacks. A page
-   * already delivered whole here at the same revision is credited by the read
-   * that follows it or by the verdict, and is not listed. Lists what this
-   * context may read; `complete` is false when a comparison page is not. */
+   * unread: each comparison page after the preparation it still lacks, and a
+   * comparison page's old version before its proposed one wherever a page
+   * needs either. A page already delivered whole here at the same revision is
+   * credited by the read that follows it or by the verdict, and is not listed,
+   * unless it is a comparison page whose text in this version was never
+   * given: a mechanical rename keeps a revision and rewrites its links
+   * (#873). That entry is a call like the others, but credit goes by
+   * revision, so `unread` counts only the calls an approval waits for. Lists
+   * what this context may read; `complete` is false when a comparison page
+   * is not. */
   owed(s:RecordRow<Context>,r:RecordRow,l=this.ledger(s,r)) {
-    const {ids,targets,readable}=this.compared(s,r,l),reads:OwedRead[]=[];
+    const {ids,targets,readable}=this.compared(s,r,l),reads:OwedRead[]=[];let unread=0;
+    const old=new Map(readable.flatMap(t=>t.version==='old'?[[t.page.id,t.page] as const]:[]));
     const because=(version:ReviewVersion,p:Page,path:Page[]):OwedRead['because']=>{
       if(ids[version].has(p.id))return {relation:'comparison'};
       // Any other page of a path is there as the parent or a required page of a later one.
@@ -148,12 +159,23 @@ export class ReviewDelivery {
       if(!reason)throw Error(`Stage preparation ${p.id} prepares no page of its path.`);
       return reason;
     };
-    for(const {version,page} of readable){
-      if(l.credited(version,page))continue;
-      const path=l.preparation(version,page.id);
-      for(const p of this.calls(l,version,path))reads.push({version,page:p.id,title:p.title,proseCharacters:proseLength(p.body),because:because(version,p,path)});
-    }
-    return {reads,complete:readable.length===targets.length};
+    const walk=(version:ReviewVersion,target:string)=>{
+      const path=l.preparation(version,target);
+      for(const p of path){
+        const state=()=>{const needs=l.needs(version,p);return {needs,text:needs==='credit'&&ids[version].has(p.id)&&!l.given(version,p)};};
+        let now=state();
+        // A page below can need a comparison page's proposed version first: its old version still goes before.
+        const before=version==='proposed'&&(now.needs==='read'||now.text)?old.get(p.id):undefined;
+        if(before&&l.needs('old',before)!=='nothing'){walk('old',before.id);now=state();}
+        if(now.needs==='nothing')continue;
+        const call=now.needs==='read'||now.text;
+        l.place(version,p,call);
+        if(now.needs==='read')unread++;
+        if(call)reads.push({version,page:p.id,title:p.title,proseCharacters:proseLength(p.body),because:because(version,p,path)});
+      }
+    };
+    for(const {version,page} of readable)if(!l.credited(version,page))walk(version,page.id);
+    return {reads,unread,complete:readable.length===targets.length};
   }
   /** The approving verdict's reading check: the reads still owed. With none,
    * every comparison page already delivered whole here is credited now that
@@ -161,7 +183,7 @@ export class ReviewDelivery {
   settle(s:RecordRow<Context>,r:RecordRow) {
     const l=this.ledger(s,r),owed=this.owed(s,r,l);
     // The list placed calls nobody made: the grants follow the real rows alone.
-    if(!owed.reads.length&&owed.complete){l.forget();
+    if(!owed.unread&&owed.complete){l.forget();
       for(const {version,page} of this.compared(s,r,l).targets)if(!l.credited(version,page))this.credit(l,version,l.preparation(version,page.id));}
     return owed;
   }
