@@ -15,7 +15,7 @@ Does each opening introduce its subject given the path so far? Check the draft a
 
 Readers can open every title and text in `sources`, including sender testimony. For mixed restricted intake, use `source_excerpt` with a safe title and an exact passage preserving conditions and attribution. Cite and select its returned ID alone for that passage. Omit claims without permitted support.
 
-Exclude `citableHere:false` sources. For scoped reads, include this context’s `source_passage` receipts in `evidencePassages`, or a `version` for all its passages read here. Check the ranges support every changed claim and qualification. If a source gains citations across edited pages, include it; `commit_evidence` names missing sources. Neither receipts nor citation counts prove faithfulness.
+Exclude `citableHere:false` sources. For scoped reads, include this context’s `source_passage` receipts in `evidencePassages`, or a `version` for all its passages read here. Check the ranges support every changed claim and qualification. Include each source your drafts cite more often than the published pages, even by one marker; saves list them in `citedMoreOften`, and `commit_evidence` names any omitted. Neither receipts nor citation counts prove faithfulness.
 
 Use `reviewerWaits` or `task_wait` on each reviewer ID before commit. Approval can precede publication. Editors receive the final result before finishing. For nonstructural scribe edits, only a local This page rule triggers rule review. Editors follow → [[sys_editor-work]]. On `lastReview`, weigh the findings, make final corrections, then call `publication_review` for a current mechanically valid candidate. `finalJudgment` means no third reviewer runs.
 
