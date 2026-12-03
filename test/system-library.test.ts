@@ -245,8 +245,8 @@ test('editor teaching owns direct work, shared memory and verification without c
 });
 test('teaching says what the citation check counts and names the save field; a new page\'s later saves and review need edit_prepare',()=>{
  const publish=byName.get('publish')!.body,format=byName.get('draft-format')!.body;
- assert.match(publish,/every source your drafts cite more often than the published pages, even one more marker on one page/);
- assert.match(publish,/saves list them in `citedMoreOften` and `commit_evidence` names any you omit/);
+ assert.match(publish,/Include each source your drafts cite more often than the published pages, even by one marker/);
+ assert.match(publish,/saves list them in `citedMoreOften`, and `commit_evidence` names any omitted\./);
  assert.doesNotMatch(publish,/gains citations across edited pages/);
  assert.match(format,/A new page's first save needs no preparation\. Saving that draft again and its review both need `edit_prepare` for it, which is tied to its proposed path/);
  assert.match(format,/again if it was made before the link/);
