@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {Engine} from '../src/engine/core.ts';
 import {workerTools} from '../src/runner.ts';
 import {longIds} from '../src/handles.ts';
+import {CITED_MORE_SAVED} from '../src/refusals.ts';
 import {fixtureEditor} from '../tools/fixture-editor.ts';
 import {setup,worker,extendPage,prepare,markdown,seedRequires,source as admit,sendMemory,sendReport,fixtureScribe,pendingBatch} from './helpers.ts';
 const key=()=>crypto.randomUUID();
@@ -229,6 +230,36 @@ test('reverted retirement invalidates approval; retirement and its protection su
  assert.equal(e.store.get(f.page)!.state,'retired');assert.equal(e.page(st.replacement).body,replacement);
  assert.equal(e.store.get(`freeze:${f.page}`)!.state,'released');assert.equal(e.tasks.status(w.task).state,'finished');
  assert.equal(e.store.list('publication',{parent:w.task}).length,1);
+ }finally{e.close();}
+});
+test('a staged retirement counts as the published page it removes: a citation moved out of it is no longer listed, and reverting the retirement lists it again',()=>{
+ const f=fixture(),{e,m,page,quote,source}=f;try{
+ const w=start(f);e.sourceRead(w.token,source);
+ const merged=(lead:string)=>markdown('Index',`${index}\n\n${lead} ${quote}[^1]\n\n[^1]: ${source}`);
+ // The cited sentence moves into the Index, which no longer links the page it left.
+ e.prepareEdit(w.token,m.index);const first=e.draft(w.token,m.index,merged('The delivery instruction now lives here.'),key());
+ assert.deepEqual(first.citedMoreOften,{sources:[source],message:CITED_MORE_SAVED});
+ // Staging the emptied page's retirement returns no list; the next save has none.
+ e.prepareEdit(w.token,page);assert.equal('citedMoreOften' in e.retirePage(w.token,page,key()),false);
+ e.prepareEdit(w.token,m.index);const second=e.draft(w.token,m.index,merged('The supplier instruction now lives here.'),key());
+ assert.equal('citedMoreOften' in second,false,'The retired page\'s citation is on the published side of the count.');
+ // Reverting the retirement puts the page back beside the draft that copied its citation.
+ assert.deepEqual(e.revertDraft(w.token,page,key()),{page,status:'reverted',citedMoreOften:first.citedMoreOften});
+ // With the retirement staged again, the review needs no source for the moved citation.
+ e.prepareEdit(w.token,page);e.retirePage(w.token,page,key());for(const target of [m.index,page])e.prepareEdit(w.token,target);
+ const r=e.review(w.token,'Merge delivery','Move the supplier instruction into the Index and retire its former page.',[],key());
+ assert.equal(typeof r.token,'string');assert.equal(r.reviewers!.length,1);
+ }finally{e.close();}
+});
+test('a draft revert never refuses for the citation count: a writer holding a draft on a page another writer retired still reverts',()=>{
+ const f=fixture(),{e,m,page}=f;try{
+ const ordinary=worker(e,m.memoir);
+ for(const target of [m.index,page]){prepare(e,ordinary.token,target);e.prepareEdit(ordinary.token,target);e.draft(ordinary.token,target,markdown(e.store.get(target)!.data.title,e.store.get(target)!.data.body+'\n\nAn earlier draft.'),key());}
+ const w=start(f),st=stage(f,w);approve(e,st.r);e.publish(w.token,st.r.token,key());
+ // While a draft stays on the retired page the count cannot be made; the
+ // revert of the other draft says nothing of it and succeeds, as before.
+ assert.deepEqual(e.revertDraft(ordinary.token,m.index,key()),{page:m.index,status:'reverted'});
+ assert.deepEqual(e.revertDraft(ordinary.token,page,key()),{page,status:'reverted'});
  }finally{e.close();}
 });
 test('stale ordinary drafts cannot resurrect retired pages or silently retarget a bound old name',()=>{

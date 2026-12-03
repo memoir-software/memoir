@@ -214,6 +214,25 @@ test('moving a cited passage between two drafted pages is listed until the secon
  }finally{e.close();}
 });
 
+test('a save counts every current draft of its writer, not only the page it saves',()=>{
+ const f=cited(),{e,m,venue,index,storage,child}=f;try{
+  const w=f.writer();
+  // The child gains a marker for a source the published Index already cites.
+  const first=e.draft(w.token,child,storage(`Crates wait in the east corridor beside the gallery.[^venue]\n\n[^venue]: ${venue}`),uuid());
+  assert.deepEqual(first.citedMoreOften!.sources,[venue]);
+  // The Index is then reworded and keeps its two markers: its own counts are
+  // as published, and its save, whole or by passage, still names the child's gain.
+  const second=e.draft(w.token,m.index,index('Cedar Gallery hosts the exhibition.[^venue]\n\nDeliveries must end at 17:00.[^delivery]'),uuid());
+  assert.deepEqual(second.citedMoreOften,first.citedMoreOften);
+  const third=e.draftEdit(w.token,m.index,second.revision,[{old:'Deliveries must end',new:'Deliveries end'}],uuid());
+  assert.deepEqual(third.citedMoreOften,first.citedMoreOften);
+  assert.deepEqual(refused(()=>e.review(w.token,'Cite','Cite the venue beside storage.',[],uuid()),'commit_evidence').missing,third.citedMoreOften!.sources);
+  // Reverting the child's draft leaves the reworded Index alone: nothing gained.
+  assert.deepEqual(e.revertDraft(w.token,child,uuid()),{page:child,status:'reverted'});
+  assert.deepEqual(e.review(w.token,'Reword','Reword.',[],uuid()).warnings,[]);
+ }finally{e.close();}
+});
+
 test('a save names at most eight sources cited more often and counts the rest; a worker reads them as the refusal\'s handles',async()=>{
  const f=cited(),{e,m,s,index,published}=f;try{
   const w=f.writer(),tools=workerTools(e,w.token,'report'),call=async(name:string,args:object)=>JSON.parse(((await tools.find(t=>t.name===name)!.execute(uuid(),args)).content[0] as any).text);
