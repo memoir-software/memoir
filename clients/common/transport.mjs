@@ -1,4 +1,4 @@
-import { accountResponse } from "../../src/account-http.ts";
+import { accountResponse, forgetPin } from "../../src/account-http.ts";
 export { accountResponse };
 
 export class Upstream extends Error {
@@ -49,6 +49,8 @@ export async function accountCommand(account, command, args, fetchImpl, signal) 
       return packet?.result;
     } catch (error) {
       if (error.code !== "contract_mismatch" || attempt) throw error;
+      // The server behind the address changed: an account that names its memoir is held to that name again.
+      forgetPin(account);
     }
   }
 }

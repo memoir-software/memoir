@@ -226,29 +226,49 @@ process.stdout.write(JSON.stringify(config.connections));"""
     mcp = {**base, "startup": [a["name"] for a in accounts if a.get("startup", True)]}
     if "startupPages" in original:
         mcp["startupPages"] = original["startupPages"]
-    paths = {}
+    paths, created = {}, []
     for name, values in (("atlas", base), ("orb", base), ("menu", base), ("obsidian", obsidian), ("mcp", mcp)):
         path = directory / (name + ".json")
         if name == "mcp" and "accountsFile" in original:
             path = connection
         elif not path.exists() and not path.is_symlink():
             record(path, values)
+            created.append(path)
         paths[name] = private(path)
     # The installed clients read these settings through the shared account format,
-    # which is stricter than the original file's own. Refuse here, before anything
-    # is activated, what they would refuse at their first start.
-    # A release from before the shared format has no such module and nothing to check.
+    # which is stricter than the original file's own, and Atlas and Orb through
+    # their own loader on top of it. Refuse here, before anything is activated,
+    # what they would refuse at their first start, and say which file it was.
     check = """import {readPrivateConfiguration} from './src/private-configuration.ts';
-let selectedAccounts;
-try{({selectedAccounts}=await import('./src/client-accounts.ts'));}catch{process.exit(0);}
-for(const path of process.argv.slice(1))selectedAccounts(readPrivateConfiguration(path),path);"""
-    accepted = subprocess.run([node, "--input-type=module", "-e", check, *map(str, paths.values())], cwd=code,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-    require(accepted, "The clients of the selected release cannot use the accounts in " + str(account_file) + ". "
+import {selectedAccounts} from './src/client-accounts.ts';
+import {loadConnection} from './clients/common/accounts.mjs';
+for(const [name,path] of Object.entries(JSON.parse(process.argv[1]))){
+  try{selectedAccounts(readPrivateConfiguration(path),path);if(name==='atlas'||name==='orb')loadConnection(path);}
+  catch{process.stdout.write(path);process.exit(1);}
+}"""
+    checked = subprocess.run([node, "--input-type=module", "-e", check, json.dumps({k: str(v) for k, v in paths.items()})],
+                             cwd=code, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if checked.returncode != 0:
+        # Leave nothing of this attempt behind: a corrected accounts file must meet fresh settings.
+        for path in created:
+            path.unlink(missing_ok=True)
+        refused = Path(checked.stdout) if checked.stdout else None
+        note = ""
+        if refused is not None and refused != connection and refused not in created:
+            # A settings file kept from an earlier installation: say so, and whether its selection is stale.
+            try:
+                gone = [n for n in read(refused)["accounts"] if n not in {a["name"] for a in accounts}]
+            except (OSError, ValueError, KeyError, TypeError):
+                gone = []
+            note = " The check stopped at " + str(refused) + ", which an earlier installation wrote." + (
+                " It selects " + ", ".join(map(str, gone)) + ", which the accounts file no longer has: correct its "
+                "selection, or delete that settings file and the installer writes it again." if gone else "")
+        raise ValueError(
+            "The clients of the selected release cannot use the accounts in " + str(account_file) + ". "
             "Each account needs a name, a token and an endpoint ending in /v1/commands (HTTPS, or HTTP on loopback), "
-            "and a placement must name the same memoir and endpoint. Releases before v0.4.10 also refuse an account "
-            "that names its memoir (identity) without a placement. Correct the file or select a newer release, then "
-            "run the installer again.")
+            "and a placement must name the same memoir and endpoint, the host in lower case and without a default "
+            "port. Releases before v0.4.10 also refuse an account that names its memoir (identity) without a "
+            "placement. Correct the file or select a newer release, then run the installer again." + note)
     return paths, read(account_file)["connections"]
 
 

@@ -12,7 +12,11 @@ interface AccountRoute { endpoint:string; token:string; placement?:UnitLifecycle
  * a placement proves the endpoint before the token leaves. */
 const pins=new WeakMap<object,Promise<(()=>Response)|undefined>>();
 const pinFailure=()=>Object.assign(Error('connection_identity'),{code:'connection_identity'});
-async function contractIdentity(account:AccountRoute,fetchImpl:typeof fetch,signal?:AbortSignal):Promise<(()=>Response)|undefined> {
+/** The failures that are another memoir's own name, as opposed to an answer that names none. */
+const mismatches=new WeakSet<object>();
+/** The contract answers for every caller of the account, so it runs under its own bound, not under one caller's signal. */
+export const pinBound={ms:10_000};
+async function contractIdentity(account:AccountRoute,fetchImpl:typeof fetch,signal:AbortSignal):Promise<(()=>Response)|undefined> {
   const response=await fetchImpl(account.endpoint,{
     method:'POST', redirect:'error', signal,
     headers:{'content-type':'application/json',authorization:`Bearer ${account.token}`},
@@ -27,9 +31,25 @@ async function contractIdentity(account:AccountRoute,fetchImpl:typeof fetch,sign
     return ()=>new Response(text,{status,statusText,headers:type?{'content-type':type}:{}});}
   let identity:unknown;
   try{identity=JSON.parse(text)?.result?.identity;}catch{}
-  if(identity!==account.identity)throw pinFailure();
-  return undefined;
+  if(identity===account.identity)return undefined;
+  // An answer that names no memoir (a proxy's maintenance page, a cut-off body) stops this request and is asked again.
+  const failure=pinFailure();
+  if(typeof identity==='string')mismatches.add(failure);
+  throw failure;
 }
+/** A caller stops waiting when its own signal aborts. The contract call goes on for the others. */
+function waiting<T>(pending:Promise<T>,signal?:AbortSignal):Promise<T> {
+  if(!signal)return pending;
+  if(signal.aborted)return Promise.reject(signal.reason);
+  return new Promise<T>((resolve,reject)=>{
+    const abort=()=>reject(signal.reason);
+    signal.addEventListener('abort',abort,{once:true});
+    pending.then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort));
+  });
+}
+/** Forget what is remembered about an account's pin, so that its next request compares it again.
+ * For a caller that has just learned the server behind the address changed. */
+export function forgetPin(account:object):void {pins.delete(account);}
 
 /** Every authenticated POST, including contract discovery, proves a configured
  * placement afresh. Both the proof and the bearer request refuse redirects.
@@ -43,11 +63,12 @@ export async function accountResponse(account:AccountRoute, body:unknown, fetchI
   } else if(Object.hasOwn(account,'identity') && account.identity!==undefined) {
     let pin=pins.get(account);
     if(!pin){
-      pin=contractIdentity(account,fetchImpl,signal);pins.set(account,pin);
-      // Only a verified pin or a mismatch is remembered. A refusal or a failed call is asked again.
-      pin.then(refusal=>{if(refusal)pins.delete(account);},error=>{if(error?.code!=='connection_identity')pins.delete(account);});
+      const started=pin=contractIdentity(account,fetchImpl,AbortSignal.timeout(pinBound.ms));pins.set(account,pin);
+      // Only a verified pin or another memoir's name is remembered. A refusal, an answer that names no memoir or a failed call is asked again.
+      const forget=()=>{if(pins.get(account)===started)pins.delete(account);};
+      pin.then(refusal=>{if(refusal)forget();},error=>{if(!mismatches.has(error))forget();});
     }
-    const refusal=await pin;
+    const refusal=await waiting(pin,signal);
     if(refusal)return refusal();
   }
   if(signal?.aborted)throw new ConnectionTimeout();

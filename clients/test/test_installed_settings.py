@@ -89,6 +89,51 @@ console.log(JSON.stringify([selectedAccounts(readPrivateConfiguration(menu), men
             with self.assertRaisesRegex(ValueError, "cannot use the accounts in " + str(connection)):
                 installer.independent_settings(root, ROOT, node, connection, None)
 
+    def test_a_refused_check_leaves_no_settings_behind_and_names_a_stale_selection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            node = shutil.which("node")
+            connection = root / "client.json"
+            good = {"name": "workshop", "endpoint": "http://127.0.0.1:4319/v1/commands", "token": "fictional-one"}
+            proxied = {"name": "studio", "endpoint": "http://127.0.0.1:4319/mcp", "token": "fictional-two"}
+            installer.record(connection, {"connections": [good, proxied]})
+            with self.assertRaisesRegex(ValueError, "cannot use the accounts in " + str(connection)) as refusal:
+                installer.independent_settings(root, ROOT, node, connection, None)
+            self.assertNotIn("earlier installation", str(refusal.exception))
+            self.assertEqual(list((root / "client-settings").iterdir()), [])
+            # The corrected file meets fresh settings: nothing of the refused attempt still names the account.
+            installer.record(connection, {"connections": [good]})
+            paths, _ = installer.independent_settings(root, ROOT, node, connection, None)
+            self.assertEqual({installer.read(path)["accounts"][0] for path in paths.values()}, {"workshop"})
+
+            # Settings kept from an installation whose accounts file has since lost an account are named.
+            installer.record(connection, {"connections": [good, {**proxied, "endpoint": good["endpoint"]}]})
+            installer.record(paths["orb"], {"accountsFile": str(connection), "accounts": ["workshop", "studio"]})
+            installer.independent_settings(root, ROOT, node, connection, None)
+            installer.record(connection, {"connections": [good]})
+            with self.assertRaisesRegex(ValueError, str(paths["orb"]) + ", which an earlier installation wrote. It selects studio,"):
+                installer.independent_settings(root, ROOT, node, connection, None)
+            self.assertEqual(len(list((root / "client-settings").iterdir())), 5)   # kept files are not removed
+
+    def test_the_check_refuses_what_the_viewers_own_loader_refuses(self):
+        # The shared format compares a placement's address as written; Atlas and Orb compare the normalised address.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            node = shutil.which("node")
+            key = json.loads(subprocess.check_output([node, "-e", "console.log(JSON.stringify(require('node:crypto')"
+                             ".generateKeyPairSync('ec',{namedCurve:'P-256'}).publicKey.export({format:'jwk'})))"]))
+            memoir, connection = "m_" + "a" * 32, root / "client.json"
+            for endpoint, accepted in (("https://memoir.example/v1/commands", True), ("https://Memoir.Example/v1/commands", False)):
+                placement = {"memoir": memoir, "generation": 1, "placement": "c" * 64,
+                             "publicKey": {k: key[k] for k in ("kty", "crv", "x", "y")}, "address": {"endpoint": endpoint, "sequence": 0}}
+                installer.record(connection, {"connections": [{"name": "workshop", "endpoint": endpoint, "token": "fictional-one",
+                                                               "identity": memoir, "placement": placement}]})
+                if accepted:
+                    installer.independent_settings(root, ROOT, node, connection, None)
+                else:
+                    with self.assertRaisesRegex(ValueError, "the host in lower case"):
+                        installer.independent_settings(root, ROOT, node, connection, None)
+
     def test_application_links_withdraw_only_the_installers_own_menu_entry(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp).resolve()
