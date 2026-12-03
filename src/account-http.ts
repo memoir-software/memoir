@@ -72,7 +72,7 @@ export async function accountResponse(account:AccountRoute, body:unknown, fetchI
         const bound=AbortSignal.timeout(pinBound.ms),started=pin=waiting(contractIdentity(account,fetchImpl,bound),bound);pins.set(account,pin);
         // Only a verified pin or another memoir's name is remembered. A refusal, an answer that names no memoir or a failed call is asked again.
         const forget=()=>{if(pins.get(account)===started)pins.delete(account);};
-        pin.then(refusal=>{if(refusal)forget();},error=>{if(mismatches.has(error))elsewhere.add(account);else forget();});
+        pin.then(refusal=>{if(refusal)forget();},error=>{if(!mismatches.has(error))forget();else if(pins.get(account)===started)elsewhere.add(account);});
       }
       const refusal=await waiting(pin,signal);
       if(refusal)return refusal();
