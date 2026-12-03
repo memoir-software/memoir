@@ -50,8 +50,9 @@ test('a parent links a new page before it is drafted: the save warns, the page b
   const created=e.draft(writer.token,null,markdown('Glazes','Glazes are kept in sealed jars.'),key()) as any;
   assert.equal(created.page,pending);
   assert.deepEqual(created.linkedFrom,[{page:m.index,title:'Index',canonical:true}]);
-  assert.equal(created.next,undefined,'Its canonical link already exists.');
+  assert.equal(created.next,'Saving this draft again and its review both need edit_prepare for this page in this context.','Its canonical link already exists: only the preparation remains.');
   assert.equal((e.draftRead(writer.token,created.page) as any).placement,'connected');
+  assert.equal(refusal(()=>e.review(writer.token,'Glazes','Add glaze storage.',[],key()),'edit_preparation_required').page,created.page);
   for(const target of [m.index,created.page])e.prepareEdit(writer.token,target);
   e.publish(writer.token,e.review(writer.token,'Glazes','Add glaze storage.',[],key()).token,key());
   assert.deepEqual(e.store.get<any>(m.index)!.data.links,[{target:kiln,door:false},{target:created.page,door:false}]);
@@ -59,6 +60,42 @@ test('a parent links a new page before it is drafted: the save warns, the page b
   assert.equal(e.page(created.page).body,background.Glazes+'\n\nGlazes are kept in sealed jars.');
   const fresh=worker(e,m.memoir);prepare(e,fresh.token,m.index);
   assert.match(e.read(fresh.token,created.page).markdown!,/Glazes are kept in sealed jars\./);
+ }finally{e.close();}
+});
+
+test('a new page\'s first save says what its next save and its review need: edit_prepare, bound to the page\'s proposed path',()=>{
+ const {e,m,writer,read}=fixture();try{
+  const glazes=(storage:string)=>markdown('Glazes',`Glazes are kept in ${storage} jars.`);
+  // The first save of a new page needs no preparation, and says what comes next.
+  const created=e.draft(writer.token,null,glazes('sealed'),key()) as any;
+  assert.equal(created.status,'draft');
+  assert.equal(created.next,'Add a canonical link from its parent before publication, with a readable title and reason to visit. Saving this draft again and its review both need edit_prepare for this page in this context. That preparation is tied to the page\'s proposed path, so call it after the parent link is drafted; one made earlier has to be repeated then.');
+  // Saving the draft again, whole or by passage, is refused until the page is prepared here.
+  const prepare={operation:'edit_prepare',arguments:{page:created.page}};
+  assert.deepEqual(refusal(()=>e.draft(writer.token,created.page,glazes('labelled'),key()),'edit_preparation_required').next,prepare);
+  assert.deepEqual(refusal(()=>e.draftEdit(writer.token,created.page,created.revision,[{old:'sealed',new:'labelled'}],key()),'edit_preparation_required').next,prepare);
+  e.prepareEdit(writer.token,created.page);
+  const resaved=e.draft(writer.token,created.page,glazes('labelled'),key()) as any;
+  assert.equal(resaved.status,'draft');assert.equal(resaved.next,undefined,'Only the first save of a new page carries the step.');
+  // Drafting the parent link changes the page's proposed path: the earlier preparation no longer counts.
+  e.draftEdit(writer.token,m.index,read.revision,[{old:'explains kiln care.',new:'explains kiln care.\n\n[[glazes]] explains glaze storage.'}],key());
+  assert.deepEqual(refusal(()=>e.draft(writer.token,created.page,glazes('dated'),key()),'edit_preparation_required').next,prepare);
+  assert.equal(refusal(()=>e.review(writer.token,'Glazes','Add glaze storage.',[],key()),'edit_preparation_required').page,created.page);
+  // Prepared after the link exists, it holds for the next save and for the review.
+  e.prepareEdit(writer.token,created.page);
+  assert.equal(e.draft(writer.token,created.page,glazes('dated'),key()).status,'draft');
+  e.publish(writer.token,e.review(writer.token,'Glazes','Add glaze storage.',[],key()).token,key());
+  assert.equal(e.page(created.page).parent,m.index);
+ }finally{e.close();}
+});
+
+test('where no editorial rules exist for the memoir, a new page\'s first save names only the parent link',()=>{
+ const {e,writer}=fixture();try{
+  // Stands in for a store without a unit, where nothing requires edit_prepare.
+  e.companions.enabled=()=>false;
+  const created=e.draft(writer.token,null,markdown('Glazes','Glazes are kept in sealed jars.'),key()) as any;
+  assert.equal(created.next,'Add a canonical link from its parent before publication, with a readable title and reason to visit.');
+  assert.equal(e.draft(writer.token,created.page,markdown('Glazes','Glazes are kept in labelled jars.'),key()).status,'draft');
  }finally{e.close();}
 });
 

@@ -1745,8 +1745,16 @@ export class Engine {
     const linkedFrom=old?[]:[...graph.values()].filter(q=>q.id!==pid&&q.memoir===s.memoir&&q.links.some(l=>l.target===pid)).map(q=>({page:q.id,title:q.title,canonical:q.links.some(l=>l.target===pid&&!l.door)}));
     // Warn at the save, not first at review, that a new page is too large.
     const sizeWarning=!this.store.get(pid)&&size.proseCharacters>NEW_PAGE_LIMIT?{sizeWarning:{error:'new_page_size',message:`${NEW_PAGE_RULE} Review refuses this draft as saved.`}}:{};
+    // A new page's first save needs no edit preparation (no old above). Every
+    // later save of this draft and its review do, where editorial rules exist
+    // (companions.require), and that preparation binds the page's proposed
+    // path, its parent link included.
+    const linked=linkedFrom.some(l=>l.canonical);
+    const next=[...(linked?[]:['Add a canonical link from its parent before publication, with a readable title and reason to visit.']),
+      ...(!this.companions.enabled(s)?[]:['Saving this draft again and its review both need edit_prepare for this page in this context.'+
+        (linked?'':' That preparation is tied to the page\'s proposed path, so call it after the parent link is drafted; one made earlier has to be repeated then.')])].join(' ');
     return {page:pid,revision:p.revision,status:'draft',...size,...sizeWarning,datedTags:datedTags(p.body).tags,...(linksNormalized.length?{linksNormalized}:{}),...(reparented.length?{reparented}:{}),...(placementWarnings.length?{placementWarnings}:{}),...linkWarning,...this.citedMoreOftenNotice(s,graph),
-      ...(!old?{title:p.title,name:p.name,...(linkedFrom.length?{linkedFrom}:{}),...(linkedFrom.some(l=>l.canonical)?{}:{next:'Add a canonical link from its parent before publication, with a readable title and reason to visit.'})}:{})};
+      ...(!old?{title:p.title,name:p.name,...(linkedFrom.length?{linkedFrom}:{}),...(next?{next}:{})}:{})};
   }
   /** Every page operation retains the same task-owned draft, published base
    * and context-local draft receipt. Ordinary writes keep published read credit. */
