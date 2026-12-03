@@ -227,14 +227,19 @@ process.stdout.write(JSON.stringify(config.connections));"""
     if "startupPages" in original:
         mcp["startupPages"] = original["startupPages"]
     paths, created = {}, []
-    for name, values in (("atlas", base), ("orb", base), ("menu", base), ("obsidian", obsidian), ("mcp", mcp)):
-        path = directory / (name + ".json")
-        if name == "mcp" and "accountsFile" in original:
-            path = connection
-        elif not path.exists() and not path.is_symlink():
-            record(path, values)
-            created.append(path)
-        paths[name] = private(path)
+    try:
+        for name, values in (("atlas", base), ("orb", base), ("menu", base), ("obsidian", obsidian), ("mcp", mcp)):
+            path = directory / (name + ".json")
+            if name == "mcp" and "accountsFile" in original:
+                path = connection
+            elif not path.exists() and not path.is_symlink():
+                record(path, values)
+                created.append(path)
+            paths[name] = private(path)
+    except Exception:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
     # The installed clients read these settings through the shared account format,
     # which is stricter than the original file's own, and Atlas and Orb through
     # their own loader on top of it. Refuse here, before anything is activated,
@@ -255,20 +260,22 @@ for(const [name,path] of Object.entries(JSON.parse(process.argv[1]))){
         refused = Path(checked.stdout) if checked.stdout else None
         note = ""
         if refused is not None and refused != connection and refused not in created:
-            # A settings file kept from an earlier installation: say so, and whether its selection is stale.
+            # A settings file that was already there: say so, and whether its selection is stale.
             try:
-                gone = [n for n in read(refused)["accounts"] if n not in {a["name"] for a in accounts}]
+                known = {a["name"] for a in read(account_file)["connections"]}
+                gone = [n for n in read(refused)["accounts"] if n not in known]
             except (OSError, ValueError, KeyError, TypeError):
                 gone = []
-            note = " The check stopped at " + str(refused) + ", which an earlier installation wrote." + (
+            note = " The check stopped at " + str(refused) + ", a settings file that was already there." + (
                 " It selects " + ", ".join(map(str, gone)) + ", which the accounts file no longer has: correct its "
                 "selection, or delete that settings file and the installer writes it again." if gone else "")
         raise ValueError(
             "The clients of the selected release cannot use the accounts in " + str(account_file) + ". "
             "Each account needs a name, a token and an endpoint ending in /v1/commands (HTTPS, or HTTP on loopback), "
-            "and a placement must name the same memoir and endpoint, the host in lower case and without a default "
-            "port. Releases before v0.4.10 also refuse an account that names its memoir (identity) without a "
-            "placement. Correct the file or select a newer release, then run the installer again." + note)
+            "and a placement must name the same memoir and endpoint, written in its normalised form (scheme and host "
+            "in lower case, no default port, no dot segments). Releases before v0.4.10 also refuse an account that "
+            "names its memoir (identity) without a placement. Correct the file or select a newer release, then run "
+            "the installer again." + note)
     return paths, read(account_file)["connections"]
 
 

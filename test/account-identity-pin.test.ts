@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync} from 'node:crypto';
-import {accountResponse,pinBound} from '../src/account-http.ts';
+import {accountResponse,forgetPin,pinBound} from '../src/account-http.ts';
 import {validateAccounts} from '../src/client-accounts.ts';
 
 const endpoint='https://memoir.example/v1/commands',memoir='m_'+'a'.repeat(32);
@@ -95,7 +95,7 @@ test('a caller waiting on another caller\'s contract stops at its own signal',as
 
 test('a contract that never answers ends by itself, for callers without a signal too, and is asked again',async t=>{
   const bound=pinBound.ms;pinBound.ms=20;t.after(()=>{pinBound.ms=bound;});
-  assert.equal(bound,10_000);
+  assert.equal(bound,20_000);
   const {fetchImpl}=held(memoir),account={endpoint,token:'fictional-token',identity:memoir};
   await assert.rejects(accountResponse(account,{operation:'current_pages'},fetchImpl),{name:'TimeoutError'});
   const restored=server(memoir);
@@ -120,6 +120,18 @@ test('a contract mismatch on a command has the shared transport compare the memo
   assert.deepEqual(calls,['command','contract']);
   await assert.rejects(accountResponse(account,{operation:'current_pages'},fetchImpl),{code:'connection_identity'});
   assert.deepEqual(calls,['command','contract']);
+});
+
+test('a pin forgotten while a caller waits is compared again, and another memoir\'s name stays remembered',async()=>{
+  const first=held(memoir),other=server('m_'+'b'.repeat(32)),account={endpoint,token:'fictional-token',identity:memoir};
+  const waiter=accountResponse(account,{operation:'current_pages'},first.fetchImpl);
+  forgetPin(account);   // the server changed while the first contract was in flight
+  await assert.rejects(accountResponse(account,{operation:'reading_history'},other.fetchImpl),{code:'connection_identity'});
+  first.release();      // the earlier contract still answers for the named memoir
+  await assert.rejects(waiter,{code:'connection_identity'});
+  forgetPin(account);
+  await assert.rejects(accountResponse(account,{operation:'monitor'},other.fetchImpl),{code:'connection_identity'});
+  assert.deepEqual(first.calls,['contract']);assert.deepEqual(other.calls.map(c=>c.operation),['contract']);
 });
 
 test('an account without a name for its memoir is called as before',async()=>{

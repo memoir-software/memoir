@@ -25,7 +25,7 @@ export function validateAccounts(value:any, standard=false):void {
       try{commandEndpoint(endpoint);}catch{bad();}
       // An identity without a placement is a pin, as in inline MCP settings: the clients compare
       // it with the memoir that answers before asking anything else (account-http.ts), the MCP
-      // client whenever the contract reports an identity (memoir-client.ts). A new memoir has
+      // client whenever the contract reports an identity or routes (memoir-client.ts). A new memoir has
       // no placement signing key, so its account cannot carry a placement.
       if(standard&&!commandsPath(endpoint))bad();
       if(placement!==undefined){

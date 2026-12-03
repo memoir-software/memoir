@@ -99,7 +99,7 @@ console.log(JSON.stringify([selectedAccounts(readPrivateConfiguration(menu), men
             installer.record(connection, {"connections": [good, proxied]})
             with self.assertRaisesRegex(ValueError, "cannot use the accounts in " + str(connection)) as refusal:
                 installer.independent_settings(root, ROOT, node, connection, None)
-            self.assertNotIn("earlier installation", str(refusal.exception))
+            self.assertNotIn("already there", str(refusal.exception))
             self.assertEqual(list((root / "client-settings").iterdir()), [])
             # The corrected file meets fresh settings: nothing of the refused attempt still names the account.
             installer.record(connection, {"connections": [good]})
@@ -111,7 +111,7 @@ console.log(JSON.stringify([selectedAccounts(readPrivateConfiguration(menu), men
             installer.record(paths["orb"], {"accountsFile": str(connection), "accounts": ["workshop", "studio"]})
             installer.independent_settings(root, ROOT, node, connection, None)
             installer.record(connection, {"connections": [good]})
-            with self.assertRaisesRegex(ValueError, str(paths["orb"]) + ", which an earlier installation wrote. It selects studio,"):
+            with self.assertRaisesRegex(ValueError, str(paths["orb"]) + ", a settings file that was already there. It selects studio,"):
                 installer.independent_settings(root, ROOT, node, connection, None)
             self.assertEqual(len(list((root / "client-settings").iterdir())), 5)   # kept files are not removed
 
@@ -131,7 +131,7 @@ console.log(JSON.stringify([selectedAccounts(readPrivateConfiguration(menu), men
                 if accepted:
                     installer.independent_settings(root, ROOT, node, connection, None)
                 else:
-                    with self.assertRaisesRegex(ValueError, "the host in lower case"):
+                    with self.assertRaisesRegex(ValueError, "cannot use the accounts in " + str(connection)):
                         installer.independent_settings(root, ROOT, node, connection, None)
 
     def test_application_links_withdraw_only_the_installers_own_menu_entry(self):
