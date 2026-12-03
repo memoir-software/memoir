@@ -50,7 +50,7 @@ test('a parent links a new page before it is drafted: the save warns, the page b
   const created=e.draft(writer.token,null,markdown('Glazes','Glazes are kept in sealed jars.'),key()) as any;
   assert.equal(created.page,pending);
   assert.deepEqual(created.linkedFrom,[{page:m.index,title:'Index',canonical:true}]);
-  assert.equal(created.next,'Saving this draft again and its review both need edit_prepare for this page in this context.','Its canonical link already exists: only the preparation remains.');
+  assert.equal(created.next,'Call edit_prepare for this page: saving this draft again and its review both need it in this context.','Its canonical link already exists: only the preparation remains.');
   assert.equal((e.draftRead(writer.token,created.page) as any).placement,'connected');
   assert.equal(refusal(()=>e.review(writer.token,'Glazes','Add glaze storage.',[],key()),'edit_preparation_required').page,created.page);
   for(const target of [m.index,created.page])e.prepareEdit(writer.token,target);
@@ -69,7 +69,7 @@ test('a new page\'s first save says what its next save and its review need: edit
   // The first save of a new page needs no preparation, and says what comes next.
   const created=e.draft(writer.token,null,glazes('sealed'),key()) as any;
   assert.equal(created.status,'draft');
-  assert.equal(created.next,'Add a canonical link from its parent before publication, with a readable title and reason to visit. Saving this draft again and its review both need edit_prepare for this page in this context. That preparation is tied to the page\'s proposed path, so call it after the parent link is drafted; one made earlier has to be repeated then.');
+  assert.equal(created.next,'Add a canonical link from its parent before publication, with a readable title and reason to visit. Then call edit_prepare for this page: saving this draft again and its review both need it in this context, and one made before the parent link is drafted no longer counts.');assert.equal(created.next.length,271);
   // Saving the draft again, whole or by passage, is refused until the page is prepared here.
   const prepare={operation:'edit_prepare',arguments:{page:created.page}};
   assert.deepEqual(refusal(()=>e.draft(writer.token,created.page,glazes('labelled'),key()),'edit_preparation_required').next,prepare);

@@ -1751,8 +1751,7 @@ export class Engine {
     // path, its parent link included.
     const linked=linkedFrom.some(l=>l.canonical);
     const next=[...(linked?[]:['Add a canonical link from its parent before publication, with a readable title and reason to visit.']),
-      ...(!this.companions.enabled(s)?[]:['Saving this draft again and its review both need edit_prepare for this page in this context.'+
-        (linked?'':' That preparation is tied to the page\'s proposed path, so call it after the parent link is drafted; one made earlier has to be repeated then.')])].join(' ');
+      ...(!this.companions.enabled(s)?[]:[`${linked?'Call':'Then call'} edit_prepare for this page: saving this draft again and its review both need it in this context${linked?'':', and one made before the parent link is drafted no longer counts'}.`])].join(' ');
     return {page:pid,revision:p.revision,status:'draft',...size,...sizeWarning,datedTags:datedTags(p.body).tags,...(linksNormalized.length?{linksNormalized}:{}),...(reparented.length?{reparented}:{}),...(placementWarnings.length?{placementWarnings}:{}),...linkWarning,...this.citedMoreOftenNotice(s,graph),
       ...(!old?{title:p.title,name:p.name,...(linkedFrom.length?{linkedFrom}:{}),...(next?{next}:{})}:{})};
   }
