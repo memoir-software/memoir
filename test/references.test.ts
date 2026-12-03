@@ -140,6 +140,112 @@ test('evidence is required only for sources cited more often, and every missing 
  }finally{e.close();}
 });
 
+// The save reports what the review enforces: one computation (Engine.citedMoreOften).
+const uuid=()=>crypto.randomUUID();
+/** The detail of a refused call. */
+function refused(f:()=>unknown,code:string){
+ try{f();}catch(failure){assert.ok(failure instanceof MemoirError,String(failure));assert.equal(failure.code,code,failure.message);return JSON.parse(failure.message);}
+ assert.fail(`Expected ${code}`);
+}
+/** A published Index citing a venue and a delivery source once each, with a
+ * published child page that cites nothing, and three more retained sources. */
+function cited(){
+ const f=setup(),{e,m,s}=f;
+ const venue=admit(e,s.token,'Venue clarification','Cedar Gallery is the booked venue.',m.memoir);
+ const deadline=admit(e,s.token,'Delivery instructions','Deliveries end at 17:00.',m.memoir);
+ const hours=admit(e,s.token,'Opening hours','The gallery opens at nine.',m.memoir);
+ const defs=`[^venue]: ${venue}\n[^delivery]: ${deadline}`;
+ const index=(body:string,more='')=>workshopMarkdown('Index',`${body}\n\n[[storage]] explains where crates wait.\n\n${defs}${more}`);
+ const storage=(body:string)=>workshopMarkdown('Storage',body);
+ const published='The exhibition is at Cedar Gallery.[^venue]\n\nDeliveries end at 17:00.[^delivery]';
+ const seed=worker(e,m.memoir);prepare(e,seed.token,m.index);
+ const child=e.draft(seed.token,null,storage('Crates wait in the east corridor.'),uuid()).page;
+ e.prepareEdit(seed.token,m.index);e.draft(seed.token,m.index,index(published),uuid());e.prepareEdit(seed.token,child);
+ e.publish(seed.token,e.review(seed.token,'Seed','Seed.',[venue,deadline],uuid()).token,uuid());e.tasks.finish(seed.token,'success','Seeded.',uuid());
+ const writer=()=>{const w=worker(e,m.memoir);prepare(e,w.token,m.index);prepare(e,w.token,child);e.prepareEdit(w.token,m.index);e.prepareEdit(w.token,child);return w;};
+ return {...f,venue,deadline,hours,defs,index,storage,published,child,writer};
+}
+
+test('a save lists every source its writer\'s drafts cite more often, and the review requires exactly that list',()=>{
+ const f=cited(),{e,m,venue,deadline,hours,index}=f;try{
+  const w=f.writer(),save=(body:string,more='')=>e.draft(w.token,m.index,index(body,more),uuid());
+  // Rewording and splitting keep every count: the save adds nothing.
+  const reworded='Read this before visiting. Cedar Gallery hosts the exhibition.[^venue]\n\nDeliveries must end at 17:00.[^delivery]';
+  assert.equal('citedMoreOften' in save(reworded),false,'No source gained a citation.');
+  // One more marker on one page is a gain, although no text moved between pages.
+  const second=save(`${reworded}\n\nThe gallery opens at nine.[^venue]`);
+  assert.deepEqual(second.citedMoreOften!.sources,[venue]);assert.equal(second.citedMoreOften!.more,undefined);
+  assert.match(second.citedMoreOften!.message,/^Your current drafts cite these sources more often than the published pages do\. publication_review needs each such source in sources\./);
+  assert.doesNotMatch(second.citedMoreOften!.message,/warning|refuse|problem/i,'The field states a fact and what the review needs.');
+  // A source no published page cites is a gain too.
+  const third=save(`${reworded}\n\nThe gallery opens at nine.[^venue] Doors close at six.[^hours]`,`\n[^hours]: ${hours}`);
+  assert.deepEqual(third.citedMoreOften!.sources,[venue,hours]);
+  // Parity: with no sources, the refusal's missing is the save's list.
+  const none=refused(()=>e.review(w.token,'Add','Add.',[],uuid()),'commit_evidence');
+  assert.deepEqual(none.missing,third.citedMoreOften!.sources);assert.equal(none.reviewCreated,false);
+  assert.ok(none.message.includes(third.citedMoreOften!.message.slice(third.citedMoreOften!.message.indexOf('publication_review needs'))),'The refusal states the rule in the save\'s words.');
+  // The sources argument is the review's own part of the answer.
+  assert.deepEqual(refused(()=>e.review(w.token,'Add','Add.',[venue],uuid()),'commit_evidence').missing,[hours]);
+  assert.deepEqual(refused(()=>e.review(w.token,'Add','Add.',[deadline],uuid()),'commit_evidence').missing,[venue,hours]);
+  // Removing the extra markers removes the field, and the review asks for nothing.
+  assert.equal('citedMoreOften' in save(reworded),false);
+  assert.deepEqual(e.review(w.token,'Reword','Reword.',[],uuid()).warnings,[]);
+ }finally{e.close();}
+});
+
+test('moving a cited passage between two drafted pages is listed until the second save, and a revert says what it brings back',()=>{
+ const f=cited(),{e,m,venue,index,storage,child}=f;try{
+  const w=f.writer(),moved='Deliveries end at 17:00.[^delivery]';
+  // The destination is saved first: both pages cite the venue until the origin is saved.
+  const destination=e.draft(w.token,child,storage(`Crates wait in the east corridor.\n\nThe exhibition is at Cedar Gallery.[^venue]\n\n[^venue]: ${venue}`),uuid());
+  assert.deepEqual(destination.citedMoreOften!.sources,[venue]);
+  const origin=e.draft(w.token,m.index,index(moved),uuid());
+  assert.equal('citedMoreOften' in origin,false,'The move is complete: every count is as published.');
+  assert.deepEqual(e.review(w.token,'Move','Move the venue beside storage.',[],uuid()).warnings,[]);
+  // Reverting the origin restores its published citation beside the moved one.
+  const reverted=e.revertDraft(w.token,m.index,uuid());
+  assert.equal(reverted.status,'reverted');assert.deepEqual(reverted.citedMoreOften!.sources,[venue]);
+  assert.deepEqual(refused(()=>e.review(w.token,'Move','Move the venue beside storage.',[],uuid()),'commit_evidence').missing,reverted.citedMoreOften!.sources);
+  assert.deepEqual(e.revertDraft(w.token,child,uuid()),{page:child,status:'reverted'});
+ }finally{e.close();}
+});
+
+test('a save names at most eight sources cited more often and counts the rest; a worker reads them as the refusal\'s handles',async()=>{
+ const f=cited(),{e,m,s,index,published}=f;try{
+  const w=f.writer(),tools=workerTools(e,w.token,'report'),call=async(name:string,args:object)=>JSON.parse(((await tools.find(t=>t.name===name)!.execute(uuid(),args)).content[0] as any).text);
+  const added=Array.from({length:10},(_,i)=>admit(e,s.token,`Fictional note ${i}`,`Fictional observation ${i}.`,m.memoir)),handle=(source:string)=>shortHandles(e.store,source);
+  const body=`${published}\n\n${added.map((_,i)=>`Fictional observation ${i}.[^n${i}]`).join(' ')}`;
+  const more=added.map((source,i)=>`\n[^n${i}]: ${handle(source)}`).join('');
+  const markdown=index(body,more).replace(f.venue,handle(f.venue)).replace(f.deadline,handle(f.deadline));
+  const saved=await call('draft_write',{page:'index',markdown});
+  assert.equal(saved.status,'draft');assert.deepEqual(saved.citedMoreOften.sources,added.slice(0,8).map(handle),'A worker reads handles, never source IDs.');
+  assert.equal(saved.citedMoreOften.more,2);assert.ok(JSON.stringify({citedMoreOften:saved.citedMoreOften}).length<500);
+  assert.doesNotMatch(JSON.stringify(saved),/s_[0-9a-f]{32}/);
+  // The same sources, presented the same way, are the refusal's missing.
+  const review=tools.find(t=>t.name==='publication_review')!;
+  const refusal=await review.execute(uuid(),{summary:'Add notes',explanation:'Add fictional notes.',sources:[]}).then(()=>assert.fail('Expected commit_evidence'),(failure:unknown)=>{assert.ok(failure instanceof MemoirError);assert.equal(failure.code,'commit_evidence');return JSON.parse(failure.message);});
+  assert.deepEqual(refusal.missing,added.map(handle));
+  assert.deepEqual(refusal.missing.slice(0,8),saved.citedMoreOften.sources);assert.equal(refusal.missing.length,8+saved.citedMoreOften.more);
+  // The engine's own result, before presentation, holds the same bounded list.
+  const direct=e.draft(w.token,m.index,index(body,added.map((source,i)=>`\n[^n${i}]: ${source}`).join('')),uuid());
+  assert.deepEqual(direct.citedMoreOften,{sources:added.slice(0,8),more:2,message:direct.citedMoreOften!.message});
+  // An edit that drops two markers is one more save: the list is the current one.
+  const edited=await call('draft_edit',{page:'index',revision:handle(direct.revision),edits:[{old:' Fictional observation 8.[^n8] Fictional observation 9.[^n9]',new:''}]});
+  assert.deepEqual(edited.citedMoreOften,{sources:added.slice(0,8).map(handle),message:direct.citedMoreOften!.message});
+ }finally{e.close();}
+});
+
+test('a published page with a malformed footnote never makes a save refuse: the count is left to the review',()=>{
+ const f=cited(),{e,m,venue,index,published}=f;try{
+  // A page published before footnotes were checked, standing in as a fixture.
+  e.store.transaction(()=>{const p=e.store.get<any>(m.index)!;p.data={...p.data,body:p.data.body+`\n[^venue]: ${venue}`};e.store.put(p);});
+  const w=worker(e,m.memoir);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
+  const saved=e.draft(w.token,m.index,index(`${published}\n\nThe gallery opens at nine.[^venue]`),uuid());
+  assert.equal(saved.status,'draft');assert.equal('citedMoreOften' in saved,false,'The count could not be made; the save says nothing rather than refuse.');
+  assert.throws(()=>e.review(w.token,'Add','Add.',[venue],uuid()),error('duplicate_citation'));
+ }finally{e.close();}
+});
+
 // #119: an internal worker, like an outside reader, may omit the revision it read.
 test('an internal worker follows a footnote of the page it read without naming the revision',async()=>{
  const {e,m,s}=setup();try{

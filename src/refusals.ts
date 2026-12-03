@@ -26,6 +26,13 @@ export const supportRule=`Nothing was added. A contribution says what it rests o
  * rule as writers read it in draft_write and the review refusal. */
 export const NEW_PAGE_LIMIT=4000;
 export const NEW_PAGE_RULE=`A new page holds at most ${NEW_PAGE_LIMIT.toLocaleString('en-US')} prose characters. Split its content by subject across linked pages; never make sentences denser to fit.`;
+/** What publication_review asks of a source the drafts cite more often than
+ * the published pages they replace, as a writer reads it in a save's
+ * citedMoreOften and in the commit_evidence refusal. It states the rule and
+ * the one accidental cause; moving or rewording cited text keeps the counts. */
+export const CITED_MORE_RULE='publication_review needs each such source in sources. If a count rose by accident, such as a marker repeated while splitting a paragraph, remove the extra marker instead.';
+/** How many of those sources a save names; more counts the rest. */
+export const CITED_MORE_SHOWN=8;
 /** review_pages_unread when a comparison page of the stage is outside the
  * reviewer's access: no reading there makes an approval acceptable. Like
  * unavailable_preparation, it never names the page. */

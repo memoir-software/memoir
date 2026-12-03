@@ -5,7 +5,7 @@ import {MemoirError} from '../src/store.ts';
 import {applyPassageEdits} from '../src/pages.ts';
 import {workerTools} from '../src/runner.ts';
 import {setupUnit as setup} from './native-helpers.ts';
-import {worker,prepare,markdown as pageMarkdown} from './helpers.ts';
+import {worker,prepare,markdown as pageMarkdown,source as admit} from './helpers.ts';
 const key=()=>crypto.randomUUID();
 // The opening supplies each subject's context; the short observations below
 // it retain the exact, independently editable passages used by these cases.
@@ -65,6 +65,23 @@ test('a passage edit saves the same complete draft and review candidate as the e
   assert.match(a.candidate[0].markdown!,/\[\[kiln\]\] explains kiln care/);
   assert.equal(e.publish(writer.token,a.token,key()).status,'published');
   assert.equal(e.store.get(f.child)!.data.parent,m.index);
+ }finally{e.close();}
+});
+
+test('a passage edit that adds a citation marker says so as a full write does, for all the writer\'s drafts',()=>{
+ const f=fixture(),{e,m,s,writer,read}=f;try{
+  const log=admit(e,s.token,'Kiln log','The kiln was checked on Monday.',m.memoir);
+  // A source no published page cites, added by one edit.
+  const first=e.draftEdit(writer.token,m.index,read.revision,[{old:'The kiln is checked weekly.',new:`The kiln is checked weekly.[^log]\n\n[^log]: ${log}`}],key());
+  assert.deepEqual(first.citedMoreOften!.sources,[log]);assert.match(first.citedMoreOften!.message,/publication_review needs each such source in sources/);
+  // An edit that cites nothing new still reports the current drafts' list.
+  const second=e.draftEdit(writer.token,m.index,first.revision,[{old:'opens at nine',new:'opens at ten'}],key());
+  assert.deepEqual(second.citedMoreOften,first.citedMoreOften);
+  assert.deepEqual(refusal(()=>e.review(writer.token,'Kiln check','Cite the kiln log.',[],key()),'commit_evidence').missing,second.citedMoreOften!.sources);
+  // Removing the marker and its definition removes the field.
+  const third=e.draftEdit(writer.token,m.index,second.revision,[{old:'weekly.[^log]',new:'weekly.'}],key());
+  assert.equal('citedMoreOften' in third,false);
+  assert.deepEqual(e.review(writer.token,'Opening','Correct the opening hour.',[],key()).warnings,[]);
  }finally{e.close();}
 });
 
