@@ -25,10 +25,12 @@
 
 A memory is called a **memoir**: connected pages of plain prose that people and AIs can both read, from a short index down to the detail. Keep one for yourself, one for a project and one for a team, and decide which people and which AIs use each.
 
+Memoir is open source under the [MIT License](LICENSE.md) and still early (0.4 release series), so some things will not work well yet. Bug reports and questions are very welcome.
+
 <p align="center">
-  <img src="docs/assets/readme/memoir-orb.webp" alt="A real memoir of 768 pages drawn as a slowly turning 3D tree of lights, growing out from one index" width="720">
+  <img src="docs/assets/readme/memoir-orb.webp" alt="A real memoir of 768 pages drawn as a turning 3D tree of lights, growing out from one index" width="720">
   <br>
-  <sub><b>A real memoir, not a mock-up.</b> One of Memoir's creators' own personal memoir, 768 pages grown from a single index,<br>drawn in 3D by <a href="clients/orb/README.md">Orb</a>, which ships in this repository. Page text is hidden here.</sub>
+  <sub><b>A real memoir, not a mock-up.</b> The personal memoir of one of Memoir's creators, 768 pages as of December 2026, grown from a single index<br>and drawn in 3D by <a href="clients/orb/README.md">Orb</a>, which ships in this repository. Page text is hidden and the rotation is sped up.</sub>
 </p>
 
 > **For example:** on Monday, in Claude Code, you say *"remember that we never release on Fridays, since the March outage."* On Thursday, a Codex session planning a release can find that in the memoir, with its reason and who said it.
@@ -41,14 +43,14 @@ A memory is called a **memoir**: connected pages of plain prose that people and 
 
 ### 🧠 One memory in place of many
 
-Built-in AI memory, `CLAUDE.md` files, notes pasted into chats, skills: each is kept up separately. With Memoir, you tell your AI to remember something, and every connected app knows it. Switch gradually: keep what you have until Memoir has learned what matters.
+Built-in AI memory, `CLAUDE.md` files, notes pasted into chats, skills: each is kept up separately. With Memoir, you tell your AI to remember something, and every connected app can find it. Switch gradually: keep what you have until Memoir has learned what matters.
 
 </td>
 <td width="50%" valign="top">
 
 ### 🔑 You own it, and it lasts
 
-A memoir lives on a machine you choose, as Markdown pages you can read. Move from one AI product to another, or to an open-source model, without teaching it all again. Copy it into Obsidian or [export it with its history and evidence](docs/readable-export.md).
+A memoir lives on a machine you choose, as Markdown pages you can read. It is meant to let you move from one AI product to another, or to an open-source model, without teaching it all again. Copy it into Obsidian or [export it with its history and evidence](docs/readable-export.md).
 
 </td>
 </tr>
@@ -92,7 +94,7 @@ The AI doing your work never edits the memory. It reports what it learned, and s
 
 ## Get started
 
-Setup is designed to be done **by your coding AI, with you**, on your own machine. It takes three steps:
+Setup is designed to be done **by your coding AI, with you**, on your own machine. Start in three steps:
 
 **1.** Clone this repository.
 
@@ -108,7 +110,7 @@ git clone https://github.com/memoir-software/memoir.git && cd memoir
 Read instructions/setup.md and set up Memoir with me. Keep my credentials on my machine and out of this chat. Ask me to approve the provider and budget before enabling processing.
 ```
 
-[Setup](instructions/setup.md) is the minimum, five steps: what the memoir is for, install, connect one AI app and have every session call Memoir's startup first, approve provider and budget, and a first fact read back from a fresh chat. After that, Memoir guides the rest itself: your AI suggests [one next step at a time](instructions/onboarding.md), such as moving over from an older memory system, letting memory take over from skills, or setting up a daily harvest of your email and meeting notes.
+Onboarding lives in Memoir's own system pages, so your AI can always find it. [Setup](instructions/setup.md) itself covers five steps: what the memoir is for, install, connect one AI app and have every session call Memoir's startup first, approve provider and budget, and a first fact read back from a fresh chat. After that, Memoir guides the rest itself: your AI suggests [one next step at a time](instructions/onboarding.md), such as moving over from an older memory system, letting memory take over from skills, or setting up a daily harvest of your email and meeting notes.
 
 > [!TIP]
 > Someone already runs a Memoir server for you? Start with [Start using hosted Memoir](docs/start-here.md) instead.
@@ -162,11 +164,11 @@ It prints a loopback address to open, and serves a fictional company's memoir un
 | | |
 | --- | --- |
 | 📖 **Reading** | A session starts with `startup`, which returns the instructions the AI must follow and the memoir's index. The AI then chooses pages one at a time. Memoir delivers a page only after the AI has read the pages above it, so it reaches a detail with its context and finds things it did not know to look for. |
-| 📝 **Writing** | Working AIs cannot edit pages. They send a report: what to remember, why, and the exact source excerpts. A **scribe**, a separate AI task, places each fact on the page where it belongs and replies with what it saved. Every change keeps the previous version, and accurate knowledge is never deleted. |
+| 📝 **Writing** | Working AIs cannot edit pages. They send a report: what to remember, why, and the exact source excerpts. A **scribe**, a separate AI task, places each fact on the page where it belongs and replies with what it saved. Every change keeps the previous version, and the rule every writer follows is that accurate knowledge is never deleted. |
 | 🧹 **Maintenance** | The **editor** reorganizes the tree, splits pages that have grown too large and records editorial rules, each with its reason. Its changes are staged and **independently reviewed** before publishing, to check that no knowledge was lost. |
 | 🔎 **Evidence** | Pages may paraphrase, but a claim keeps who said it or which record shows it, and how certain it is. The original excerpt is retained as its source. |
 | 🔁 **Feedback** | When an AI finds a page wrong, stale, hard to find or padded, it says so in its report, so the memoir improves where it is actually used. |
-| 🔒 **Boundaries** | One server can host several memoirs, each with its own accounts. Nothing is copied between memoirs, and processing is metered against a budget per memoir: when it runs out, filing pauses and reading continues. |
+| 🔒 **Boundaries** | One server can host several memoirs, each with its own accounts. Access to two memoirs never copies anything between them, and processing is metered in dollars against a budget per memoir: when it runs out, filing pauses and reading continues. |
 
 <details>
 <summary><b>Architecture in detail</b></summary>
@@ -220,12 +222,12 @@ Each of these is simpler than Memoir and good at something. Memoir asks more of 
 
 ## What ships
 
-The repository contains the server and five [clients](clients/README.md). Each runs on its own and reaches the server through the same command API with an account credential. No client needs administrator access or the server's database.
+The repository contains the server and five [clients](clients/README.md). Each runs on its own and reaches the server through the same command API with an account credential. No client needs administrator access or the server's database. Once a server is published over HTTPS, a client can run on another computer.
 
 <table>
 <tr>
-<td width="50%" align="center"><img src="docs/assets/readme/clients-orb.jpg" alt="Orb showing a fictional memoir as a 3D tree of lights, with its regions listed on the left"><br><sub><b><a href="clients/orb/README.md">Orb</a></b>: the shape of a memoir, in 2D or 3D,<br>with its reading sessions played back.</sub></td>
-<td width="50%" align="center"><img src="docs/assets/readme/clients-atlas.jpg" alt="Atlas showing a fictional company memoir as a page map around its index"><br><sub><b><a href="clients/atlas/README.md">Atlas</a></b>: a read-only explorer, with page map,<br>outline, reading sessions and editorial work.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/readme/clients-orb.jpg" alt="Orb showing a fictional memoir as a 3D tree of lights, with its regions listed on the left"><br><sub><b><a href="clients/orb/README.md">Orb</a></b>: the shape of a memoir, in 2D or 3D,<br>and in private copies, its reading sessions played back.</sub></td>
+<td width="50%" align="center"><img src="docs/assets/readme/clients-atlas.jpg" alt="Atlas showing a fictional company memoir as a page map around its index"><br><sub><b><a href="clients/atlas/README.md">Atlas</a></b>: a read-only explorer, with page map, outline,<br>reading sessions and, for owners, editorial work.</sub></td>
 </tr>
 </table>
 
@@ -253,8 +255,6 @@ To write your own client or integrate Memoir into a product, see [Build your own
 - 🧭 [The guides](docs/README.md): setup, operation, recovery and integration, indexed by reader.
 - 🐛 Questions and bug reports: please [open an issue](https://github.com/memoir-software/memoir/issues), with a fictional example rather than real memory content.
 - 🛡️ Security: please report a vulnerability privately, as [Security](SECURITY.md) describes, not in an issue.
-
-Memoir is still early (0.4 release series), so some things will not work well yet. Bug reports and questions are very welcome.
 
 ## Contributing
 
