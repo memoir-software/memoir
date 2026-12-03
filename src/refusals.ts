@@ -27,10 +27,18 @@ export const supportRule=`Nothing was added. A contribution says what it rests o
 export const NEW_PAGE_LIMIT=4000;
 export const NEW_PAGE_RULE=`A new page holds at most ${NEW_PAGE_LIMIT.toLocaleString('en-US')} prose characters. Split its content by subject across linked pages; never make sentences denser to fit.`;
 /** What publication_review asks of a source the drafts cite more often than
- * the published pages they replace, as a writer reads it in a save's
- * citedMoreOften and in the commit_evidence refusal. It states the rule and
- * the one accidental cause; moving or rewording cited text keeps the counts. */
-export const CITED_MORE_RULE='publication_review needs each such source in sources. If a count rose by accident, such as a marker repeated while splitting a paragraph, remove the extra marker instead.';
+ * the published pages they replace. Every marker counts, so a source no
+ * published page cites and a marker repeated on both halves of a split
+ * paragraph are gains, and correct citing. Rewording keeps the counts. A
+ * move between pages keeps them only once the page the citation left is
+ * saved too or its retirement is staged; until then the source is counted.
+ * CITED_MORE_SAVED is all a save or a draft revert says in citedMoreOften: a
+ * fact about the drafts and what the review needs, never that a marker is
+ * an accident or should go. Only the commit_evidence refusal, which states
+ * the rule as CITED_MORE_RULE, adds CITED_MORE_DUPLICATE. */
+export const CITED_MORE_SAVED='Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources. A citation moved between pages is listed until both pages are saved or the emptied page\'s retirement is staged.';
+export const CITED_MORE_RULE='publication_review needs each such source in sources.';
+export const CITED_MORE_DUPLICATE='A marker duplicated by mistake can be removed instead.';
 /** How many of those sources a save names; more counts the rest. */
 export const CITED_MORE_SHOWN=8;
 /** review_pages_unread when a comparison page of the stage is outside the

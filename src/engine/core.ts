@@ -38,7 +38,7 @@ import {paragraphChanges,paragraphCounts,changedParagraphsLimit,requestedParagra
 import {Store,row,id,digest,fail,MemoirError,PublishedIntegrityError,type RecordRow} from '../store.ts';
 import {resolveHandle,handleFor} from '../handles.ts';
 import {storeSnapshot} from '../review-snapshots.ts';
-import {NEW_PAGE_LIMIT,NEW_PAGE_RULE,CITED_MORE_RULE,CITED_MORE_SHOWN,STAGE_PAGE_UNAVAILABLE} from '../refusals.ts';
+import {NEW_PAGE_LIMIT,NEW_PAGE_RULE,CITED_MORE_SAVED,CITED_MORE_RULE,CITED_MORE_DUPLICATE,CITED_MORE_SHOWN,STAGE_PAGE_UNAVAILABLE} from '../refusals.ts';
 import {parsePage,validateNarrative,narrativeOpening,NARRATIVE_MINIMUM,pageName,renderPage,applyPassageEdits,stripDefinitions,citations,storedCitations,deliveredCitations,proseLength,contentRevision,sameText,refreshLinkNames,linkPassages,type Page} from '../pages.ts';
 import {Contexts} from './contexts.ts';
 import {Branch,PageGraph} from './page-graph.ts';
@@ -1908,7 +1908,7 @@ export class Engine {
     try{sources=this.citedMoreOften(s,this.candidatePages(s,graph)).map(a=>a.source);}catch(error){if(error instanceof MemoirError)return {};throw error;}
     if(!sources.length)return {};
     return {citedMoreOften:{sources:sources.slice(0,CITED_MORE_SHOWN),...(sources.length>CITED_MORE_SHOWN?{more:sources.length-CITED_MORE_SHOWN}:{}),
-      message:`Your current drafts cite these sources more often than the published pages do. ${CITED_MORE_RULE}`}};
+      message:CITED_MORE_SAVED}};
   }
   /** Review's placement refusals, reported when a draft is saved (#128): a
    * page with several canonical parents, a published page of this memoir
@@ -2570,13 +2570,15 @@ export class Engine {
         // an editor has none to consult and keeps the general step. A scribe
         // is sent to read only what this context has not read.
         const unread=s.data.role==='report'?missing.filter(source=>!this.store.get(`${s.id}:source:${source}`)):missing;
-        const step=!unread.length?`Otherwise call publication_review again with ${one?'it':'them'} added to sources: this context has already read ${one?'it':'all of them'}.`:
-          unread.length<missing.length?'Otherwise read each one this context has not read (next names the first), then call publication_review again with all evidence supporting the cited text.':
-          'Otherwise read each, then call publication_review again with all evidence supporting the cited text.';
+        // next for the review carries only sources: the writer keeps its
+        // summary, explanation and evidencePassages, as the step says.
+        const step=!unread.length?`This context has read ${one?'it':'them all'}: call publication_review again, changing only sources to the list in next.`:
+          unread.length<missing.length?'Read each one this context has not read (next names the first), then call publication_review again with all evidence supporting the cited text.':
+          'Read each, then call publication_review again with all evidence supporting the cited text.';
         fail('commit_evidence',JSON.stringify({
         error:'commit_evidence',reviewCreated:false,page:first.page,reference:first.references[0],source:missing[0],missing,
         passages:unsupported.flatMap(a=>a.passages.map(p=>({source:a.source,...p}))),
-        message:`No publication review was created. The proposed pages cite ${one?'a retained source':`${missing.length} retained sources`} more often than before, but sources omits ${one?'it':'them'} (missing lists all of them). ${CITED_MORE_RULE} ${step} Only a successful review returns a token for publication_commit.`,
+        message:`No publication review was created. The proposed pages cite ${one?'a retained source':`${missing.length} retained sources`} more often than before (missing lists ${one?'it':'them'}). ${CITED_MORE_RULE} ${CITED_MORE_DUPLICATE} ${step} Only a successful review returns a token for publication_commit.`,
         next:unread.length?{operation:'source_read',arguments:{source:unread[0]}}:{operation:'publication_review',arguments:{sources:[...sources,...missing]}},help:'sys_publish'
       }));}
       const token=id('review');

@@ -73,7 +73,7 @@ test('a passage edit that adds a citation marker says so as a full write does, f
   const log=admit(e,s.token,'Kiln log','The kiln was checked on Monday.',m.memoir);
   // A source no published page cites, added by one edit.
   const first=e.draftEdit(writer.token,m.index,read.revision,[{old:'The kiln is checked weekly.',new:`The kiln is checked weekly.[^log]\n\n[^log]: ${log}`}],key());
-  assert.deepEqual(first.citedMoreOften!.sources,[log]);assert.match(first.citedMoreOften!.message,/publication_review needs each such source in sources/);
+  assert.deepEqual(first.citedMoreOften!.sources,[log]);assert.match(first.citedMoreOften!.message,/; publication_review needs each in sources\. /);
   // An edit that cites nothing new still reports the current drafts' list.
   const second=e.draftEdit(writer.token,m.index,first.revision,[{old:'opens at nine',new:'opens at ten'}],key());
   assert.deepEqual(second.citedMoreOften,first.citedMoreOften);

@@ -4,6 +4,7 @@ import {shortHandles} from '../src/handles.ts';
 import {setup,worker,prepare,commissioned,workshopMarkdown,source as admit} from './helpers.ts';
 import {MemoirError} from '../src/store.ts';
 import {workerTools} from '../src/runner.ts';
+import {CITED_MORE_SAVED} from '../src/refusals.ts';
 const error=(code:string)=>(e:unknown)=>e instanceof MemoirError&&e.code===code;
 
 test('an ordinary reader follows a delivered footnote to its whole source; fresh and stale contexts cannot reuse it',()=>{
@@ -169,21 +170,24 @@ function cited(){
 test('a save lists every source its writer\'s drafts cite more often, and the review requires exactly that list',()=>{
  const f=cited(),{e,m,venue,deadline,hours,index}=f;try{
   const w=f.writer(),save=(body:string,more='')=>e.draft(w.token,m.index,index(body,more),uuid());
-  // Rewording and splitting keep every count: the save adds nothing.
+  // Rewording keeps every count: the save adds nothing.
   const reworded='Read this before visiting. Cedar Gallery hosts the exhibition.[^venue]\n\nDeliveries must end at 17:00.[^delivery]';
   assert.equal('citedMoreOften' in save(reworded),false,'No source gained a citation.');
   // One more marker on one page is a gain, although no text moved between pages.
   const second=save(`${reworded}\n\nThe gallery opens at nine.[^venue]`);
   assert.deepEqual(second.citedMoreOften!.sources,[venue]);assert.equal(second.citedMoreOften!.more,undefined);
-  assert.match(second.citedMoreOften!.message,/^Your current drafts cite these sources more often than the published pages do\. publication_review needs each such source in sources\./);
-  assert.doesNotMatch(second.citedMoreOften!.message,/warning|refuse|problem/i,'The field states a fact and what the review needs.');
+  assert.equal(second.citedMoreOften!.message,'Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources. A citation moved between pages is listed until both pages are saved or the emptied page\'s retirement is staged.');
+  assert.equal(second.citedMoreOften!.message,CITED_MORE_SAVED);
+  // The field states a fact and what the review needs. A second marker can be
+  // correct citing: no save calls one a mistake or advises removing it.
+  assert.doesNotMatch(JSON.stringify(second),/warning|refuse|problem|accident|mistake|duplicat|remov|extra/i);
   // A source no published page cites is a gain too.
   const third=save(`${reworded}\n\nThe gallery opens at nine.[^venue] Doors close at six.[^hours]`,`\n[^hours]: ${hours}`);
   assert.deepEqual(third.citedMoreOften!.sources,[venue,hours]);
   // Parity: with no sources, the refusal's missing is the save's list.
   const none=refused(()=>e.review(w.token,'Add','Add.',[],uuid()),'commit_evidence');
   assert.deepEqual(none.missing,third.citedMoreOften!.sources);assert.equal(none.reviewCreated,false);
-  assert.ok(none.message.includes(third.citedMoreOften!.message.slice(third.citedMoreOften!.message.indexOf('publication_review needs'))),'The refusal states the rule in the save\'s words.');
+  assert.ok(none.message.includes('publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead.'),'Only the refusal mentions a mistaken duplicate.');
   // The sources argument is the review's own part of the answer.
   assert.deepEqual(refused(()=>e.review(w.token,'Add','Add.',[venue],uuid()),'commit_evidence').missing,[hours]);
   assert.deepEqual(refused(()=>e.review(w.token,'Add','Add.',[deadline],uuid()),'commit_evidence').missing,[venue,hours]);
@@ -236,33 +240,42 @@ test('a save names at most eight sources cited more often and counts the rest; a
 });
 
 test('commit_evidence sends a scribe to read only the missing sources its context has not read',()=>{
- const f=cited(),{e,m,s,venue,hours,index,published}=f;try{
+ const f=cited(),{e,m,s,venue,deadline,hours,index,published}=f;try{
   const w=f.writer();
   e.draft(w.token,m.index,index(`${published}\n\nThe gallery opens at nine.[^venue] Doors close at six.[^hours]`,`\n[^hours]: ${hours}`),uuid());
   const review=()=>refused(()=>e.review(w.token,'Add','Add.',[],uuid()),'commit_evidence');
   // Nothing read here: the first missing source, as before.
   const unread=review();
-  assert.deepEqual(unread.next,{operation:'source_read',arguments:{source:venue}});assert.match(unread.message,/read each, then call publication_review again/);
+  assert.deepEqual(unread.next,{operation:'source_read',arguments:{source:venue}});
+  const opening='No publication review was created. The proposed pages cite 2 retained sources more often than before (missing lists them). publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead. ',closing=' Only a successful review returns a token for publication_commit.';
+  assert.equal(unread.message,`${opening}Read each, then call publication_review again with all evidence supporting the cited text.${closing}`);
   // One read here: next names the first source still unread.
   e.sourceRead(w.token,venue);const partly=review();
-  assert.deepEqual(partly.next,{operation:'source_read',arguments:{source:hours}});assert.match(partly.message,/read each one this context has not read \(next names the first\)/);
+  assert.deepEqual(partly.next,{operation:'source_read',arguments:{source:hours}});
+  assert.equal(partly.message,`${opening}Read each one this context has not read (next names the first), then call publication_review again with all evidence supporting the cited text.${closing}`);
   assert.deepEqual(partly.missing,[venue,hours]);assert.equal(partly.source,venue);
   // Every missing source read here: no read is asked for again.
   e.sourceRead(w.token,hours);const read=review();
   assert.deepEqual(read.next,{operation:'publication_review',arguments:{sources:[venue,hours]}});
-  assert.doesNotMatch(read.message,/read each/i);assert.match(read.message,/call publication_review again with them added to sources: this context has already read all of them/);
+  assert.equal(read.message,`${opening}This context has read them all: call publication_review again, changing only sources to the list in next.${closing}`);
+  // The list in next keeps the sources the call already gave, before the missing ones.
+  const given=refused(()=>e.review(w.token,'Add','Add.',[deadline,venue],uuid()),'commit_evidence');
+  assert.deepEqual(given.missing,[hours]);assert.deepEqual(given.next,{operation:'publication_review',arguments:{sources:[deadline,venue,hours]}});
+  assert.equal(given.message,'No publication review was created. The proposed pages cite a retained source more often than before (missing lists it). publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead. This context has read it: call publication_review again, changing only sources to the list in next.'+closing);
+  assert.deepEqual(refused(()=>e.review(w.token,'Add','Add.',[deadline],uuid()),'commit_evidence').next,{operation:'publication_review',arguments:{sources:[deadline,venue,hours]}});
   for(const detail of [unread,partly,read]){
    assert.equal(detail.error,'commit_evidence');assert.equal(detail.reviewCreated,false);assert.equal(detail.page,m.index);assert.equal(detail.reference,'venue');assert.equal(detail.help,'sys_publish');
    assert.deepEqual(detail.passages.map((p:any)=>[p.source,p.references]),[[venue,['venue']],[hours,['hours']]]);
   }
   // The step it names succeeds.
-  assert.deepEqual(e.review(w.token,'Add','Add.',read.next.arguments.sources,uuid()).warnings,[]);
+  assert.deepEqual(e.review(w.token,'Add','Add.',given.next.arguments.sources,uuid()).warnings,[]);
   // An editor's context holds no source read credit: the general step stays.
   const editor=commissioned(e,m.memoir,s.token,[m.index]);e.prepareEdit(editor.token,m.index);e.sourceRead(editor.token,venue);
   const structural=e.draft(editor.token,m.index,index(`${published}\n\nThe gallery opens at nine.[^venue]`),uuid());
   assert.deepEqual(structural.citedMoreOften!.sources,[venue]);
   const general=refused(()=>e.review(editor.token,'Add','Add.',[],uuid()),'commit_evidence');
-  assert.deepEqual(general.next,{operation:'source_read',arguments:{source:venue}});assert.match(general.message,/read each, then call publication_review again/);
+  assert.deepEqual(general.next,{operation:'source_read',arguments:{source:venue}});
+  assert.equal(general.message,'No publication review was created. The proposed pages cite a retained source more often than before (missing lists it). publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead. Read each, then call publication_review again with all evidence supporting the cited text.'+closing);
  }finally{e.close();}
 });
 
