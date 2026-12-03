@@ -4,7 +4,7 @@ import {shortHandles} from '../src/handles.ts';
 import {setup,worker,prepare,commissioned,workshopMarkdown,source as admit} from './helpers.ts';
 import {MemoirError} from '../src/store.ts';
 import {workerTools} from '../src/runner.ts';
-import {CITED_MORE_SAVED} from '../src/refusals.ts';
+import {CITED_MORE_SAVED,CITED_MORE_SAVED_RETIRING} from '../src/refusals.ts';
 const error=(code:string)=>(e:unknown)=>e instanceof MemoirError&&e.code===code;
 
 test('an ordinary reader follows a delivered footnote to its whole source; fresh and stale contexts cannot reuse it',()=>{
@@ -176,8 +176,8 @@ test('a save lists every source its writer\'s drafts cite more often, and the re
   // One more marker on one page is a gain, although no text moved between pages.
   const second=save(`${reworded}\n\nThe gallery opens at nine.[^venue]`);
   assert.deepEqual(second.citedMoreOften!.sources,[venue]);assert.equal(second.citedMoreOften!.more,undefined);
-  assert.equal(second.citedMoreOften!.message,'Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources. A citation moved between pages is listed until both pages are saved or the emptied page\'s retirement is staged.');
-  assert.equal(second.citedMoreOften!.message,CITED_MORE_SAVED);
+  assert.equal(second.citedMoreOften!.message,'Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources. A citation moved between pages is listed until both pages are saved.');
+  assert.equal(second.citedMoreOften!.message,CITED_MORE_SAVED,'A scribe cannot stage a retirement and is not told of one.');
   // The field states a fact and what the review needs. A second marker can be
   // correct citing: no save calls one a mistake or advises removing it.
   assert.doesNotMatch(JSON.stringify(second),/warning|refuse|problem|accident|mistake|duplicat|remov|extra/i);
@@ -266,7 +266,7 @@ test('commit_evidence sends a scribe to read only the missing sources its contex
   // Nothing read here: the first missing source, as before.
   const unread=review();
   assert.deepEqual(unread.next,{operation:'source_read',arguments:{source:venue}});
-  const opening='No publication review was created. The proposed pages cite 2 retained sources more often than before (missing lists them). publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead. ',closing=' Only a successful review returns a token for publication_commit.';
+  const opening='No publication review was created. The proposed pages cite 2 retained sources more often than before, but sources omits them (missing lists them). publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead. ',closing=' Only a successful review returns a token for publication_commit.';
   assert.equal(unread.message,`${opening}Read each, then call publication_review again with all evidence supporting the cited text.${closing}`);
   // One read here: next names the first source still unread.
   e.sourceRead(w.token,venue);const partly=review();
@@ -280,7 +280,7 @@ test('commit_evidence sends a scribe to read only the missing sources its contex
   // The list in next keeps the sources the call already gave, before the missing ones.
   const given=refused(()=>e.review(w.token,'Add','Add.',[deadline,venue],uuid()),'commit_evidence');
   assert.deepEqual(given.missing,[hours]);assert.deepEqual(given.next,{operation:'publication_review',arguments:{sources:[deadline,venue,hours]}});
-  assert.equal(given.message,'No publication review was created. The proposed pages cite a retained source more often than before (missing lists it). publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead. This context has read it: call publication_review again, changing only sources to the list in next.'+closing);
+  assert.equal(given.message,'No publication review was created. The proposed pages cite a retained source more often than before, but sources omits it (missing lists it). publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead. This context has read it: call publication_review again, changing only sources to the list in next.'+closing);
   assert.deepEqual(refused(()=>e.review(w.token,'Add','Add.',[deadline],uuid()),'commit_evidence').next,{operation:'publication_review',arguments:{sources:[deadline,venue,hours]}});
   for(const detail of [unread,partly,read]){
    assert.equal(detail.error,'commit_evidence');assert.equal(detail.reviewCreated,false);assert.equal(detail.page,m.index);assert.equal(detail.reference,'venue');assert.equal(detail.help,'sys_publish');
@@ -292,9 +292,13 @@ test('commit_evidence sends a scribe to read only the missing sources its contex
   const editor=commissioned(e,m.memoir,s.token,[m.index]);e.prepareEdit(editor.token,m.index);e.sourceRead(editor.token,venue);
   const structural=e.draft(editor.token,m.index,index(`${published}\n\nThe gallery opens at nine.[^venue]`),uuid());
   assert.deepEqual(structural.citedMoreOften!.sources,[venue]);
+  // An editor can stage a retirement: its save says that one ends the listing too.
+  assert.equal(structural.citedMoreOften!.message,'Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources. A citation moved between pages is listed until both pages are saved or the page it left is staged for retirement.');
+  assert.equal(structural.citedMoreOften!.message,CITED_MORE_SAVED_RETIRING);
+  assert.doesNotMatch(JSON.stringify(structural),/warning|refuse|problem|accident|mistake|duplicat|remov|extra/i);
   const general=refused(()=>e.review(editor.token,'Add','Add.',[],uuid()),'commit_evidence');
   assert.deepEqual(general.next,{operation:'source_read',arguments:{source:venue}});
-  assert.equal(general.message,'No publication review was created. The proposed pages cite a retained source more often than before (missing lists it). publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead. Read each, then call publication_review again with all evidence supporting the cited text.'+closing);
+  assert.equal(general.message,'No publication review was created. The proposed pages cite a retained source more often than before, but sources omits it (missing lists it). publication_review needs each such source in sources. A marker duplicated by mistake can be removed instead. Read each, then call publication_review again with all evidence supporting the cited text.'+closing);
  }finally{e.close();}
 });
 

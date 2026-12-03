@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {Engine} from '../src/engine/core.ts';
 import {workerTools} from '../src/runner.ts';
 import {longIds} from '../src/handles.ts';
-import {CITED_MORE_SAVED} from '../src/refusals.ts';
+import {CITED_MORE_SAVED_RETIRING} from '../src/refusals.ts';
 import {fixtureEditor} from '../tools/fixture-editor.ts';
 import {setup,worker,extendPage,prepare,markdown,seedRequires,source as admit,sendMemory,sendReport,fixtureScribe,pendingBatch} from './helpers.ts';
 const key=()=>crypto.randomUUID();
@@ -238,11 +238,14 @@ test('a staged retirement counts as the published page it removes: a citation mo
  const merged=(lead:string)=>markdown('Index',`${index}\n\n${lead} ${quote}[^1]\n\n[^1]: ${source}`);
  // The cited sentence moves into the Index, which no longer links the page it left.
  e.prepareEdit(w.token,m.index);const first=e.draft(w.token,m.index,merged('The delivery instruction now lives here.'),key());
- assert.deepEqual(first.citedMoreOften,{sources:[source],message:CITED_MORE_SAVED});
- // Staging the emptied page's retirement returns no list; the next save has none.
+ assert.deepEqual(first.citedMoreOften,{sources:[source],message:CITED_MORE_SAVED_RETIRING});
+ // Staging the retirement of the page it left returns no list; the next save has none.
  e.prepareEdit(w.token,page);assert.equal('citedMoreOften' in e.retirePage(w.token,page,key()),false);
  e.prepareEdit(w.token,m.index);const second=e.draft(w.token,m.index,merged('The supplier instruction now lives here.'),key());
  assert.equal('citedMoreOften' in second,false,'The retired page\'s citation is on the published side of the count.');
+ // A revert counts the staged retirement as a save does: reverting another draft lists nothing.
+ e.prepareEdit(w.token,e.store.unit.ordinary.root);const other=e.draft(w.token,null,markdown('Operations',operations),key()).page;
+ assert.deepEqual(e.revertDraft(w.token,other,key()),{page:other,status:'reverted'});
  // Reverting the retirement puts the page back beside the draft that copied its citation.
  assert.deepEqual(e.revertDraft(w.token,page,key()),{page,status:'reverted',citedMoreOften:first.citedMoreOften});
  // With the retirement staged again, the review needs no source for the moved citation.

@@ -32,11 +32,15 @@ export const NEW_PAGE_RULE=`A new page holds at most ${NEW_PAGE_LIMIT.toLocaleSt
  * paragraph are gains, and correct citing. Rewording keeps the counts. A
  * move between pages keeps them only once the page the citation left is
  * saved too or its retirement is staged; until then the source is counted.
- * CITED_MORE_SAVED is all a save or a draft revert says in citedMoreOften: a
- * fact about the drafts and what the review needs, never that a marker is
- * an accident or should go. Only the commit_evidence refusal, which states
- * the rule as CITED_MORE_RULE, adds CITED_MORE_DUPLICATE. */
-export const CITED_MORE_SAVED='Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources. A citation moved between pages is listed until both pages are saved or the emptied page\'s retirement is staged.';
+ * A save or a draft revert says in citedMoreOften only a fact about the
+ * drafts and what the review needs, never that a marker is an accident or
+ * should go: CITED_MORE_SAVED to a writer that cannot stage a retirement,
+ * CITED_MORE_SAVED_RETIRING to one that can (page_retire, an editor's
+ * task). Only the commit_evidence refusal, which states the rule as
+ * CITED_MORE_RULE, adds CITED_MORE_DUPLICATE. */
+const CITED_MORE_FACT='Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources.';
+export const CITED_MORE_SAVED=`${CITED_MORE_FACT} A citation moved between pages is listed until both pages are saved.`;
+export const CITED_MORE_SAVED_RETIRING=`${CITED_MORE_FACT} A citation moved between pages is listed until both pages are saved or the page it left is staged for retirement.`;
 export const CITED_MORE_RULE='publication_review needs each such source in sources.';
 export const CITED_MORE_DUPLICATE='A marker duplicated by mistake can be removed instead.';
 /** How many of those sources a save names; more counts the rest. */

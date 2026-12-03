@@ -38,7 +38,7 @@ import {paragraphChanges,paragraphCounts,changedParagraphsLimit,requestedParagra
 import {Store,row,id,digest,fail,MemoirError,PublishedIntegrityError,type RecordRow} from '../store.ts';
 import {resolveHandle,handleFor} from '../handles.ts';
 import {storeSnapshot} from '../review-snapshots.ts';
-import {NEW_PAGE_LIMIT,NEW_PAGE_RULE,CITED_MORE_SAVED,CITED_MORE_RULE,CITED_MORE_DUPLICATE,CITED_MORE_SHOWN,STAGE_PAGE_UNAVAILABLE} from '../refusals.ts';
+import {NEW_PAGE_LIMIT,NEW_PAGE_RULE,CITED_MORE_SAVED,CITED_MORE_SAVED_RETIRING,CITED_MORE_RULE,CITED_MORE_DUPLICATE,CITED_MORE_SHOWN,STAGE_PAGE_UNAVAILABLE} from '../refusals.ts';
 import {parsePage,validateNarrative,narrativeOpening,NARRATIVE_MINIMUM,pageName,renderPage,applyPassageEdits,stripDefinitions,citations,storedCitations,deliveredCitations,proseLength,contentRevision,sameText,refreshLinkNames,linkPassages,type Page} from '../pages.ts';
 import {Contexts} from './contexts.ts';
 import {Branch,PageGraph} from './page-graph.ts';
@@ -1901,13 +1901,15 @@ export class Engine {
    * the writer's current drafts, so the latest result is the current answer,
    * and absent when no source gained. It never refuses: where the review
    * would refuse the gathering or the count for another reason (a retired
-   * page, a malformed published footnote), that refusal stays the review's. */
+   * page, a malformed published footnote), that refusal stays the review's.
+   * Only a writer that can stage a retirement (retirePage asks the same of
+   * it) is told that staging one ends the listing of a moved citation. */
   private citedMoreOftenNotice(s:RecordRow<Context>,graph?:Map<string,Page>):{citedMoreOften?:{sources:string[];more?:number;message:string}} {
     let sources:string[];
     try{sources=this.citedMoreOften(s,this.candidatePages(s,graph)).map(a=>a.source);}catch(error){if(error instanceof MemoirError)return {};throw error;}
     if(!sources.length)return {};
     return {citedMoreOften:{sources:sources.slice(0,CITED_MORE_SHOWN),...(sources.length>CITED_MORE_SHOWN?{more:sources.length-CITED_MORE_SHOWN}:{}),
-      message:CITED_MORE_SAVED}};
+      message:this.structuralWriter(s)?CITED_MORE_SAVED_RETIRING:CITED_MORE_SAVED}};
   }
   /** Review's placement refusals, reported when a draft is saved (#128): a
    * page with several canonical parents, a published page of this memoir
@@ -2577,7 +2579,7 @@ export class Engine {
         fail('commit_evidence',JSON.stringify({
         error:'commit_evidence',reviewCreated:false,page:first.page,reference:first.references[0],source:missing[0],missing,
         passages:unsupported.flatMap(a=>a.passages.map(p=>({source:a.source,...p}))),
-        message:`No publication review was created. The proposed pages cite ${one?'a retained source':`${missing.length} retained sources`} more often than before (missing lists ${one?'it':'them'}). ${CITED_MORE_RULE} ${CITED_MORE_DUPLICATE} ${step} Only a successful review returns a token for publication_commit.`,
+        message:`No publication review was created. The proposed pages cite ${one?'a retained source':`${missing.length} retained sources`} more often than before, but sources omits ${one?'it':'them'} (missing lists ${one?'it':'them'}). ${CITED_MORE_RULE} ${CITED_MORE_DUPLICATE} ${step} Only a successful review returns a token for publication_commit.`,
         next:unread.length?{operation:'source_read',arguments:{source:unread[0]}}:{operation:'publication_review',arguments:{sources:[...sources,...missing]}},help:'sys_publish'
       }));}
       const token=id('review');
