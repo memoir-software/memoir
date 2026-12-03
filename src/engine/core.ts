@@ -2557,11 +2557,19 @@ export class Engine {
       // evidence; moving or rewording cited text does not (#127, D-527).
       // Every save has already reported the same list (citedMoreOftenNotice).
       const unsupported=this.citedMoreOften(s,pages).filter(a=>!sources.includes(a.source));
-      if(unsupported.length){const missing=unsupported.map(a=>a.source),[first]=unsupported[0].passages;fail('commit_evidence',JSON.stringify({
+      if(unsupported.length){const missing=unsupported.map(a=>a.source),[first]=unsupported[0].passages,one=missing.length===1;
+        // Only a scribe's context holds whole-source read credit (sourceRead);
+        // an editor has none to consult and keeps the general step. A scribe
+        // is sent to read only what this context has not read.
+        const unread=s.data.role==='report'?missing.filter(source=>!this.store.get(`${s.id}:source:${source}`)):missing;
+        const step=!unread.length?`Otherwise call publication_review again with ${one?'it':'them'} added to sources: this context has already read ${one?'it':'all of them'}.`:
+          unread.length<missing.length?'Otherwise read each one this context has not read (next names the first), then call publication_review again with all evidence supporting the cited text.':
+          'Otherwise read each, then call publication_review again with all evidence supporting the cited text.';
+        fail('commit_evidence',JSON.stringify({
         error:'commit_evidence',reviewCreated:false,page:first.page,reference:first.references[0],source:missing[0],missing,
         passages:unsupported.flatMap(a=>a.passages.map(p=>({source:a.source,...p}))),
-        message:`No publication review was created. The proposed pages cite ${missing.length===1?'a retained source':`${missing.length} retained sources`} more often than before, but sources omits ${missing.length===1?'it':'them'} (missing lists all of them). ${CITED_MORE_RULE} Otherwise read each, then call publication_review again with all evidence supporting the cited text. Only a successful review returns a token for publication_commit.`,
-        next:{operation:'source_read',arguments:{source:missing[0]}},help:'sys_publish'
+        message:`No publication review was created. The proposed pages cite ${one?'a retained source':`${missing.length} retained sources`} more often than before, but sources omits ${one?'it':'them'} (missing lists all of them). ${CITED_MORE_RULE} ${step} Only a successful review returns a token for publication_commit.`,
+        next:unread.length?{operation:'source_read',arguments:{source:unread[0]}}:{operation:'publication_review',arguments:{sources:[...sources,...missing]}},help:'sys_publish'
       }));}
       const token=id('review');
       const warnings=citationRemovals(oldPages,candidate,token);

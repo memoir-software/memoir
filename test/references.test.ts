@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {shortHandles} from '../src/handles.ts';
-import {setup,worker,prepare,workshopMarkdown,source as admit} from './helpers.ts';
+import {setup,worker,prepare,commissioned,workshopMarkdown,source as admit} from './helpers.ts';
 import {MemoirError} from '../src/store.ts';
 import {workerTools} from '../src/runner.ts';
 const error=(code:string)=>(e:unknown)=>e instanceof MemoirError&&e.code===code;
@@ -232,6 +232,37 @@ test('a save names at most eight sources cited more often and counts the rest; a
   // An edit that drops two markers is one more save: the list is the current one.
   const edited=await call('draft_edit',{page:'index',revision:handle(direct.revision),edits:[{old:' Fictional observation 8.[^n8] Fictional observation 9.[^n9]',new:''}]});
   assert.deepEqual(edited.citedMoreOften,{sources:added.slice(0,8).map(handle),message:direct.citedMoreOften!.message});
+ }finally{e.close();}
+});
+
+test('commit_evidence sends a scribe to read only the missing sources its context has not read',()=>{
+ const f=cited(),{e,m,s,venue,hours,index,published}=f;try{
+  const w=f.writer();
+  e.draft(w.token,m.index,index(`${published}\n\nThe gallery opens at nine.[^venue] Doors close at six.[^hours]`,`\n[^hours]: ${hours}`),uuid());
+  const review=()=>refused(()=>e.review(w.token,'Add','Add.',[],uuid()),'commit_evidence');
+  // Nothing read here: the first missing source, as before.
+  const unread=review();
+  assert.deepEqual(unread.next,{operation:'source_read',arguments:{source:venue}});assert.match(unread.message,/read each, then call publication_review again/);
+  // One read here: next names the first source still unread.
+  e.sourceRead(w.token,venue);const partly=review();
+  assert.deepEqual(partly.next,{operation:'source_read',arguments:{source:hours}});assert.match(partly.message,/read each one this context has not read \(next names the first\)/);
+  assert.deepEqual(partly.missing,[venue,hours]);assert.equal(partly.source,venue);
+  // Every missing source read here: no read is asked for again.
+  e.sourceRead(w.token,hours);const read=review();
+  assert.deepEqual(read.next,{operation:'publication_review',arguments:{sources:[venue,hours]}});
+  assert.doesNotMatch(read.message,/read each/i);assert.match(read.message,/call publication_review again with them added to sources: this context has already read all of them/);
+  for(const detail of [unread,partly,read]){
+   assert.equal(detail.error,'commit_evidence');assert.equal(detail.reviewCreated,false);assert.equal(detail.page,m.index);assert.equal(detail.reference,'venue');assert.equal(detail.help,'sys_publish');
+   assert.deepEqual(detail.passages.map((p:any)=>[p.source,p.references]),[[venue,['venue']],[hours,['hours']]]);
+  }
+  // The step it names succeeds.
+  assert.deepEqual(e.review(w.token,'Add','Add.',read.next.arguments.sources,uuid()).warnings,[]);
+  // An editor's context holds no source read credit: the general step stays.
+  const editor=commissioned(e,m.memoir,s.token,[m.index]);e.prepareEdit(editor.token,m.index);e.sourceRead(editor.token,venue);
+  const structural=e.draft(editor.token,m.index,index(`${published}\n\nThe gallery opens at nine.[^venue]`),uuid());
+  assert.deepEqual(structural.citedMoreOften!.sources,[venue]);
+  const general=refused(()=>e.review(editor.token,'Add','Add.',[],uuid()),'commit_evidence');
+  assert.deepEqual(general.next,{operation:'source_read',arguments:{source:venue}});assert.match(general.message,/read each, then call publication_review again/);
  }finally{e.close();}
 });
 
