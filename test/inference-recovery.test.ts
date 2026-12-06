@@ -11,6 +11,7 @@ import {Engine} from '../src/engine/core.ts';
 import {openUnitEngine} from '../src/unit-engine.ts';
 import {localRecovery} from '../src/local-recovery.ts';
 import {fixtureEditor} from '../tools/fixture-editor.ts';
+import {overloadRetryPlan} from '../src/subscription-overload-recovery.ts';
 import {streamFaultPlan} from '../src/stream-fault-recovery.ts';
 import {memoirAvailability} from '../src/availability.ts';
 import {PROVIDER_RECOVERY_MS} from '../src/provider-retry.ts';
@@ -615,5 +616,41 @@ test('reviewed settlement of an editor fault after completion preserves usage an
   assert.equal(memoirAvailability(e.store,m.memoir),null);
   assert.equal(e.store.get('editor-recovery:'+task)!.state,'pending');
   assert.equal(e.store.list('publication').length,0);
+ }finally{e.close();}
+});
+
+test('reviewed legacy overload resumes the original report at its failed generation',async tc=>{
+ tc.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T00:00:00Z')});
+ const f=setup(),e=f.e;
+ try{
+  const batch=sendReport(e,f.s.token,'Fictional concurrency recovery.').batch;
+  const {task}=fixtureScribe(e,f.m.memoir,{assignment:'Fictional report.',batch},'launch');
+  const error={code:null,message:'authentication failed (status=503): '+JSON.stringify({error:'Too many concurrent requests'}),param:null,type:'authentication_error'};
+  const inference=await connection();
+  const stream=bind(inference,async()=>new Response(JSON.stringify({error}),{status:401,headers:{'content-type':'application/json'}}));
+  const first=await runWorker(e,task,{...options,stream});
+  const run=e.store.get(first.run)!,session=run.data.session;
+  assert.ok(run.data.providerRetry,JSON.stringify(e.store.db.prepare("SELECT data FROM events WHERE type='model_message' ORDER BY seq DESC LIMIT 1").get()));
+  // Reproduce the old release's administrator hold on these exact call facts.
+  delete run.data.providerRetry;delete run.data.providerBackoff;delete run.data.inferenceAttention.retryScope;
+  delete run.data.inferenceFailure.retryScope;e.store.put(run);
+  const oldFailure=run.data.inferenceFailure;
+  e.store.db.prepare("UPDATE events SET data=? WHERE subject=? AND type='inference_failure'").run(JSON.stringify(oldFailure),task);
+  e.tasks.pauseForInference(task,run.id,oldFailure.call);
+  const incident=e.store.list('incident',{parent:task})[0].id;
+  const directory=dirname(f.path);
+  const plan=overloadRetryPlan(e.store.db,directory,incident);
+  assert.deepEqual(plan.blockers,[]);
+  const evidence='Checked original pending report and credential route.';
+  assert.throws(()=>e.tasks.retrySubscriptionOverload(directory,incident,'stale',evidence,'stale'));
+  const receipt=e.tasks.retrySubscriptionOverload(directory,incident,plan.review,evidence,'retry');
+  assert.equal(receipt.batch,batch);
+  assert.deepEqual(e.tasks.retrySubscriptionOverload(directory,incident,plan.review,evidence,'retry'),receipt);
+  assert.equal(memoirAvailability(e.store,f.m.memoir),null);
+  tc.mock.timers.tick(30001);
+  const next=await runWorker(e,task,{...options,stream,resumeRun:run.id});
+  assert.equal(next.run,run.id);assert.equal(e.store.get(run.id)!.data.session,session);
+  assert.equal(e.store.get(run.id)!.data.calls,2);
+  assert.equal(e.store.get(batch)!.state,'pending');
  }finally{e.close();}
 });
