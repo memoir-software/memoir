@@ -271,6 +271,11 @@ were decided on November 30, 2026.
 stopping the memoir for it demands a repair where nothing is known to be
 broken. A retry nobody can see leaves people waiting without knowing why.*
 
+When the subscription gateway reports that its own authentication service was
+overloaded, the worker treats that specific response as a temporary provider
+failure, even when the gateway wraps it in HTTP 401. Credential rejections
+still require administrator review.
+
 An inference request has a thirty-minute recovery window from its first failure. For a pre-inference model-catalog lookup, thirty minutes of scheduled retry waits consume the budget. A missed deadline during sleep or while the processor is stopped contributes only its scheduled wait.
 Persist its start across restarts; another request's success cannot reset it.
 Retry delays, including provider hints, cannot extend the window. Exhausting it

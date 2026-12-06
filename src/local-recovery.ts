@@ -1,5 +1,6 @@
 /** Private native task inspection and reviewed stop; never account/worker tools. */
 import {EMERGENCY_HALT_FILE} from './availability.ts';
+import {overloadRetryPlan} from './subscription-overload-recovery.ts';
 import {streamFaultPlan} from './stream-fault-recovery.ts';
 import {existsSync,readFileSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
@@ -23,7 +24,8 @@ export function processingInput(filename:string){
   return {config,runtime,privateStateRoot};
 }
 const streamUsage='stream-fault-preview --unit UNIT_DIR TASK INCIDENT or stream-fault-apply --unit UNIT_DIR TASK INCIDENT REVIEW EVIDENCE KEY --processes-stopped --effects-reviewed --cause-repaired';
-const usage=streamUsage+'; node src/local-recovery.ts inspect|task-stop-preview|incident-release-preview --unit UNIT_DIR TASK|INCIDENT, review-release-preview --unit UNIT_DIR TASK INCIDENT, task-stop-apply --unit UNIT_DIR TASK REVIEW REASON KEY --processes-stopped --effects-reviewed --stop-selected-task, incident-release-apply --unit UNIT_DIR INCIDENT REVIEW REASON KEY --processes-stopped --cause-repaired, or review-release-apply --unit UNIT_DIR TASK INCIDENT REVIEW EVIDENCE KEY --processes-stopped --cause-repaired';
+const overloadUsage='overload-retry-preview --unit UNIT_DIR INCIDENT or overload-retry-apply --unit UNIT_DIR INCIDENT REVIEW EVIDENCE KEY --processes-stopped --effects-reviewed --cause-repaired';
+const usage=overloadUsage+'; '+streamUsage+'; node src/local-recovery.ts inspect|task-stop-preview|incident-release-preview --unit UNIT_DIR TASK|INCIDENT, review-release-preview --unit UNIT_DIR TASK INCIDENT, task-stop-apply --unit UNIT_DIR TASK REVIEW REASON KEY --processes-stopped --effects-reviewed --stop-selected-task, incident-release-apply --unit UNIT_DIR INCIDENT REVIEW REASON KEY --processes-stopped --cause-repaired, or review-release-apply --unit UNIT_DIR TASK INCIDENT REVIEW EVIDENCE KEY --processes-stopped --cause-repaired';
 /** Server-administrator CLI only: it needs filesystem custody of the private
  * unit and is never registered as an account, outside or worker command. */
 export async function localRecovery(args:string[]){
@@ -35,7 +37,9 @@ export async function localRecovery(args:string[]){
   const streamApply=action==='stream-fault-apply'&&rest.length===8&&
     rest.slice(5).join(' ')==='--processes-stopped --effects-reviewed --cause-repaired';
   const validSinglePreview=rest.length===1&&['inspect','task-stop-preview','incident-release-preview'].includes(action);
-  const validAction=validSinglePreview||streamPreview||streamApply||
+  const overloadPreview=action==='overload-retry-preview'&&rest.length===1;
+  const overloadApply=action==='overload-retry-apply'&&rest.length===7&&rest.slice(4).join(' ')==='--processes-stopped --effects-reviewed --cause-repaired';
+  const validAction=overloadPreview||overloadApply||validSinglePreview||streamPreview||streamApply||
     (action==='task-stop-apply'&&rest.length===7&&flags)||
     (action==='incident-release-apply'&&rest.length===6&&releaseFlags)||
     (action==='review-release-preview'&&rest.length===2)||
@@ -44,7 +48,17 @@ export async function localRecovery(args:string[]){
   // Observation remains available under holds and never constructs an Engine.
   const selected=()=>{const directory=privateDirectory(path);inspectUnit(directory);return {directory,database:join(directory,'unit.sqlite')};};
   const {database,directory}=selected();let result:unknown;
-  if(streamPreview){
+  if(overloadPreview){
+    const db=new DatabaseSync(database,{readOnly:true});
+    try{db.exec('BEGIN');result=overloadRetryPlan(db,directory,rest[0]);}finally{db.close();}
+  }else if(overloadApply){
+    const release=ownLocalInstance(directory,'recovery');
+    try{
+      selected();const engine=openUnitEngine(directory);
+      try{result=engine.tasks.retrySubscriptionOverload(directory,rest[0],rest[1],rest[2],rest[3]);}
+      finally{engine.close();}
+    }finally{release();}
+  }else if(streamPreview){
     const db=new DatabaseSync(database,{readOnly:true});
     try{
       db.exec('BEGIN');

@@ -13,11 +13,30 @@ export const TEMPORARY_HTTP_STATUSES:readonly number[]=[408,429,500,502,503,504,
 export function explicitProviderDiagnosis(text:string):boolean {
   return /insufficient[_ ]quota|exceeded your current quota|quota (?:exceeded|exhausted)|billing|payment|credit balance|invalid.{0,20}(?:api.?key|authentication)|unauthorized|forbidden|permission|connection_auth|not (?:authorized|permitted)|model.{0,40}(?:not found|not available|unsupported)/i.test(text);
 }
+/** The Responses gateway can wrap an overloaded identity service in a 401.
+ * Match both layers of the provider error; other 401s keep their usual hold. */
+export function subscriptionAuthOverload(message:AssistantMessage,facts:AttemptFact[]):boolean {
+  if(message?.api!=='openai-responses'||message.stopReason!=='error'||
+     !facts.some(f=>f.type==='subscription_route')||!facts.some(f=>f.type==='http_response'&&f.status===401)||
+     facts.some(f=>f.type==='http_response'&&f.status!==401||f.type==='stream_open'||f.type==='terminal'))return false;
+  const prefix='OpenAI API error (401): ';
+  if(!message.errorMessage?.startsWith(prefix))return false;
+  try{
+    const error=JSON.parse(message.errorMessage.slice(prefix.length));
+    if(error.type!=='authentication_error'||error.code!==null||error.param!==null||typeof error.message!=='string')return false;
+    const inner='authentication failed (status=503): ';
+    if(!error.message.startsWith(inner))return false;
+    const cause=JSON.parse(error.message.slice(inner.length));
+    return Object.keys(cause).length===1&&cause.error==='Too many concurrent requests'&&
+      Object.keys(error).every(k=>['type','code','param','message'].includes(k));
+  }catch{return false;}
+}
 /** Classification never establishes dispatch, tool safety, or accounting. Those
  * independent proofs must already have passed in the runner. Generated text
  * and tool proposals do not change a positively identified transient failure. */
 export function temporaryProviderFailure(message:AssistantMessage,facts:AttemptFact[]):boolean {
   if(message.stopReason!=='error')return false;
+  if(subscriptionAuthOverload(message,facts))return true;
   if(facts.some(f=>f.type==='http_response'&&[401,403].includes(f.status)))return false;
   if(explicitProviderDiagnosis(message.errorMessage??''))return false;
   if(facts.some(f=>f.type==='transport_unavailable'))return true;
@@ -88,6 +107,7 @@ export function clusterFailures(previous:unknown,now:string):string[] {
  * provider is overloaded or rate-limiting: HTTP 429, 503 or 529, a Retry-After
  * header, or the adapter's explicit overload or unavailability message. */
 export function overloadSignal(message:AssistantMessage,facts:AttemptFact[]):boolean {
+  if(subscriptionAuthOverload(message,facts))return true;
   if(facts.some(f=>f.type==='http_response'&&([429,503,529].includes(f.status)||f.retryAfter)))return true;
   return /overloaded|temporarily unavailable|^service unavailable/i.test(message.errorMessage?.trim()??'');
 }

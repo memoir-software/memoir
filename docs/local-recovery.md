@@ -62,6 +62,26 @@ emergency marker for separately reviewed engineering recovery; do not remove a
 hold or edit state to make startup pass. Fixing a provider setting alone does not
 settle a faulted task or establish that an earlier effect failed.
 
+## Retry a report held by an overloaded authentication service
+
+A subscription provider can return HTTP 401 when its own authentication service
+answered 503 with `Too many concurrent requests`. New workers put that exact
+response through bounded overload recovery. An older release may have left an
+intact ordinary report held for administrator review. Check the configured
+subscription route, stop launches, verify cessation, and preserve the unit,
+host state and durable conversation before applying recovery. From the
+reviewed checkout, with the same unit and an operator-chosen unique key:
+
+```sh
+node src/local-recovery.ts overload-retry-preview --unit UNIT_DIR INCIDENT
+node src/local-recovery.ts overload-retry-apply --unit UNIT_DIR INCIDENT REVIEW EVIDENCE KEY --processes-stopped --effects-reviewed --cause-repaired
+```
+
+Apply checks the original pending report, session, failed generation, known
+zero allocation, unexecuted tools, durable submission and absence of other
+holds. It schedules one ordinary retry window on the same runner. The processor
+starts through the normal service entry point. Check progress on the original batch.
+
 ## Settle a report after an interrupted subscription stream
 
 A report in ordinary or private editor memory can fault after HTTP 200 and an opened stream
