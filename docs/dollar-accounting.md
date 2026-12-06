@@ -40,9 +40,10 @@ The `api` field is the resolved model protocol, not its authentication method.
 The current subscription adapter and OpenAI registry both resolve Sol as
 `openai-responses`; a separately configured Codex Responses model may resolve as
 `openai-codex-responses`. Match the actual resolved metadata. Selecting prices
-does not change the provider route or create credentials. The first implementation
-supports these two OpenAI Responses protocols only. Other providers need verified
-usage normalization and explicit price support before activation. Recheck prices
+does not change the provider route or create credentials. Accounting supports
+these two OpenAI Responses protocols and Anthropic Messages
+(`anthropic-messages`, through an Anthropic API key). Other providers need
+verified usage normalization and explicit price support before activation. Recheck prices
 when changing models; the stored snapshot, rather than an implicit catalog update,
 determines each call's accounting.
 
@@ -54,6 +55,41 @@ The long-context threshold compares the sum of all three input categories, then
 uses the higher rates for the entire request. Sum category costs exactly and round
 up once to the next microdollar. A request with 100k ordinary input, 50k cached
 reads, 10k cache writes and 10k output costs $0.33 at the example rates.
+
+Anthropic Messages reports usage across two stream events: `message_start`
+carries the input counts and `message_delta` the final output count, which
+already includes thinking. Memoir records the call's usage at `message_stop`.
+Anthropic's `input_tokens`, `cache_read_input_tokens` and
+`cache_creation_input_tokens` are already disjoint, so they map directly to
+`input`, `cacheRead` and `cacheWrite`. The `cacheWrite` rate is the
+five-minute cache write. Memoir always requests five-minute caching on this
+route, even if `PI_CACHE_RETENTION=long` is set. If a response still reports
+one-hour cache writes, which cost more, the call stays unresolved rather than
+priced at the five-minute rate. A stream that fails before `message_stop`,
+for example on a provider overload event, has no trusted usage and is charged
+the `unknownUsageMicrodollars` estimate.
+
+A reference for the current Claude models, read from Anthropic's pricing page
+on December 6, 2026, follows. It is an example to review against the
+[official pricing page](https://platform.claude.com/docs/en/about-claude/pricing)
+before use, not a built-in default. Haiku 5.5 charges higher rates for the
+whole request above 100,000 prompt tokens:
+
+```json
+[
+  {"provider": "anthropic", "api": "anthropic-messages", "model": "claude-opus-5-5",
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing", "asOf": "2026-12-06",
+   "rates": {"input": 4000000, "cacheRead": 200000, "cacheWrite": 5000000, "output": 20000000}},
+  {"provider": "anthropic", "api": "anthropic-messages", "model": "claude-sonnet-5-5",
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing", "asOf": "2026-12-06",
+   "rates": {"input": 2000000, "cacheRead": 100000, "cacheWrite": 2500000, "output": 10000000}},
+  {"provider": "anthropic", "api": "anthropic-messages", "model": "claude-haiku-5-5",
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing", "asOf": "2026-12-06",
+   "rates": {"input": 100000, "cacheRead": 10000, "cacheWrite": 125000, "output": 500000},
+   "longContext": {"aboveInputTokens": 100000,
+     "rates": {"input": 500000, "cacheRead": 50000, "cacheWrite": 625000, "output": 2500000}}}
+]
+```
 
 The reference is explicitly **Standard** API pricing. Observed subscription
 service tiers are retained as provenance and do not silently change the price
