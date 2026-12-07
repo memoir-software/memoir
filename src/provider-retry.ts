@@ -1,4 +1,5 @@
 import type {AssistantMessage} from '@earendil-works/pi-ai';
+import type {HostSuspension} from './host-suspension.ts';
 import type {AttemptFact} from './inference-attempt.ts';
 
 /** HTTP statuses meaning the provider, or a gateway in front of it, never
@@ -137,14 +138,20 @@ export function nextProviderRetry(now:string,previous?:ProviderRetry,suspendedMs
  * wake cannot consume time after the processor was due to probe again.
  * An unmarked prior backoff contributes its elapsed time at the transition.
  */
-export function nextCatalogRetry(now:string,previous:ProviderRetry|undefined,retryAfterMs:number):ProviderRetry|null {
+export function nextCatalogRetry(now:string,previous:ProviderRetry|undefined,retryAfterMs:number,
+  observation?:{suspension?:HostSuspension;unanswered:boolean}):ProviderRetry|null {
   const time=Date.parse(now);
   let spent=0;
   if(previous){
     const last=Date.parse(previous.at);
-    spent=previous.catalogWaitMs===undefined
-      ?Math.max(0,time-Date.parse(previous.startedAt??previous.at))
-      :previous.catalogWaitMs+Math.max(0,Math.min(time,Date.parse(previous.nextRetryAt))-last);
+    const start=previous.catalogWaitMs===undefined?Date.parse(previous.startedAt??previous.at):last;
+    const end=previous.catalogWaitMs===undefined?time:Math.min(time,Date.parse(previous.nextRetryAt));
+    const monitor=observation?.suspension;
+    const asleep=monitor?.suspendedSince(start,time,end)??0;
+    // With no HTTP verdict, a sleep between probes breaks the observation of
+    // an ongoing provider outage. Keep earlier verified waits and back off again.
+    const interrupted=observation?.unanswered&&(monitor?.suspendedSince(last,time)??0)>0;
+    spent=(previous.catalogWaitMs??0)+(interrupted?0:Math.max(0,end-start-asleep));
   }
   if(spent>=PROVIDER_RECOVERY_MS)return null;
   const retry=nextProviderRetry(now,previous);

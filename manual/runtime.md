@@ -276,7 +276,7 @@ overloaded, the worker treats that specific response as a temporary provider
 failure, even when the gateway wraps it in HTTP 401. Credential rejections
 still require administrator review.
 
-An inference request has a thirty-minute recovery window from its first failure. For a pre-inference model-catalog lookup, thirty minutes of scheduled retry waits consume the budget. A missed deadline during sleep or while the processor is stopped contributes only its scheduled wait.
+An inference request has a thirty-minute recovery window from its first failure. For a pre-inference model-catalog lookup, thirty minutes of scheduled retry waits consume the budget. Known sleep is excluded from scheduled waits. When a catalog probe gets no HTTP response and the host slept since the last probe, that interrupted wait adds no time to the outage budget. A missed deadline while the processor was stopped contributes at most its scheduled wait.
 Persist its start across restarts; another request's success cannot reset it.
 Retry delays, including provider hints, cannot extend the window. Exhausting it
 pauses all processing for the affected memoir and requires administrator repair.

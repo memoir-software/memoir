@@ -34,7 +34,8 @@ export async function runConfiguredWorker(engine:Engine,task:string,config:Runti
       const resource=engine.resource(resourceId);
       // Coalesced or already-in-flight failures cannot extend or exhaust a newer delay.
       if(resource?.data.providerRetry?.nextRetryAt!==admittedDeadline||retryPending(resource?.data.providerRetry,now))return null;
-      const next=nextCatalogRetry(now,resource?.data.providerRetry,error.retryAfterMs);
+      const next=nextCatalogRetry(now,resource?.data.providerRetry,error.retryAfterMs,
+        {suspension:typeof limits==='function'?undefined:limits.suspension,unanswered:error.status===null});
       if(!next)return 'exhausted' as const;
       engine.resources.put(row('resource',resourceId,'',{...resource?.data,available:resource?.data.available??true,providerRetry:next}));
       return next;
