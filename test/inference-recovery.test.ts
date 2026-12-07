@@ -11,6 +11,8 @@ import {Engine} from '../src/engine/core.ts';
 import {openUnitEngine} from '../src/unit-engine.ts';
 import {localRecovery} from '../src/local-recovery.ts';
 import {fixtureEditor} from '../tools/fixture-editor.ts';
+import {incidentReleasePlan} from '../src/repair-state.ts';
+import {recordAvailabilityIncident} from '../src/availability.ts';
 import {overloadRetryPlan} from '../src/subscription-overload-recovery.ts';
 import {streamFaultPlan} from '../src/stream-fault-recovery.ts';
 import {memoirAvailability} from '../src/availability.ts';
@@ -652,5 +654,33 @@ test('reviewed legacy overload resumes the original report at its failed generat
   assert.equal(next.run,run.id);assert.equal(e.store.get(run.id)!.data.session,session);
   assert.equal(e.store.get(run.id)!.data.calls,2);
   assert.equal(e.store.get(batch)!.state,'pending');
+ }finally{e.close();}
+});
+
+test('catalog incident release preserves a report already scheduled to retry',async tc=>{
+ tc.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T00:00:00Z')});
+ const f=setup(),e=f.e;
+ try{
+  const batch=sendReport(e,f.s.token,'Fictional interrupted report.').batch;
+  const {task}=fixtureScribe(e,f.m.memoir,{assignment:'Fictional report.',batch},'launch');
+  const inference=await connection();
+  const stream=bind(inference,async()=>new Response('Service unavailable',{status:503}));
+  const first=await runWorker(e,task,{...options,stream});
+  const run=e.store.get(first.run)!,session=run.data.session;
+  assert.equal(e.store.get(task)!.data.processingPause.next,'automatic_retry');
+  const id=recordAvailabilityIncident(e.store,{memoir:f.m.memoir,state:'processing_paused',origin:'connection',code:'provider_recovery_exhausted',task,at:e.now()});
+  assert.equal(incidentReleasePlan(e.store.db,id).eligible,false);
+  e.store.event(f.m.memoir,'runner',f.m.memoir,task,'catalog_retry_scheduled',{resource:e.store.get(task)!.data.resource},e.now());
+  const plan=incidentReleasePlan(e.store.db,id);assert.deepEqual(plan.blockers,[]);
+  const t=e.store.get(task)!;t.data.processingPause.next='administrator_review';e.store.put(t);
+  assert.equal(incidentReleasePlan(e.store.db,id).eligible,false);
+  t.data.processingPause.next='automatic_retry';e.store.put(t);
+  const current=incidentReleasePlan(e.store.db,id);
+  e.tasks.releaseIncident(id,current.review,{processesStopped:true,causeRepaired:true,evidence:'Verified catalog access.'},'release-catalog');
+  assert.deepEqual(e.store.get(first.run)!.data,run.data);
+  tc.mock.timers.tick(30001);
+  const next=await runWorker(e,task,{...options,stream,resumeRun:first.run});
+  assert.equal(next.run,run.id);assert.equal(e.store.get(run.id)!.data.session,session);
+  assert.equal(e.store.get(run.id)!.data.calls,2);assert.equal(e.store.get(batch)!.state,'pending');
  }finally{e.close();}
 });

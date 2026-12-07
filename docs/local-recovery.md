@@ -56,6 +56,12 @@ catalog. Preview admits this case only for the original pending batch and task
 with a recorded catalog retry and no sessions, runners, charges or child tasks.
 Stop the unit's processor first. Apply checks current ownership and the review,
 preserves the pending assignment, and clears only the selected incident.
+A report already waiting for an automatic model retry can also exhaust the
+catalog budget while resolving the model for its next call. For this case,
+review the original pending batch and runner, verify the same configured
+model is available, then use the incident release commands above. The preview
+checks the existing automatic retry, settled failed submission, charge and
+catalog retry evidence. Apply preserves the session and its retry schedule.
 It resolves only that incident, keeps the evidence on it and starts no work.
 There is still no general emergency-stop-clearance command. Preserve the selected causes, affected work, operator findings and any
 emergency marker for separately reviewed engineering recovery; do not remove a

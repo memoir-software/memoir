@@ -171,8 +171,12 @@ do not establish macOS sleep and wake, which remains installation acceptance.
 Authenticated read-only catalog GET failures use the shared resource delay before
 creating a runner, session or usage record. This pre-run lookup has a thirty-minute
 budget of scheduled waits, including provider-requested delays. Each probe counts
-time up to its scheduled deadline. Extra time spent asleep or waiting for the
-processor to run does not consume the budget. The stored total survives restart.
+awake time up to its scheduled deadline. If the probe receives no HTTP response
+and the running processor observed sleep since its previous failure, the whole
+interrupted wait is excluded. Brief maintenance wakes can lose connectivity
+without demonstrating a continuous provider outage. Earlier counted waits are
+retained, and retries keep their normal backoff. A temporary HTTP response
+counts the awake portion of the wait. Time after the deadline adds nothing. The stored total survives restart.
 An older retry record without that total contributes its elapsed time at transition.
 An awake processor that probes on schedule still pauses after thirty minutes. Concurrent catalog reads for the same
 canonical credential directory share one active GET; completed results are not

@@ -2,7 +2,13 @@ import type {DatabaseSync} from 'node:sqlite';
 import {digest,fail,type RecordRow,type SeriousAlarmHold} from './store.ts';
 import {failurePlan,requireRunnerCessation} from './failure-state.ts';
 import {inlineSnapshots} from './review-snapshots.ts';
-import {storedRow} from './content.ts';
+import {dirname,join} from 'node:path';
+import {existsSync} from 'node:fs';
+import {hasSettledModelError} from './durable-files.ts';
+import {taskStopPlan} from './task-stop-state.ts';
+import {operationalHolds} from './operational-holds.ts';
+import {EMERGENCY_HALT_FILE} from './availability.ts';
+import {storedRow,resolveJson} from './content.ts';
 
 export interface RepairSelection {task:string; incidents:string[]; abandonStage:boolean;}
 const terminal=(state:unknown)=>['finished','failed','stopped'].includes(state as string);
@@ -76,6 +82,28 @@ export function repairPlan(db:DatabaseSync,input:RepairSelection) {
     effects:'Resolve only selected incidents; optionally abandon the retained unpublished stage and release its protection. No publication, replay or task launch.'};
 }
 
+/** Catalog resolution precedes runner admission, including on resume. An
+ * existing automatic retry may remain exactly as it was while only the
+ * subsequent catalog incident is released. Never convert an administrator hold. */
+function resumableCatalogReport(db:DatabaseSync,incident:RecordRow){
+  const task=incident.parent,raw=db.prepare("SELECT * FROM records WHERE id=? AND kind='task' AND state='running' AND memoir=?").get(task,incident.memoir);
+  if(!raw)return;
+  const t=storedRow(db,raw),pause=t.data.processingPause;
+  if(pause?.task!==task||pause.next!=='automatic_retry'||pause.reason!=='inference_attention'||typeof pause.run!=='string')return;
+  const base=taskStopPlan(db,task),batch=base.requests[0],location=db.location();
+  if(!location||!base.eligible||base.requests.length!==1||batch.task!==task||batch.state!=='pending'||batch.reply||batch.executionFailure||
+     operationalHolds(db).length||existsSync(join(dirname(location),EMERGENCY_HALT_FILE)))return;
+  const rr=db.prepare("SELECT * FROM records WHERE id=? AND kind='runner' AND state='paused' AND parent=?").get(pause.run,task);
+  if(!rr)return;
+  const run=storedRow(db,rr),retry=run.data.providerRetry,failure=run.data.inferenceAttention,call=run.id+':'+run.data.calls;
+  if(run.data.session!==t.data.activeSession||run.data.durable?.format!=='pi-durable-1.2.0'||run.data.pauseReason!=='inference_attention'||
+     !retry||retry.nextRetryAt!==pause.nextRetryAt||retry.attempt!==pause.attempt||failure?.call!==call||failure.toolDispatches!==0||
+     !db.prepare("SELECT 1 FROM records WHERE kind='usage' AND id=? AND parent=? AND state='known'").get('usage:'+task+':'+call,task))return;
+  const catalog=db.prepare("SELECT seq,at,data,refs FROM events WHERE subject=? AND type='catalog_retry_scheduled' AND at>=? AND at<=? ORDER BY seq DESC LIMIT 1").get(task,pause.at,incident.data.at);
+  if(!catalog||resolveJson(db,catalog).resource!==t.data.resource||!hasSettledModelError(dirname(location),run.id))return;
+  return {review:base.review,task,run:run.id,batch:batch.id,catalog};
+}
+
 /** Host incident (no task) such as `unexpected_error` recorded by a processor
  * or reader: the task repair above cannot select it. Read-only plan; the
  * review binds the incident and every other active incident of the unit. */
@@ -104,6 +132,7 @@ export function incidentReleasePlan(db:DatabaseSync,incident:string) {
         if(task.data.role==='report'&&!task.data.activeSession&&!started&&batch?.data.task===task.id&&!batch.data.reply&&retry)
           admission={task:rawTask,batch:rawBatch,retry};
       }
+      if(!admission&&!others.length)admission=resumableCatalogReport(db,row);
     }
     if(!admission)blockers.push('release_task_incident');
   }

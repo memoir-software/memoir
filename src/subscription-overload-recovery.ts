@@ -7,22 +7,7 @@ import {resolveJson,storedRow} from './content.ts';
 import {digest,fail} from './store.ts';
 import {subscriptionAuthOverload} from './provider-retry.ts';
 import {operationalHolds} from './operational-holds.ts';
-import {durableFile} from './durable-files.ts';
-
-/** Verify the original Pi session is settled at the failed generation. Only
- * the selected native unit supplies the path; a runner's old path is provenance. */
-function resumable(directory:string,run:string){
-  const file=durableFile(join(directory,'durable'),run);
-  if(!existsSync(file))return false;
-  const db=new DatabaseSync(file,{readOnly:true});
-  try{
-    const last=db.prepare("SELECT status,request_id,json_extract(record,'$.reason') reason FROM submissions ORDER BY id DESC LIMIT 1").get();
-    const request=last?.request_id&&JSON.parse(String(last.request_id));
-    return typeof request==='string'&&request.startsWith(run+':')&&last?.status==='unanswered'&&last.reason==='model_error'&&
-      !db.prepare("SELECT 1 FROM tasks WHERE status!='terminal' LIMIT 1").get()&&
-      !db.prepare("SELECT 1 FROM submissions WHERE status IN ('queued','placed') LIMIT 1").get();
-  }finally{db.close();}
-}
+import {hasSettledModelError} from './durable-files.ts';
 
 export function overloadRetryPlan(db:DatabaseSync,directory:string,incident:string){
   const record=(kind:string,id:string)=>{const raw=db.prepare('SELECT * FROM records WHERE kind=? AND id=?').get(kind,id);return raw&&storedRow(db,raw);};
@@ -48,7 +33,7 @@ export function overloadRetryPlan(db:DatabaseSync,directory:string,incident:stri
      usage.data.allocation?.basis!=='failed-subscription-zero-v1')blockers.push('overload_retry_attempt');
   if(operationalHolds(db).length||existsSync(join(directory,EMERGENCY_HALT_FILE))||
      db.prepare("SELECT 1 FROM records WHERE kind='incident' AND state='active' AND id<>? LIMIT 1").get(incident))blockers.push('overload_retry_other_hold');
-  if(!blockers.length&&!resumable(directory,run!.id))blockers.push('overload_retry_conversation');
+  if(!blockers.length&&!hasSettledModelError(directory,run!.id))blockers.push('overload_retry_conversation');
   const review=digest(JSON.stringify({base:base.review,i,events,usage,blockers}));
   return {incident,task,run:i.data.run as string,call,batch:batch?.id,review,eligible:!blockers.length,blockers};
 }

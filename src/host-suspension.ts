@@ -78,9 +78,9 @@ export class HostSuspension {
   /** The same since a recorded wall-clock time, given the wall clock's present
    * reading: the difference between the two clocks now is taken out, so a wall
    * clock that was corrected since the process began costs no credit. */
-  suspendedSince(wallFrom:number,wallNow:number):number {
-    const now=this.now();
-    return this.suspendedMs(wallFrom-(wallNow-now),now);
+  suspendedSince(wallFrom:number,wallNow:number,wallTo=wallNow):number {
+    const offset=wallNow-this.now();
+    return this.suspendedMs(wallFrom-offset,wallTo-offset);
   }
   /** When the settle period after the last suspension ends, on this monitor's
    * clock, or null once the process has run that long. */
