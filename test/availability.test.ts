@@ -10,6 +10,7 @@ import {memoirAvailability,availabilityIncidents,availabilityMemoir,recordAvaila
 import {releasedStorage} from './released-storage.ts';
 import {incidentReleasePlan} from '../src/repair-state.ts';
 import {accountMonitor} from '../src/account-monitor.ts';
+import {HostSuspension} from '../src/host-suspension.ts';
 import {runConfiguredWorker} from '../src/configured-runner.ts';
 import {ConnectionError,CatalogUnavailable} from '../src/connection-error.ts';
 import {parseRuntimeConfig} from '../src/runtime-config.ts';
@@ -230,4 +231,31 @@ test('failed native incident storage leaves a persistent cross-process stop',t=>
   const next=openUnitEngine(dirname(path));attachFixtureResources(next,next.databasePath+'.host.sqlite');try{assert.equal(memoirAvailability(next.store,m.memoir)?.state,'unavailable');}finally{next.close();}
 
  }finally{e.close();}
+});
+
+test('unanswered catalog probes on maintenance wakes retain the awake outage budget',async()=>{
+ let now=Date.parse('2026-01-01T00:00:00Z');
+ const monitor=new HostSuspension({now:()=>now,tickMs:0});
+ const f=setup(()=>new Date(now).toISOString()),e=f.e;
+ try{
+  const task=fixtureScribe(e,f.m.memoir,{assignment:'Fictional report.'}).task;
+  let status:number|null=null;
+  const connections=new Map([['fictional',{resolve:async()=>{throw new CatalogUnavailable(status);}}]]);
+  const run=()=>runConfiguredWorker(e,task,config,connections,{maxCalls:1,charge:()=>0,contextCeiling:32000,suspension:monitor,durable:{storageDir:dirname(f.path),lostRequestCharge:1}});
+  const awake=(ms:number)=>{while(ms>0){const step=Math.min(ms,5000);now+=step;ms-=step;monitor.check();}};
+  const budget=()=>e.resource('simulation')!.data.providerRetry.catalogWaitMs;
+  await assert.rejects(run(),code('resource_pause'));
+  awake(30000);await assert.rejects(run(),code('resource_pause'));assert.equal(budget(),30000);
+  for(let i=0;i<24;i++){
+   awake(10000);now+=16*60000;monitor.check();awake(15000);
+   await assert.rejects(run(),code('resource_pause'));
+   assert.equal(budget(),30000);
+  }
+  // An actual HTTP response counts the awake part of the scheduled wait.
+  status=503;awake(60000);now+=16*60000;monitor.check();awake(15000);
+  await assert.rejects(run(),code('resource_pause'));assert.equal(budget(),90000);
+  status=null;
+  while(budget()<1500000){awake(300000);await assert.rejects(run(),code('resource_pause'));}
+  awake(300000);await assert.rejects(run(),code('processing_paused'));
+ }finally{monitor.stop();e.close();}
 });

@@ -56,11 +56,37 @@ catalog. Preview admits this case only for the original pending batch and task
 with a recorded catalog retry and no sessions, runners, charges or child tasks.
 Stop the unit's processor first. Apply checks current ownership and the review,
 preserves the pending assignment, and clears only the selected incident.
+A report already waiting for an automatic model retry can also exhaust the
+catalog budget while resolving the model for its next call. For this case,
+review the original pending batch and runner, verify the same configured
+model is available, then use the incident release commands above. The preview
+checks the existing automatic retry, settled failed submission, charge and
+catalog retry evidence. Apply preserves the session and its retry schedule.
 It resolves only that incident, keeps the evidence on it and starts no work.
 There is still no general emergency-stop-clearance command. Preserve the selected causes, affected work, operator findings and any
 emergency marker for separately reviewed engineering recovery; do not remove a
 hold or edit state to make startup pass. Fixing a provider setting alone does not
 settle a faulted task or establish that an earlier effect failed.
+
+## Retry a report held by an overloaded authentication service
+
+A subscription provider can return HTTP 401 when its own authentication service
+answered 503 with `Too many concurrent requests`. New workers put that exact
+response through bounded overload recovery. An older release may have left an
+intact ordinary report held for administrator review. Check the configured
+subscription route, stop launches, verify cessation, and preserve the unit,
+host state and durable conversation before applying recovery. From the
+reviewed checkout, with the same unit and an operator-chosen unique key:
+
+```sh
+node src/local-recovery.ts overload-retry-preview --unit UNIT_DIR INCIDENT
+node src/local-recovery.ts overload-retry-apply --unit UNIT_DIR INCIDENT REVIEW EVIDENCE KEY --processes-stopped --effects-reviewed --cause-repaired
+```
+
+Apply checks the original pending report, session, failed generation, known
+zero allocation, unexecuted tools, durable submission and absence of other
+holds. It schedules one ordinary retry window on the same runner. The processor
+starts through the normal service entry point. Check progress on the original batch.
 
 ## Settle a report after an interrupted subscription stream
 

@@ -6,7 +6,7 @@ import {openUnitEngine} from '../src/unit.ts';
 import {setupUnit} from './native-helpers.ts';
 import type {Dispatcher} from '../src/dispatcher.ts';
 import {accountMonitor} from '../src/account-monitor.ts';
-import {temporaryProviderFailure,knownProviderFailure,nextProviderRetry,retryExhausted,visibleRecovery,TEMPORARY_HTTP_STATUSES,PROVIDER_RECOVERY_MS,VISIBLE_RECOVERY_ATTEMPT,VISIBLE_RECOVERY_GRACE_MS,type ProviderRetry} from '../src/provider-retry.ts';
+import {overloadSignal,temporaryProviderFailure,knownProviderFailure,nextProviderRetry,retryExhausted,visibleRecovery,TEMPORARY_HTTP_STATUSES,PROVIDER_RECOVERY_MS,VISIBLE_RECOVERY_ATTEMPT,VISIBLE_RECOVERY_GRACE_MS,type ProviderRetry} from '../src/provider-retry.ts';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -490,4 +490,17 @@ test('model calls, catalog reads and token refresh classify every status and dia
    assert.equal(refresh,temporaryStatuses.includes(status),`refresh ${status} ${body}`);
   }
  }
+});
+
+test('the identity service concurrency limit uses bounded shared backoff; ordinary access failures still hold',()=>{
+ const facts:AttemptFact[]=[{type:'subscription_route'},{type:'transport_invoked'},{type:'http_response',status:401}];
+ const envelope={type:'authentication_error',code:null,param:null,message:'authentication failed (status=503): '+JSON.stringify({error:'Too many concurrent requests'})};
+ const msg={...failure(),errorMessage:'OpenAI API error (401): '+JSON.stringify(envelope)};
+ assert.equal(temporaryProviderFailure(msg,facts),true);
+ assert.equal(overloadSignal(msg,facts),true);
+ for(const error of [{...envelope,code:'invalid_token'},{...envelope,message:'authentication failed'},
+   {...envelope,message:envelope.message.replace('503','403')},{...envelope,message:envelope.message.replace('Too many concurrent requests','Permission denied')}])
+   assert.equal(temporaryProviderFailure({...msg,errorMessage:'OpenAI API error (401): '+JSON.stringify(error)},facts),false);
+ assert.equal(temporaryProviderFailure(msg,facts.slice(1)),false);
+ assert.equal(temporaryProviderFailure(msg,[...facts,{type:'http_response',status:403}]),false);
 });

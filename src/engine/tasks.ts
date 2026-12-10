@@ -10,6 +10,7 @@ import {mayInspectBatch,reportWorkView,reportTaskStatus} from '../report-evidenc
 import {nextDatedReview,type DatedReview} from '../dated-reviews.ts';
 import {admissionRefusal} from '../context.ts';
 import {failurePlan,requireRunnerCessation} from '../failure-state.ts';
+import {overloadRetryPlan} from '../subscription-overload-recovery.ts';
 import {streamFaultPlan} from '../stream-fault-recovery.ts';
 import {emergencyHalted} from '../availability.ts';
 import {taskStopPlan} from '../task-stop-state.ts';
@@ -20,7 +21,7 @@ import {Store,row,id,fail,SeriousAlarmError,type SeriousAlarmHold,type RecordRow
 import {proseLength,type Page} from '../pages.ts';
 import {type Engine,type Context,type Task,type Launch,type EditorCycle,internal,terminal,nonempty,requireExecutableRole} from './core.ts';
 import type {Batch} from './batches.ts';
-import {pauseHolds} from '../provider-retry.ts';
+import {pauseHolds,nextProviderRetry} from '../provider-retry.ts';
 import {waitLimits} from '../batch-wait.ts';
 import {batchProgress,handlingStatus} from '../batch-progress.ts';
 import {changedParagraphsLimit} from '../paragraph-diff.ts';
@@ -629,6 +630,23 @@ export class Tasks {
       }
       this.core.event(t.memoir,'host','private',task,'cessation',{record,deliberate:true,completion:null,answered});
       return {record,task,status:'stopped',completion:null,answered,effectsRetained:true,relaunched:false,incidentsCleared:false,protectionReleased:false};
+    });
+  }
+  retrySubscriptionOverload(directory:string,incident:string,review:string,evidence:string,key:string){
+    nonempty(evidence);nonempty(key);
+    if(evidence.length>4000||key.length>200)fail('recovery_reason_limit');
+    return this.store.effect('host-recovery',key,['retrySubscriptionOverload',incident,review,evidence],()=>{
+      const plan=overloadRetryPlan(this.store.db,directory,incident);
+      if(!plan.eligible)fail(plan.blockers[0]);
+      if(plan.review!==review)fail('stale_release_review');
+      const at=this.core.now(),retry={...nextProviderRetry(at),scope:'task' as const};
+      const run=this.core.record(plan.run,'runner');
+      run.data.providerRetry=retry;run.data.providerBackoff=retry;this.store.put(run);
+      this.pauseForInference(plan.task,run.id,plan.call,retry);
+      const selected=this.core.record(incident,'incident');
+      selected.state='resolved';selected.data.release={review,evidence,at};this.store.put(selected);
+      this.core.event(selected.memoir,'host','private',plan.task,'overload_retry_scheduled',{incident,run:run.id,call:plan.call});
+      return {incident,task:plan.task,run:run.id,batch:plan.batch,nextRetryAt:retry.nextRetryAt};
     });
   }
   settleStreamFault(task:string,incident:string,review:string,evidence:string,key:string) {

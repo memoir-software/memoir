@@ -13,6 +13,11 @@ API-key route reported neither a known charge nor these facts, so no failure on
 that route retried. Raw failed responses
 remain in history; no tool result or completion is invented.
 
+The subscription Responses gateway sometimes wraps an authentication-service
+503 (`Too many concurrent requests`) inside a 401. That exact overload envelope
+uses the same bounded shared backoff as a direct 503. All other 401 responses
+retain the authentication stop described below.
+
 Explicit exhausted-quota, billing, authentication and permission errors take
 precedence over retryable status codes and remain attention-required
 (`explicitProviderDiagnosis`, shared with catalog reads).
@@ -35,7 +40,7 @@ on November 30, 2026: a request that got no answer is retried on the
 usual schedule within the thirty-minute window below, the memoir pauses only
 when that window ends, and a recovery that lasts is shown to people
 ([Human monitor contract](#human-monitor-contract)). An answer Memoir does not
-understand still stops at once, as described below. An HTTP 401 or 403 and an
+understand still stops at once, as described below. A credential rejection (401 or 403) and an
 explicit diagnosis above still win, and an error that reached no `fetch`
 leaves no such fact, whatever its text says. An OpenAI Responses error with the pinned adapter's
 exact “stream ended before a terminal response event” diagnostic also qualifies
@@ -120,7 +125,7 @@ that got no answer in that time be resent once more than it otherwise would.
   fact makes the failure temporary whatever its shape, provided the provider
   said nothing: no HTTP response with a status other than 200, and no terminal
   stream event. What the provider did answer is classified as on an awake
-  host, and an HTTP 401 or 403 or an explicit quota, billing, identity,
+  host, and a credential rejection or an explicit quota, billing, identity,
   permission or model diagnosis always wins. The independent proofs are
   unchanged: a known charge and no dispatched tool are still required before
   any retry, and the retry resends the same input. A request that fails again
@@ -166,8 +171,12 @@ do not establish macOS sleep and wake, which remains installation acceptance.
 Authenticated read-only catalog GET failures use the shared resource delay before
 creating a runner, session or usage record. This pre-run lookup has a thirty-minute
 budget of scheduled waits, including provider-requested delays. Each probe counts
-time up to its scheduled deadline. Extra time spent asleep or waiting for the
-processor to run does not consume the budget. The stored total survives restart.
+awake time up to its scheduled deadline. If the probe receives no HTTP response
+and the running processor observed sleep since its previous failure, the whole
+interrupted wait is excluded. Brief maintenance wakes can lose connectivity
+without demonstrating a continuous provider outage. Earlier counted waits are
+retained, and retries keep their normal backoff. A temporary HTTP response
+counts the awake portion of the wait. Time after the deadline adds nothing. The stored total survives restart.
 An older retry record without that total contributes its elapsed time at transition.
 An awake processor that probes on schedule still pauses after thirty minutes. Concurrent catalog reads for the same
 canonical credential directory share one active GET; completed results are not
