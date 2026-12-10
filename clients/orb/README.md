@@ -26,6 +26,26 @@ When a snapshot has reading sessions, **Watch your memory at work** plays them. 
 
 Private snapshots include up to 50 recent dated sessions for each configured account’s home memoir. First deliveries determine the order in which a session grows where retained. With only delivery membership, it expands by depth. When the server supplies only undated sessions, the line uses numbered positions. A snapshot without sessions has no usage button. Browsing creates no AI reading credit.
 
+## Share the shape of your memoir
+
+```sh
+node clients/orb/orb.mjs --share --connection /private/connection.json --out my-memoir.mp4
+```
+
+This saves a short video of your memoir as a turning tree of lights, ready to post. It is private by default: the file holds only the shape. Each page becomes a numbered light, placed by where it sits in the tree. The file keeps the tree itself, the other links between pages and which pages changed in the past week. It never holds titles, page names or IDs, text, sources, dates, the memoir's name or the time you made it. The video shows the number of pages and links and a small memoir.page mark. Try it first with `--demo` in place of `--connection FILE`.
+
+The name you give `--out` chooses what you get:
+
+- `.mp4`, `.webm` or `.gif`: a video, 12 seconds by default. Change it with `--seconds N`.
+- `.png`: one still image of the full tree.
+- `.html`: one page that opens offline in any browser and keeps turning. Drag to turn it. Its **Save image** and **Save video** buttons record what you see.
+
+Videos and images are drawn by Google Chrome, Chromium or Microsoft Edge running quietly on your computer. Videos and GIFs also need [ffmpeg](https://ffmpeg.org). If either is somewhere unusual, point to it with `--browser PATH` or `--ffmpeg PATH`. The HTML needs neither. `--size 1920x1080` changes the frame, which is square (1080x1080) by default.
+
+A share uses one memoir: the home memoir of the first account in the connection file, or of the account you name with `--account NAME`. `--personal FILE` or `--shared FILE` also works.
+
+Add **`--growth`** to watch the memoir grow from its index, page by page, in the order the pages were first written (15 seconds by default). The order comes from how the server lists pages, so treat it as approximate. Please look at the result before you post it.
+
 ### Open from a macOS menu
 
 ```sh
