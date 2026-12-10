@@ -38,7 +38,7 @@ import {paragraphChanges,paragraphCounts,changedParagraphsLimit,requestedParagra
 import {Store,row,id,digest,fail,MemoirError,PublishedIntegrityError,type RecordRow} from '../store.ts';
 import {resolveHandle,handleFor} from '../handles.ts';
 import {storeSnapshot} from '../review-snapshots.ts';
-import {NEW_PAGE_LIMIT,NEW_PAGE_RULE,STAGE_PAGE_UNAVAILABLE} from '../refusals.ts';
+import {NEW_PAGE_LIMIT,NEW_PAGE_RULE,CITED_MORE_SAVED,CITED_MORE_SAVED_RETIRING,CITED_MORE_RULE,CITED_MORE_DUPLICATE,CITED_MORE_SHOWN,STAGE_PAGE_UNAVAILABLE} from '../refusals.ts';
 import {parsePage,validateNarrative,narrativeOpening,NARRATIVE_MINIMUM,pageName,renderPage,applyPassageEdits,stripDefinitions,citations,storedCitations,deliveredCitations,proseLength,contentRevision,sameText,refreshLinkNames,linkPassages,type Page} from '../pages.ts';
 import {Contexts} from './contexts.ts';
 import {Branch,PageGraph} from './page-graph.ts';
@@ -1745,8 +1745,15 @@ export class Engine {
     const linkedFrom=old?[]:[...graph.values()].filter(q=>q.id!==pid&&q.memoir===s.memoir&&q.links.some(l=>l.target===pid)).map(q=>({page:q.id,title:q.title,canonical:q.links.some(l=>l.target===pid&&!l.door)}));
     // Warn at the save, not first at review, that a new page is too large.
     const sizeWarning=!this.store.get(pid)&&size.proseCharacters>NEW_PAGE_LIMIT?{sizeWarning:{error:'new_page_size',message:`${NEW_PAGE_RULE} Review refuses this draft as saved.`}}:{};
-    return {page:pid,revision:p.revision,status:'draft',...size,...sizeWarning,datedTags:datedTags(p.body).tags,...(linksNormalized.length?{linksNormalized}:{}),...(reparented.length?{reparented}:{}),...(placementWarnings.length?{placementWarnings}:{}),...linkWarning,
-      ...(!old?{title:p.title,name:p.name,...(linkedFrom.length?{linkedFrom}:{}),...(linkedFrom.some(l=>l.canonical)?{}:{next:'Add a canonical link from its parent before publication, with a readable title and reason to visit.'})}:{})};
+    // A new page's first save needs no edit preparation (no old above). Every
+    // later save of this draft and its review do, where editorial rules exist
+    // (companions.require), and that preparation binds the page's proposed
+    // path, its parent link included.
+    const linked=linkedFrom.some(l=>l.canonical);
+    const next=[...(linked?[]:['Add a canonical link from its parent before publication, with a readable title and reason to visit.']),
+      ...(!this.companions.enabled(s)?[]:[`${linked?'Call':'Then call'} edit_prepare for this page: saving this draft again and its review both need it in this context${linked?'':', and one made before the parent link is drafted no longer counts'}.`])].join(' ');
+    return {page:pid,revision:p.revision,status:'draft',...size,...sizeWarning,datedTags:datedTags(p.body).tags,...(linksNormalized.length?{linksNormalized}:{}),...(reparented.length?{reparented}:{}),...(placementWarnings.length?{placementWarnings}:{}),...linkWarning,...this.citedMoreOftenNotice(s,graph),
+      ...(!old?{title:p.title,name:p.name,...(linkedFrom.length?{linkedFrom}:{}),...(next?{next}:{})}:{})};
   }
   /** Every page operation retains the same task-owned draft, published base
    * and context-local draft receipt. Ordinary writes keep published read credit. */
@@ -1871,6 +1878,39 @@ export class Engine {
   private canonicalParentError(page:Page,parents:Page[],memoir?:string):never {
     fail('canonical_parent',JSON.stringify(this.canonicalParentDetail(page,parents,memoir)));
   }
+  /** The pages staged for retirement, as published. */
+  private stagedRetirements(s:RecordRow<Context>) {return this.store.list('retire-draft',{actor:this.draftOwner(s),state:'active'}).map(d=>this.page(d.parent));}
+  /** The pages a publication review compares: the writer's active drafts as
+   * its branch holds them, and the published pages they replace with the
+   * pages staged for retirement. Gathered here only, for the review and for
+   * what a save reports of it. */
+  private candidatePages(s:RecordRow<Context>,graph:Map<string,Page>=this.graph(s),retired=this.stagedRetirements(s)) {
+    const drafts=this.store.list<Page>('draft',{actor:this.draftOwner(s),state:'active'});
+    return {drafts,candidate:drafts.map(d=>graph.get(d.parent)!),
+      oldPages:[...drafts.flatMap(d=>{const p=this.store.get<Page>(d.parent);return p?[p.data]:[];}),...retired]};
+  }
+  /** The sources the writer's current drafts cite more often than the
+   * published pages they replace, each with the passages that add a citation
+   * (addedCitations counts every marker, so one more on one page is a gain).
+   * The one computation behind commit_evidence at review and citedMoreOften
+   * at a save. A malformed page refuses here as citations() does. */
+  private citedMoreOften(s:RecordRow<Context>,pages:Pick<ReturnType<Engine['candidatePages']>,'candidate'|'oldPages'>=this.candidatePages(s)) {
+    return addedCitations(pages.oldPages,pages.candidate);
+  }
+  /** What a save or a draft revert says of that list: a fact about all
+   * the writer's current drafts, so the latest result is the current answer,
+   * and absent when no source gained. It never refuses: where the review
+   * would refuse the gathering or the count for another reason (a retired
+   * page, a malformed published footnote), that refusal stays the review's.
+   * Only a writer that can stage a retirement (retirePage asks the same of
+   * it) is told that staging one ends the listing of a moved citation. */
+  private citedMoreOftenNotice(s:RecordRow<Context>,graph?:Map<string,Page>):{citedMoreOften?:{sources:string[];more?:number;message:string}} {
+    let sources:string[];
+    try{sources=this.citedMoreOften(s,this.candidatePages(s,graph)).map(a=>a.source);}catch(error){if(error instanceof MemoirError)return {};throw error;}
+    if(!sources.length)return {};
+    return {citedMoreOften:{sources:sources.slice(0,CITED_MORE_SHOWN),...(sources.length>CITED_MORE_SHOWN?{more:sources.length-CITED_MORE_SHOWN}:{}),
+      message:this.structuralWriter(s)?CITED_MORE_SAVED_RETIRING:CITED_MORE_SAVED}};
+  }
   /** Review's placement refusals, reported when a draft is saved (#128): a
    * page with several canonical parents, a published page of this memoir
    * the drafts leave unplaced, and preparation loops through this memoir's
@@ -1908,6 +1948,8 @@ export class Engine {
   private unplacedDetail(p:Page) {
     return {error:'unplaced_page',page:{id:p.id,title:p.title,name:p.name},memoir:this.memoirLabel(p.memoir,p.memoir),index:this.pageSpelling(p.memoir,this.memoir(p.memoir).data.index),canonicalLink:`[[${p.name}]]`,expectedCanonicalParents:1,actualCanonicalParents:0,help:{operation:'read',arguments:{page:'sys_publish'}}};
   }
+  revertDraft(token:string,page:string,key:string,document:'editorial-rules'):ReturnType<Companions['revert']>;
+  revertDraft(token:string,page:string,key:string,document?:'page'):{page:string;status:string}&ReturnType<Engine['citedMoreOftenNotice']>;
   revertDraft(token:string,page:string,key:string,document:DocumentKind='page') {
     const s=this.session(token);this.writable(s);page=this.writeTarget(s,page);
     if(document==='editorial-rules')return this.store.effect(s.id,key,['revertDraft',page,document],()=>this.companions.revert(s,page));
@@ -1918,7 +1960,9 @@ export class Engine {
       if(draft?.state!=='active'||draft!==retirement&&draft.kind!=='draft')fail('unavailable',{page,reverted:false,...(own?.kind==='draft'?{draftState:own.state}:{}),
         message:own?.kind==='draft'?`Nothing was reverted: this task's draft of that page is already ${own.state}.`:
           'Nothing was reverted: this task holds no draft for that page. Name the page as draft_write or a review candidate returned it.'});
-      draft.state='reverted';this.store.put(draft);this.event(s.memoir,s.actor,'memoir',s.data.task!,'draft_reverted',{page,revision:draft.data.revision});return {page,status:'reverted'};
+      draft.state='reverted';this.store.put(draft);this.event(s.memoir,s.actor,'memoir',s.data.task!,'draft_reverted',{page,revision:draft.data.revision});
+      // Reverting a draft that had dropped citations can bring a gain back.
+      return {page,status:'reverted',...this.citedMoreOftenNotice(s)};
     });
   }
   renamePage(token:string,page:string,title:string,key:string) {
@@ -2454,8 +2498,7 @@ export class Engine {
       const editorialDependencies=this.editorialDependencies(s);
       this.requireForeignValidation(s);
       const rebased=this.structuralWriter(s)?[]:this.rebaseDrafts(s);
-      const retirements=this.store.list('retire-draft',{actor:this.draftOwner(s),state:'active'});
-      const retired=retirements.map(d=>this.page(d.parent));
+      const retired=this.stagedRetirements(s);
       for(const p of retired)this.requireProtection(s,p.id);
       const graph=this.graph(s);
       const draftedPages=new Set(this.store.list<Page>('draft',{actor:this.draftOwner(s),state:'active'}).map(d=>d.parent));
@@ -2489,7 +2532,8 @@ export class Engine {
           }
         }
       }
-      const ds=this.store.list<Page>('draft',{actor:this.draftOwner(s),state:'active'});
+      // Gathered here, after the loop above held the drafts this candidate induces.
+      const pages=this.candidatePages(s,graph,retired),{drafts:ds,candidate,oldPages}=pages;
       // Name every draft whose published base changed in the first refusal
       // that meets one, read_before_write included (#463).
       const reconcile=this.structuralWriter(s)?[]:this.draftsToReconcile(s),staleBases=reconcile.length?{draftsToReconcile:reconcile}:{};
@@ -2518,16 +2562,25 @@ export class Engine {
       for(const [index,source] of sources.entries()){this.requireLocalSource(s,source,{reviewCreated:false,field:'sources',index});
         if(s.data.role==='report'&&this.draftOwner(s)!==s.id&&!this.store.get(`${s.id}:source:${source}`)&&!passages.some(p=>p.source===source))fail('source_unread',JSON.stringify({error:'source_unread',source,message:'Read the supporting source, or its relevant passages with source_locate/source_passage and include their receipts in evidencePassages, in this context before reviewing continued work.'}));
       }
-      const candidate=ds.map(d=>graph.get(d.parent)!);
-      const oldPages=[...ds.flatMap(d=>{const p=this.store.get<Page>(d.parent);return p?[p.data]:[];}),...retired];
       // A source cited more often than before needs its source among the
       // evidence; moving or rewording cited text does not (#127, D-527).
-      const unsupported=addedCitations(oldPages,candidate).filter(a=>!sources.includes(a.source));
-      if(unsupported.length){const missing=unsupported.map(a=>a.source),[first]=unsupported[0].passages;fail('commit_evidence',JSON.stringify({
+      // Every save has already reported the same list (citedMoreOftenNotice).
+      const unsupported=this.citedMoreOften(s,pages).filter(a=>!sources.includes(a.source));
+      if(unsupported.length){const missing=unsupported.map(a=>a.source),[first]=unsupported[0].passages,one=missing.length===1;
+        // Only a scribe's context holds whole-source read credit (sourceRead);
+        // an editor has none to consult and keeps the general step. A scribe
+        // is sent to read only what this context has not read.
+        const unread=s.data.role==='report'?missing.filter(source=>!this.store.get(`${s.id}:source:${source}`)):missing;
+        // next for the review carries only sources: the writer keeps its
+        // summary, explanation and evidencePassages, as the step says.
+        const step=!unread.length?`This context has read ${one?'it':'them all'}: call publication_review again, changing only sources to the list in next.`:
+          unread.length<missing.length?'Read each one this context has not read (next names the first), then call publication_review again with all evidence supporting the cited text.':
+          'Read each, then call publication_review again with all evidence supporting the cited text.';
+        fail('commit_evidence',JSON.stringify({
         error:'commit_evidence',reviewCreated:false,page:first.page,reference:first.references[0],source:missing[0],missing,
         passages:unsupported.flatMap(a=>a.passages.map(p=>({source:a.source,...p}))),
-        message:`No publication review was created. The proposed pages cite ${missing.length===1?'a retained source':`${missing.length} retained sources`} more often than before, but sources omits ${missing.length===1?'it':'them'} (missing lists all of them). Read each, then call publication_review again with all evidence supporting the cited text. Only a successful review returns a token for publication_commit.`,
-        next:{operation:'source_read',arguments:{source:missing[0]}},help:'sys_publish'
+        message:`No publication review was created. The proposed pages cite ${one?'a retained source':`${missing.length} retained sources`} more often than before, but sources omits ${one?'it':'them'} (missing lists ${one?'it':'them'}). ${CITED_MORE_RULE} ${CITED_MORE_DUPLICATE} ${step} Only a successful review returns a token for publication_commit.`,
+        next:unread.length?{operation:'source_read',arguments:{source:unread[0]}}:{operation:'publication_review',arguments:{sources:[...sources,...missing]}},help:'sys_publish'
       }));}
       const token=id('review');
       const warnings=citationRemovals(oldPages,candidate,token);
