@@ -582,10 +582,23 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
   const memoirName=e.memoirLabel(t.memoir,t.memoir);
   const systemPrompt=JSON.stringify({role,...(role==='editor'?{managedMemoir:memoirName}:role==='reviewer'?{reviewMemoir:memoirName}:{writableMemoir:memoirName}),requiredSystemEntry:admitted.entry,
     toolUse:'Call at most one Memoir tool per response, including preparation reads. Wait for its result before choosing the next call.'});
+  const shown=(value:unknown)=>presentResult(e.store,value,readerNames(e,admitted.token),true);
+  // A second round reuses the same task and conversation. An earlier finish
+  // can be its latest tool receipt even while a different stage needs review.
+  const currentReview=()=>{
+    if(role!=='reviewer')return {};
+    const stage=e.store.get(e.store.get<Task>(task)!.data.stage??'');
+    if(!stage?.data.previousReview)return {};
+    const verdict=e.store.get(`verdict:${task}:${stage.id}`);
+    return {stage:stage.id,previousReview:stage.data.previousReview,reviewRound:stage.data.reviewRound,
+      operation:verdict?'task_finish':'review_stage',
+      message:verdict?'The verdict for this stage is recorded. Finish this round.':
+        'This same reviewer task now has a new stage. Earlier verdicts and finishes apply to the previous stage. Open review_stage and judge the current stage.'};
+  };
   /** The reminder names the task lifecycle page when this context lacks it. */
   const reminder=()=>{
     const requiredReads=instructionReads(e,admitted.token,eventReading(instructions,'unfinished_task_reminder'));
-    return JSON.stringify({...unfinishedReminder(task),...(requiredReads.length?{requiredReads}:{})});
+    return JSON.stringify(shown({...unfinishedReminder(task),...currentReview(),...(requiredReads.length?{requiredReads}:{})}));
   };
   const Memoir=defineExtension({name:'memoir-worker',
     tools:tools.map(durableTool),
@@ -614,7 +627,10 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
         // One reminder when the model stops without a tool call; a second stop
         // ends the run and the host raises the alarm.
         if(e.tasks.status(task).state!=='running'||pauseAfterTurn())return undefined;
-        const reminded=(await root!.context(ctx)).messages.some(m=>eventOf(m)?.event==='unfinished_task_reminder');
+        const stage=shown(currentReview()).stage;
+        const reminded=(await root!.context(ctx)).messages.some(m=>{
+          const notice=eventOf(m);return notice?.event==='unfinished_task_reminder'&&notice.stage===stage;
+        });
         return reminded?undefined:{continue:reminder()};
       }
     })]});
@@ -729,13 +745,12 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
       return {lastOperation:{tool:call.name,call:call.id,applied:committed(call.id)||(result?!result.isError:'unknown')}};
     };
     // Every input names its task and records as the session's tools do.
-    const shown=(value:unknown)=>presentResult(e.store,value,readerNames(e,admitted.token),true);
-    const processingResumed=(messages:readonly Message[])=>shown({event:'processing_resumed',task,session:admitted.session,...lastOperation(messages)});
+    const processingResumed=(messages:readonly Message[])=>shown({event:'processing_resumed',task,session:admitted.session,...lastOperation(messages),...currentReview()});
     // What a resumed session hears first, by why it stopped.
     const resumed=()=>{
       const r=e.store.get(run)!,failure=r.data.inferenceFailure;
-      return prior?.state==='waiting_revision'?shown({event:e.store.get(e.store.get<Task>(task)!.data.stage??'')?.data.dependencyDelta?'dependency_delta':'review_revision_available',task,operation:'review_stage'})
-        :failure?shown({event:'inference_continuation',task,session:admitted.session,failedCall:failure.call,outcome:failure.notDispatched?'not_dispatched':'generation_failed',toolsDispatched:false,
+      return prior?.state==='waiting_revision'?shown({event:e.store.get(e.store.get<Task>(task)!.data.stage??'')?.data.dependencyDelta?'dependency_delta':'review_revision_available',task,operation:'review_stage',...currentReview()})
+        :failure?shown({event:'inference_continuation',task,session:admitted.session,failedCall:failure.call,outcome:failure.notDispatched?'not_dispatched':'generation_failed',toolsDispatched:false,...currentReview(),
           continuation:'Continue this same task from the prior complete input. The failed assistant proposal executed no tools. Earlier delivered results and effects remain; raw failure evidence is retained in task history.'})
         :processingResumed(transcript);
     };
@@ -746,7 +761,9 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
     const transcript=memoirView((await root.context(context)).messages);
     const started=transcript.some(m=>m.role==='user');
     const releaseFingerprint=String(e.store.get('system')!.data.fingerprint);
-    const inputKey=`${started?'refresh':'start'}:${releaseFingerprint}:${prior?.state??'new'}`;
+    const review=currentReview();
+    const stageKey=started&&review.stage?`:${review.stage}:${review.operation}`:'';
+    const inputKey=`${started?'refresh':'start'}:${releaseFingerprint}:${prior?.state??'new'}${stageKey}`;
     // A composed input is replayed until it reaches the transcript, so a crash
     // cannot lose credited teaching; a later resume of the same kind composes
     // its own, keyed by the transcript it follows (#357).
@@ -812,7 +829,7 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
       if(!unanswered&&transcript.at(-1)?.role==='toolResult'&&boundaries<2){
         if(pauseAfterTurn()){state='paused';reason=pausedAfterTurn;break;}
         const verdict=(transcript.at(-1) as {toolName?:string}).toolName==='review_verdict';
-        next=await root.submit({type:'input',content:JSON.stringify(verdict?shown({event:'review_revision_available',task,operation:'review_stage'}):processingResumed(transcript)),
+        next=await root.submit({type:'input',content:JSON.stringify(verdict?shown({event:'review_revision_available',task,operation:'review_stage',...currentReview()}):processingResumed(transcript)),
           requestId:`${run}:boundary:${e.store.get(run)!.data.resumes??0}:${boundaries++}`},context);
         continue;
       }
