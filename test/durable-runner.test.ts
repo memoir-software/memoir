@@ -445,7 +445,7 @@ for(const committed of [true,false])test(`processing_resumed reports whether a p
   const {e,m,dir}=setup();try{
     const t=fixtureScribe(e,m.memoir,{assignment:'Record the fictional fog at Harrow Point.'},'worker');
     const drain=()=>{const b=e.store.get(`budget:${m.memoir}`)!;b.data.balance=0;e.store.put(b);};
-    let resumedWith:any;const index=e.store.get(m.memoir)!.data.index;
+    let resumedWith:any,afterPause:any,remindedWith:any;const index=e.store.get(m.memoir)!.data.index;
     const {stream}=scripted([call('read',{page:'sys_index'}),call('read',{page:'sys_report'}),call('read',{page:'index'}),
       call('edit_prepare',{page:'index'}),call('draft_write',{page:'index',markdown:markdown('Index',workshopContext)}),
       c=>{resumedWith=JSON.parse(c.messages.at(-1).content);return null;}]);
@@ -482,7 +482,7 @@ test('processing_resumed names changed preparation without loading any page',asy
     const shipping=seed('Shipping','Shipping uses the labelled crates.',labels);
     const t=fixtureScribe(e,m.memoir,{assignment:'Record the fictional crate count.',required:[shipping]},'worker');
     const drain=()=>{const b=e.store.get(`budget:${m.memoir}`)!;b.data.balance=0;e.store.put(b);};
-    let resumedWith:any;
+    let resumedWith:any,afterPause:any,remindedWith:any;
     const {stream,seen}=scripted([call('read',{page:'sys_index'}),c=>{resumedWith=JSON.parse(c.messages.at(-1).content);return null;}]);
     const o=options(dir,stream,{contextCeiling:32000,afterOperation:name=>{if(name==='read')drain();}});
     // Delivered pages as the worker reads them, by name.
@@ -565,12 +565,16 @@ for(const revise of [true,false])test(`a reviewer resumes its same session for $
     const writer=e.tasks.start(task,key(),key());prepare(e,writer.token,writer.entry);for(const page of writer.required)prepare(e,writer.token,page);
     e.tasks.scratchpad(writer.token,'Preserve the observations while reviewing a clarification.',key());e.reorganizationCheck(writer.token,checks,key());e.reorganizationProtect(writer.token,[m.index],false,key());
     e.prepareEdit(writer.token,m.index);e.draft(writer.token,m.index,markdown('Index',original+'\n\nA proposed clarification.'),key());const first=e.review(writer.token,'Clarify','Review clarification.',[],key());
-    const reviewer=first.reviewers![0]!;let resumedWith:any;
+    const reviewer=first.reviewers![0]!;let resumedWith:any,afterPause:any,remindedWith:any;
     const stageReview=(c:any)=>JSON.parse(c.messages.findLast((m:any)=>m.role==='toolResult'&&m.toolName==='review_stage').content[0].text).review;
     const {stream,seen}=scripted([call('review_stage',{}),call('review_page',{version:'old',page:'index'}),call('review_page',{version:'proposed',page:'index'}),
       c=>({name:'review_verdict',arguments:{review:stageReview(c),approved:!revise,findings:checks}}),
       ...(!revise?[call('task_finish',{outcome:'success',completion:'No reader difficulty found; the proposed clarification preserves the observations.'})]:[]),
-      c=>{resumedWith=JSON.parse(c.messages.at(-1).content);return {name:'review_stage',arguments:{}};},
+      c=>{resumedWith=JSON.parse(c.messages.at(-1).content);
+        if(revise)return {name:'review_stage',arguments:{}};
+        const budget=e.store.get(`budget:${m.memoir}`)!;budget.data.balance=0;e.store.put(budget);return null;},
+      ...(!revise?[(c:any)=>{afterPause=JSON.parse(c.messages.at(-1).content);return null;},
+        (c:any)=>{remindedWith=JSON.parse(c.messages.at(-1).content);return {name:'review_stage',arguments:{}};}]:[]),
       ...(revise?[call('review_page',{version:'proposed',page:'index'})]:[]),
       c=>({name:'review_verdict',arguments:{review:stageReview(c),approved:true,findings:checks}}),
       call('task_finish',{outcome:'success',completion:'No reader difficulty found; checked the second and final candidate in the same conversation.'})]);
@@ -583,13 +587,26 @@ for(const revise of [true,false])test(`a reviewer resumes its same session for $
     const session=e.tasks.status(reviewer).session;
     if(revise){e.prepareEdit(writer.token,m.index);e.draft(writer.token,m.index,markdown('Index',original+'\n\nThe clarification remains a proposal.'),key());}
     const current=e.review(writer.token,'Clarify carefully','Preserve the qualification.',[],key());assert.deepEqual(current.reviewers,[reviewer]);
+    if(!revise){
+      const paused=await runDurableWorker(e,reviewer,{...o,resumeRun:waiting.run});
+      assert.equal(paused.state,'paused');e.fund(m.memoir,100000,'Resume the recheck');
+    }
     const errors:unknown[]=[];let resumes=0;
     const supervisor=dispatcher(e,undefined,async(t,run)=>{resumes++;return runDurableWorker(e,t,{...o,resumeRun:run});},(_,error)=>errors.push(error));
     try{await supervisor.reconcile();await supervisor.idle();}finally{supervisor.dispose();}
     assert.deepEqual(errors,[]);assert.equal(resumes,1);assert.equal(resumedWith.event,revise?'review_revision_available':'dependency_delta');
+    if(!revise){
+      assert.equal(afterPause.event,'processing_resumed');assert.equal(afterPause.lastOperation.tool,'task_finish');
+      assert.equal(remindedWith.event,'unfinished_task_reminder');
+      for(const notice of [resumedWith,afterPause,remindedWith]){
+        assert.equal(notice.task,resumedWith.task);assert.equal(resolveHandle(e.store,notice.task),reviewer);
+        assert.equal(resolveHandle(e.store,notice.stage),current.token);assert.equal(resolveHandle(e.store,notice.previousReview),first.token);
+        assert.equal(notice.reviewRound,2);assert.equal(notice.operation,'review_stage');
+      }
+    }
     assert.equal(e.tasks.status(reviewer).state,'approved');assert.equal(e.tasks.status(reviewer).session??session,session);
     assert.equal(e.store.list('session',{parent:reviewer}).length,1);assert.equal(e.store.list('runner',{parent:reviewer}).length,1);
-    assert.equal(e.store.get(waiting.run)!.data.calls,8);assert.equal(e.store.list('verdict',{parent:reviewer}).length,2);
+    assert.equal(e.store.get(waiting.run)!.data.calls,revise?8:10);assert.equal(e.store.list('verdict',{parent:reviewer}).length,2);
     assert.ok(seen.flat().filter(m=>m.role==='toolResult').every(m=>!m.isError),'both rounds use valid current tools and preparation');
     const count=seen.length;
     // A third submission uses the writer's final judgment, never a third review.
