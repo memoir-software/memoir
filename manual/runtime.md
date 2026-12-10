@@ -417,6 +417,7 @@ For example, Workshop's prepared jobs still refuse after its source is fenced.
 
 Persistent Mac and Linux processors select either a private subscription
 directory or a private API-key file through the runtime configuration.
+An API-key connection may name OpenAI or Anthropic as its provider.
 The key file belongs to the processor's operating-system account and stays
 outside the service profile. The processor reads only the selected key for
 a provider request. A missing or invalid key refuses that request.

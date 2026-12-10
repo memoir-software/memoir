@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "connections": {
+    "anthropic-key": {
+      "adapter": "api-key",
+      "provider": "anthropic",
+      "credentialRef": "file:anthropic.json"
+    }
+  },
+  "workloads": {
+    "scribe": {
+      "connection": "anthropic-key",
+      "model": "claude-sonnet-5-5",
+      "thinkingLevel": "medium"
+    },
+    "editor": {
+      "connection": "anthropic-key",
+      "model": "claude-sonnet-5-5",
+      "thinkingLevel": "medium"
+    },
+    "system-test": {
+      "connection": "anthropic-key",
+      "model": "claude-haiku-5-5",
+      "thinkingLevel": "medium"
+    },
+    "reviewer": {
+      "connection": "anthropic-key",
+      "model": "claude-sonnet-5-5",
+      "thinkingLevel": "medium"
+    }
+  }
+}

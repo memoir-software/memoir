@@ -13,7 +13,9 @@ export function apiKeyConnection(models:Pick<Models,'getModel'|'streamSimple'>,p
       observe?.({type:'api_key_route'});
       if(selected.provider!==model.provider||selected.id!==model.id||selected.baseUrl!==model.baseUrl)fail('connection_model_mismatch');
       const key=await credential();if(!key?.trim())fail('credential_unavailable');
-      return models.streamSimple(model,context,{...options,apiKey:key,maxRetries:0,...observedTransport(options,observe)});
+      // Prices assume Anthropic's five-minute cache writes; never the one-hour
+      // writes that PI_CACHE_RETENTION=long would request at twice the input rate.
+      return models.streamSimple(model,context,{...options,apiKey:key,maxRetries:0,...(model.api==='anthropic-messages'?{cacheRetention:'short' as const}:{}),...observedTransport(options,observe)});
     }};
   }};
 }
