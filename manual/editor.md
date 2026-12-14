@@ -89,6 +89,12 @@ Every editor publication receives broad independent verification, including smal
 
 `editor_status` lists the task's remaining messages, reviewer results, funds and open closing steps. Changed required preparation normally blocks dependent work, but this inspection is not refused because a required page changed after the context read it, as when the task's own memory save revises the editor-memory index: it names those pages, with the first read, as the first closing step. A context that never read a required page is still refused, and hand off and finish keep the gate.
 
+An editor receives a reviewer’s findings through `task_wait` or `task_inspect`. Until publication the reviewer can still recheck changed dependencies. When the editor publishes, `reviewerResult` confirms final delivery if this session already received that review’s unchanged approval. The editor can reopen the full result with either tool.
+
+A null `reviewerResult` gives no delivery credit. Follow the closing steps for results still listed in `pendingChildResults`. For example, an editor sees approval and hands off before publication. If its successor publishes without seeing that approval, it must receive the pending result. Even when approval carries over, a short confirmation requires receipt of the approval for the new review token.
+
+*The same reviewer can return different findings after a recheck. Matching the review, findings and completion message lets the editor skip a second reading safely.*
+
 `editor_attention` supplies this task's claim. `curation_issue_read` supplies an issue, its public result and accessible report or rule references. Read every part before recording consideration with `editor_consider`. A pending issue awaits consideration even if someone has fixed the problem. Check the current path because `publishedResult` describes the report's outcome and the repair may be elsewhere. Consideration sends no message and clears no unmet size requirement.
 
 On size tasks, `editor_attention`, `editor_status`, publication and reads of the published target show `sizeTarget`. It evaluates the [size requirement](reorganization.md#local-freedom-and-meaningful-size-reduction) against published work. For example, an editor reduces an index to 3,800 characters and the closing scribe adds 500. On rereading, the editor sees 4,300 and `conditionSatisfied` remains true. `reducedIn` identifies the publication that still counts. Without that credit, the current size can change the answer before completion.

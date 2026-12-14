@@ -44,6 +44,10 @@ test('outside task inspection includes authorized working state without the inte
   await tool.call('startup',{},'owner-inspection',key());
   const status=decode(await tool.call('editor_status',{memoir:'memoir'},'owner-inspection',key())),task=status.backgroundEditor.task;
   const outside=b.list().find(t=>t.name==='task_inspect')!;
+  assert.equal(b.list().some(t=>t.name==='task_wait'),false);
+  assert.ok(workerTools(e,mgr.token,'editor').some(t=>t.name==='task_wait'));
+  // The owner also reads this page before inspecting the editor's work.
+  assert.match(e.store.get('sys_editor-inspection')!.data.body,/In an editor task, use `task_wait`/);
   assert.equal(Object.hasOwn(outside.inputSchema.properties,'full'),false,'The outside schema remains unchanged.');
   const rejected=decode(await tool.call('task_inspect',{memoir:'memoir',task,full:true},'owner-inspection',key()));
   assert.equal(rejected.error,'invalid_arguments');assert.match(rejected.message,/Unexpected argument: full/);
