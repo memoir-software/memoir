@@ -128,7 +128,7 @@ export class Editor {
   }
   attention(token:string) {
     const s=this.session(token),task=this.bound(s),cycle=this.core.record<EditorCycle>(`cycle:${task.id}`,'editor-cycle');
-    return {work:cycle.data.editorWork??null};
+    return {work:cycle.data.editorWork??null,sizeTarget:this.sizeTarget(cycle.data.editorWork)};
   }
   consider(token:string,text:string,key:string) {
     const s=this.session(token),task=this.bound(s);
@@ -148,6 +148,18 @@ export class Editor {
       return {considered:true,...(work.kind==='size'?{requiredMaximum:work.maximum,conditionSatisfied:this.sizeSatisfied(work)}:{})};
     });
   }
+  /** Show the finish check against published prose, never an uncommitted draft.
+   * Only the task's own reduction survives growth by another writer. */
+  private sizeTarget(work?:EditorWork,page?:string) {
+    if(work?.kind!=='size'||!work.page||(page!==undefined&&work.page!==page))return;
+    const target=this.store.get<Page>(work.page),publishedProse=target?.state==='active'?proseLength(target.data.body):undefined;
+    return {maximum:work.maximum,conditionSatisfied:this.sizeSatisfied(work),
+      ...(target?.state==='retired'?{retired:true}:{publishedProse}),
+      ...(work.reduced?{reducedIn:work.reduced.publication}:{}),
+      ...(work.reduced&&publishedProse!==undefined&&publishedProse>work.maximum!?
+        {note:'Your reduction still counts. Later additions alone require no further edit in this task.'}:{})};
+  }
+  publishedSize(task:string,page?:string) {return this.sizeTarget(this.store.get<EditorCycle>(`cycle:${task}`)?.data.editorWork,page);}
   private withinMaximum(work:EditorWork,maximum=work.maximum!) {const p=this.store.get<Page>(work.page!);return p?.state==='retired'||!!p&&proseLength(p.data.body)<=maximum;}
   /** A size task meets its requirement once its own publication leaves the
    * target within the maximum (Reorganization: meaningful size reduction).
@@ -211,7 +223,7 @@ export class Editor {
     return this.statusResult(s,t,reread?[reread,...(closing??[])]:closing);
   }
   private statusResult(s:RecordRow<Context>,t:RecordRow<Task>,closing:unknown) {
-    return {...this.opening(t.id),funding:{...this.core.funding.budgetAvailable(s.memoir),accountingBasis:t.data.accountingBasis??'legacy-configured-units',...(t.data.accountingBasis==='api-equivalent-usd-v1'?{unit:'microdollars',microdollarsPerUSD:1_000_000,priceReference:'Standard API-equivalent'}:{}),spent:t.data.spent},children:this.store.list<Task>('task',{parent:t.id}).map(c=>({task:c.id,role:c.data.role,memoir:this.core.memoirLabel(s.memoir,c.memoir),state:c.state,outcome:c.data.outcome})),closing:closing as ReturnType<Engine['tasks']['closingSteps']>};
+    return {...this.opening(t.id),sizeTarget:this.publishedSize(t.id),funding:{...this.core.funding.budgetAvailable(s.memoir),accountingBasis:t.data.accountingBasis??'legacy-configured-units',...(t.data.accountingBasis==='api-equivalent-usd-v1'?{unit:'microdollars',microdollarsPerUSD:1_000_000,priceReference:'Standard API-equivalent'}:{}),spent:t.data.spent},children:this.store.list<Task>('task',{parent:t.id}).map(c=>({task:c.id,role:c.data.role,memoir:this.core.memoirLabel(s.memoir,c.memoir),state:c.state,outcome:c.data.outcome})),closing:closing as ReturnType<Engine['tasks']['closingSteps']>};
   }
   /** One message of this task's fixed intake in full, with any original
    * report; opening records its delivery to an actual editor context. */

@@ -1036,7 +1036,8 @@ export class Engine {
       // An ordinary writer keeps an existing page's title: say so before it
       // composes a draft rather than when draft_write refuses (#443).
       const protection=this.protectionNotice(s,page),fixedTitle=p.memoir===s.memoir&&this.ordinaryWriting(s);
-      return {status:'delivered' as const,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,editorialRules,doorBindings:this.deliveredDoors(s,shown),protection,editableTitle:fixedTitle?false:undefined};
+      return {status:'delivered' as const,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,editorialRules,doorBindings:this.deliveredDoors(s,shown),protection,editableTitle:fixedTitle?false:undefined,
+        sizeTarget:branch&&s.data.role==='editor'&&p.memoir===s.memoir?this.editor.publishedSize(s.data.task!,page):undefined};
     });
   }
   /** A reorganization writer's credit for published versions its branch hides.
@@ -1072,7 +1073,8 @@ export class Engine {
       this.rememberReadLinks(s,shown);
       this.event(s.memoir,s.actor,'memoir',s.data.task??s.id,'published_base_delivered',{session:s.id,page,revision:p.revision,markdown});
       const opening=this.writerOpening(s,p);
-      return {status:'delivered' as const,published:true,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,writingCredit:false};
+      return {status:'delivered' as const,published:true,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,writingCredit:false,
+        sizeTarget:s.data.role==='editor'&&p.memoir===s.memoir?this.editor.publishedSize(s.data.task!,page):undefined};
     });
   }
   preparationStatus(token:string,page:string) {
@@ -2798,7 +2800,7 @@ export class Engine {
       this.store.put(row('publication',publication,s.memoir,{...publicReview,plan:r.data.explanation,warnings:removals,intentionalCitationRemovals,session:s.id,task:s.data.task,at:this.now()},s.actor,s.data.task??''));
       this.event(s.memoir,s.actor,'memoir',s.data.task!,'publication',{publication,summary:r.data.summary,pages:[...r.data.candidate,...retired].map((p:Page)=>p.id),retired:retired.map(p=>p.id)});
       const status=r.data.candidate.length||retired.length||r.data.companions?.mutations.length?'published':'no-change';
-      if(this.structuralWriter(s))return {publication,status,pageCounts,pageSizes,protectionReleased,protectionHeld:this.store.list('freeze',{actor:s.data.task!,state:'active'}).length,closing:this.tasks.closingSteps(s)};
+      if(this.structuralWriter(s))return {publication,status,pageCounts,pageSizes,sizeTarget:this.editor.publishedSize(s.data.task!),protectionReleased,protectionHeld:this.store.list('freeze',{actor:s.data.task!,state:'active'}).length,closing:this.tasks.closingSteps(s)};
       return {publication,status,pageCounts,pages:r.data.candidate.map((p:Page)=>p.id),retired:retired.map(p=>p.id),writingClosed:true,activeDrafts:[],
         next:this.batches.sessionReport(s.data.task!)?'This report has published. Follow closing for issues, confirmations and one final reply.':'Writing closed. Follow closing in order; use session_handoff for further page work.',
         closing:this.tasks.closingSteps(s)};

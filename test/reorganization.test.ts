@@ -301,17 +301,59 @@ test('mandatory review and already admitted scribe work share funds without inve
 
 // A reduction the task published is not undone by what other writers add
 // before it finishes, such as the scribe filing its closing memory save.
-for(const growth of ['within the room it made','past the size trigger'] as const)test(`a published size reduction stays met when later additions grow the target ${growth}`,()=>{
- const f=setupLegacy(),{e,m}=f;try{grow(f);const w=auto(f);plan(e,w,m.index);split(f,w);const r=review(e,w);reviewers(e,r);const publication=e.publish(w.token,r.token,key()).publication;
+for(const growth of ['within the room it made','past the size trigger'] as const)test(`a published size reduction stays met when later additions grow the target ${growth}`,async()=>{
+ const f=setupLegacy(),{e,m}=f;try{grow(f);const w=auto(f),call=(name:string,args={})=>editorialHistoryCall(e,w,name,args);
+ const attention=await call('editor_attention'),page=attention.work.page;
+ assert.deepEqual(attention.sizeTarget,{maximum:4000,conditionSatisfied:false,publishedProse:proseLength(e.page(m.index).body)});
+ plan(e,w,m.index);split(f,w);
+ assert.equal((await call('read',{page})).sizeTarget,undefined);
+ assert.deepEqual((await call('base_read',{page})).sizeTarget,attention.sizeTarget);
+ const r=review(e,w);reviewers(e,r);const result=await call('publication_commit',{token:r.token}),publication=longIds(e.store,result).publication;
+ assert.deepEqual(result.sizeTarget,{maximum:4000,conditionSatisfied:true,publishedProse:proseLength(e.page(m.index).body),reducedIn:result.publication});
  for(const task of r.reviewers??[])e.tasks.inspectResult(w.token,task);
  assert.ok(proseLength(e.page(m.index).body)<=4000);assert.equal((e.store.get(`cycle:${w.task}`) as any).data.editorWork.reduced.publication,publication);
  const reduced=e.page(m.index);extendPage(e,m.memoir,m.index,markdown(reduced.title,reduced.body+'\n\n'+'A later fictional observation arrives after the reduction. '.repeat(growth==='past the size trigger'?140:70),reduced.requires));
  const prose=proseLength(e.page(m.index).body);assert.ok(growth==='past the size trigger'?prose>8000:prose>4000&&prose<=8000);
- prepare(e,w.token,m.index);assert.ok(!e.tasks.closingSteps(e.session(w.token))!.some((step:any)=>step.prose!==undefined));
+ const status=await call('editor_status');assert.equal(status.closing[0].operation,'read');
+ assert.equal(status.sizeTarget.conditionSatisfied,true);
+ assert.throws(()=>e.editor.consider(w.token,'The first publication still counts.',key()),{code:'task_preparation'});
+ const current=await call('read',{page});assert.equal(current.proseCharacters,prose);
+ assert.equal(current.sizeTarget.publishedProse,prose);assert.equal(current.sizeTarget.reducedIn,result.publication);
+ assert.match(current.sizeTarget.note,/still counts/);assert.deepEqual(current.sizeTarget,status.sizeTarget);
+ assert.deepEqual((await call('editor_attention')).sizeTarget,status.sizeTarget);
+ assert.equal((await call('editor_consider',{text:'The later addition uses room left by the published split.'})).conditionSatisfied,true);
+ assert.ok(!e.tasks.closingSteps(e.session(w.token))!.some((step:any)=>step.prose!==undefined));
  assert.equal(e.tasks.finish(w.token,'success','Published the reviewed split; later additions used the room it made.',key()).status,'finished');
  const size=e.store.list('maintenance',{memoir:m.memoir}).filter(r=>r.data.reason==='size'&&r.data.page===m.index);assert.equal(size.length,1);
  assert.equal(size[0].state,growth==='past the size trigger'?'pending':'finished');
  assert.equal(e.editor.candidates(e.budgetMemoir(m.memoir)).some(c=>c.kind==='size'&&c.page===m.index),growth==='past the size trigger');
+ }finally{e.close();}
+});
+
+test('only this task’s own published size repair survives growth, and its own later publication can withdraw credit after handoff',()=>{
+ const f=setupLegacy(),{e,m}=f;try{
+  const note='A volunteer recorded a fictional observation. ';
+  extendPage(e,m.memoir,m.index,markdown('Index',workshopOpening+'\n\n'+note.repeat(200)));
+  const w=auto(f);extendPage(e,m.memoir,m.index,markdown('Index',workshopOpening+'\n\n'+note));
+  prepare(e,w.token,m.index);
+  const live=e.editor.attention(w.token).sizeTarget!;
+  assert.equal(live.conditionSatisfied,true);assert.equal(live.reducedIn,undefined);
+  extendPage(e,m.memoir,m.index,markdown('Index',workshopOpening+'\n\n'+note.repeat(100)));
+  prepare(e,w.token,m.index);assert.equal(e.editor.status(w.token).sizeTarget!.conditionSatisfied,false);
+  assert.throws(()=>e.tasks.finish(w.token,'success','A different task reduced it earlier.',key()),{code:'reorganization_target_size'});
+  function publish(writer:typeof w,n:number){
+   plan(e,writer,m.index);e.draft(writer.token,m.index,markdown('Index',workshopOpening+'\n\n'+note.repeat(n)),key());
+   const r=review(e,writer);reviewers(e,r);const result=e.publish(writer.token,r.token,key());
+   e.tasks.inspectResult(writer.token,r.reviewers![0]);return result;
+  }
+  const first=publish(w,1);assert.equal(first.sizeTarget!.reducedIn,first.publication);
+  e.tasks.handoff(w.token,'The observation was consolidated. Check for any further corrections.',key());
+  const next=start(e,w.task);assert.deepEqual(e.editor.attention(next.token).sizeTarget,first.sizeTarget);
+  const last=publish(next,110);
+  assert.equal(last.sizeTarget!.conditionSatisfied,false);assert.equal(last.sizeTarget!.reducedIn,undefined);
+  assert.throws(()=>e.tasks.finish(next.token,'success','Claim the earlier repair.',key()),{code:'reorganization_target_size'});
+  e.tasks.finish(next.token,'partial','This task grew the target again.',key());
+  assert.ok(e.editor.candidates(m.memoir).some(c=>c.page===m.index&&c.kind==='size'));
  }finally{e.close();}
 });
 

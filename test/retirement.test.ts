@@ -313,6 +313,7 @@ test('review: retiring an automatic size target can finish through its historica
  for(const target of [m.index,page,replacement])e.prepareEdit(run.token,target);
  const r=e.review(run.token,'Consolidate the observation','Retain the same reported experience once with its source and a discoverable current route.',[source],key());approve(e,r);
  const saved=e.publish(run.token,r.token,key());assert.equal(e.page(replacement).body,original);assert.ok(e.page(replacement).body.length<=4000);assert.equal(e.store.get(page)!.state,'retired');
+ assert.deepEqual(saved.sizeTarget,{maximum:4000,conditionSatisfied:true,retired:true,reducedIn:saved.publication});
  const route=e.store.get(`retirement:${page}`)!.data,old=history(e,run.token,page,route.snapshot);assert.equal(old.currentReadingCredit,false);assert.ok(old.markdown.length>8000);
  prepare(e,run.token,replacement);assert.equal(e.read(run.token,replacement).status,'delivered');assert.equal(e.sourceReadReference(run.token,replacement,'1').source.content,quote);
  finishEditor(e,{token:run.token,task},'Preserved the supported observation and retired its oversized container.');assert.equal(e.tasks.status(task).state,'finished');
