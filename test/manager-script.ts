@@ -102,6 +102,7 @@ export function* publishCandidate(summary:string,explanation:string,sources:stri
   assert.equal(decision.reviewFeedback.commitEligible,true);
   const publication=yield action('publication_commit',{token:review.token});
   assert.equal(publication.status,'published');
-  const complete=yield action('task_wait',{task:review.reviewers[0]});
-  assert.equal(complete.state,'finished');
+  const complete=publication.reviewerResult;
+  assert.equal(complete.task,review.reviewers[0]);assert.equal(complete.state,'finished');
+  assert.equal(complete.resultDelivery.status,'delivered');
 }

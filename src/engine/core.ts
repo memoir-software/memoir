@@ -2361,7 +2361,7 @@ export class Engine {
       ...(reviewers?.length&&!r.data.approvalCarried?{reviewerWaits:reviewers.map(task=>({operation:'task_wait',arguments:{task}}))}:{})
     }:undefined;
     return {token:r.id as string,...(!sameContext&&plans?{summary:r.data.summary,explanation:r.data.explanation,sources:r.data.sources}:{}),...(r.data.reviewScope?{reviewScope:r.data.reviewScope,reviewRound:r.data.reviewRound,lastReview:r.data.reviewRound===2,...(r.data.finalJudgment?{finalJudgment:{...r.data.finalJudgment,message:'The two review rounds are complete. Apply their findings using your final judgment, then publish this mechanically valid candidate. No third reviewer will run.'}}:{})}:{}),...(r.data.companions?{companions:this.companions.delivery(r.data.companions)}:{}),...(reviewers?{reviewers}:{}),
-      ...(r.data.approvalCarried?{approvalCarried:{...r.data.approvalCarried,message:'This candidate, its stated intent and evidence, and everything its reviewer examined are identical to the review that reviewer approved. That approval stands for this token: no reviewer runs, nothing needs waiting for, and no review round was used. Commit with this token.'}}:{}),...guidance,
+      ...(r.data.approvalCarried?{approvalCarried:{...r.data.approvalCarried,message:'This candidate, its stated intent and evidence, and everything its reviewer examined are identical to the review that reviewer approved. That approval stands for this token: no reviewer runs and no round was used. Commit with this token and follow the closing steps.'}}:{}),...guidance,
       ...(comparisonBase?{comparedWithReview:comparisonBase as string}:{}),
       candidate:(r.data.candidate as Page[]).map((p):WriterPageView=>{
         const currentName=r.data.writerPages&&this.store.get<Page>(p.id)?.data.name;
@@ -2793,14 +2793,13 @@ export class Engine {
       for(const task of r.data.reviewers??[])this.tasks.releaseApproved(task);
       s.data.closedWriting=!this.structuralWriter(s);this.store.put(s);r.state='published';this.store.put(r);
       let protectionReleased=0;
-      if(this.structuralWriter(s)){protectionReleased=this.releaseProtection(s);const state=this.reorganizationState(s,false);state.data.checks=null;this.store.put(state);
-        // The approving reviewer's wait for a dependency recheck ends here (#528).
-        for(const task of r.data.reviewers??[])this.tasks.releaseApproved(task);}
+      if(this.structuralWriter(s)){protectionReleased=this.releaseProtection(s);const state=this.reorganizationState(s,false);state.data.checks=null;this.store.put(state);}
       const {plan:_oldPlan,scratchpad:_privateWorkingState,...publicReview}=r.data;
       this.store.put(row('publication',publication,s.memoir,{...publicReview,plan:r.data.explanation,warnings:removals,intentionalCitationRemovals,session:s.id,task:s.data.task,at:this.now()},s.actor,s.data.task??''));
       this.event(s.memoir,s.actor,'memoir',s.data.task!,'publication',{publication,summary:r.data.summary,pages:[...r.data.candidate,...retired].map((p:Page)=>p.id),retired:retired.map(p=>p.id)});
       const status=r.data.candidate.length||retired.length||r.data.companions?.mutations.length?'published':'no-change';
-      if(this.structuralWriter(s))return {publication,status,pageCounts,pageSizes,sizeTarget:this.editor.publishedSize(s.data.task!),protectionReleased,protectionHeld:this.store.list('freeze',{actor:s.data.task!,state:'active'}).length,closing:this.tasks.closingSteps(s)};
+      if(this.structuralWriter(s))return {publication,status,pageCounts,pageSizes,sizeTarget:this.editor.publishedSize(s.data.task!),protectionReleased,protectionHeld:this.store.list('freeze',{actor:s.data.task!,state:'active'}).length,
+        reviewerResult:this.tasks.publishedReviewResult(s,r)??null,closing:this.tasks.closingSteps(s)};
       return {publication,status,pageCounts,pages:r.data.candidate.map((p:Page)=>p.id),retired:retired.map(p=>p.id),writingClosed:true,activeDrafts:[],
         next:this.batches.sessionReport(s.data.task!)?'This report has published. Follow closing for issues, confirmations and one final reply.':'Writing closed. Follow closing in order; use session_handoff for further page work.',
         closing:this.tasks.closingSteps(s)};

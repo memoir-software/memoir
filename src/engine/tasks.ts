@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import {requireProcessing,memoirAvailability,recordAvailabilityIncident} from '../availability.ts';
 /** Internal tasks: creation and dispatch, sessions, handoff and finishing,
  * failure, stop and repair, and inspection. Execution funding lives in funding.ts. */
@@ -96,12 +97,41 @@ export class Tasks {
       if(result&&result.state==='pending'){result.state='delivered';this.store.put(result);}
     }
     if(terminal(t.state))for(const result of this.store.list('child-result',{actor:s.actor,parent:'',state:'pending'}).filter(r=>r.data.child===task)){result.state='delivered';this.store.put(result);}
-    const verdict=t.data.role==='reviewer'&&t.data.stage?this.store.get(`verdict:${t.id}:${t.data.stage}`)?.data:undefined;
-    // A successful approval can authorize commit while the reviewer waits for dependency changes.
-    const reviewFeedback=verdict&&{...verdict,reviewRound:this.store.get(t.data.stage!)?.data.reviewRound??1,lastReview:this.store.get(t.data.stage!)?.data.reviewRound===2,commitEligible:!!verdict.approved&&['finished','approved'].includes(t.state)&&t.data.outcome==='success'};
+    const reviewFeedback=this.reviewFeedback(t);
     // Automatic recovery is ordinary processing, not public attention.
     const {processingPause,assignmentSource,...data}=t.data,pause=processingPause?.next==='administrator_review'?{processingPause}:{};
     return {id:task,state:t.state,...data,...(assignmentSource?{assignmentRecord:assignmentSource}:{}),...pause,parent:t.parent||null,...(reviewFeedback?{reviewFeedback}:{}),events};
+  }
+  private reviewFeedback(t:RecordRow<Task>,stage?:RecordRow){
+    const verdict=t.data.role==='reviewer'&&t.data.stage?this.store.get(`verdict:${t.id}:${t.data.stage}`)?.data:undefined;
+    // A successful approval can authorize commit while the reviewer waits for dependency changes.
+    if(!verdict)return;
+    const reviewRound=(stage??this.store.get(t.data.stage!))?.data.reviewRound??1;
+    return {...verdict,reviewRound,lastReview:reviewRound===2,commitEligible:!!verdict.approved&&['finished','approved'].includes(t.state)&&t.data.outcome==='success'};
+  }
+  /** Inside publication, deliver a short terminal result only for an approval
+   * already admitted to this editor session. The same child can review another
+   * stage. Neither an earlier session nor the reviewer's verdict proves receipt. */
+  publishedReviewResult(s:RecordRow<Context>,review:RecordRow){
+    if(s.data.role!=='editor'||!s.data.task||review.state!=='published'||review.data.finalJudgment||review.data.reviewers?.length!==1)return;
+    const task=review.data.reviewers[0],t=this.core.record<Task>(task,'task');
+    if(t.state!=='finished'||t.parent!==s.data.task||t.actor!==s.actor||t.data.role!=='reviewer'||t.data.stage!==review.id||
+       t.data.outcome!=='success'||!t.data.completion||t.data.failure||t.data.stopCause||t.data.processingPause)return;
+    const pending=this.store.list('child-result',{parent:t.parent,actor:s.actor,state:'pending'}).find(r=>r.data.child===task);
+    if(!pending||pending.data.state!=='finished'||pending.data.outcome!=='success')return;
+    // The worker retains each admitted tool response with its instructions.
+    // Search only this session's receipts and expand only the matching result.
+    const db=this.store.db,raw=db.prepare(`SELECT input,output,refs FROM receipts WHERE actor=?
+      AND json_extract(input,'$[1].task')=? AND json_extract(output,'$.reviewFeedback.review')=?
+      ORDER BY rowid DESC LIMIT 1`).get('instruction-delivery:'+s.data.tokenHash,task,review.id);
+    if(!raw)return;
+    const [name,args]=resolveJson(db,raw,'input'),seen=resolveJson(db,raw,'output');
+    if(!['task_wait','task_inspect'].includes(name)||args.archive||seen.remote||seen.state!=='approved'||
+       seen.id!==task||seen.parent!==t.parent||seen.role!=='reviewer'||seen.outcome!==t.data.outcome||
+       seen.completion!==t.data.completion||!seen.reviewFeedback?.commitEligible||
+       !isDeepStrictEqual(seen.reviewFeedback,this.reviewFeedback(t,review)))return;
+    pending.state='delivered';this.store.put(pending);
+    return {task,state:t.state,outcome:t.data.outcome,unchanged:true,resultDelivery:{status:pending.state,recipientTask:t.parent}};
   }
   private publicationIds(task:string){
     return this.store.db.prepare("SELECT id FROM records WHERE kind='publication' AND parent=? ORDER BY id LIMIT 21").all(task).map(row=>row.id as string);
@@ -119,7 +149,7 @@ export class Tasks {
       publications:publications.slice(0,20),
       ...(publications.length>20?{morePublications:{operation:'task_history',arguments:{task,type:'publication'}}}:{}),
       ...(state==='approved'&&role==='reviewer'&&s.data.role==='editor'&&parent===s.data.task?{
-        afterPublication:'Once the reviewer ends, receive its final result with task_wait before finishing the editor task.'
+        afterPublication:'Check reviewerResult at publication_commit for final delivery. Use task_wait for reviewer results still listed in closing.'
       }:{}),
       ...(childResult?{resultDelivery:{status:childResult.state,recipientTask:s.data.task}}:{}),
       // An optional follow-up, not something this call requested (#531).
