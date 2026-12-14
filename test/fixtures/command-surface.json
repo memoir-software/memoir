@@ -2736,7 +2736,7 @@
    "draft_read": [
     {
      "name": "draft_read",
-     "description": "Read retained drafts here before revision or review. diff adds a comparison. No published-page read credit. proseCharacters counts page body prose.",
+     "description": "Read retained drafts here before revision or review. diff adds a comparison. No published-page read credit. proseCharacters counts draft body prose.",
      "parameters": {
       "type": "object",
       "required": [
@@ -2755,7 +2755,7 @@
     },
     {
      "name": "draft_read",
-     "description": "Read retained drafts here before revision or review. diff adds a comparison. No published-page read credit. proseCharacters counts page body prose.",
+     "description": "Read retained drafts here before revision or review. diff adds a comparison. No published-page read credit. proseCharacters counts draft body prose.",
      "parameters": {
       "type": "object",
       "required": [
