@@ -50,7 +50,22 @@ node src/local-recovery.ts incident-release-apply --unit UNIT_DIR INCIDENT REVIE
   --processes-stopped --cause-repaired
 ```
 
-A catalog-exhaustion incident can also identify an assigned report that never
+An exhausted model catalog now produces one host incident per memoir,
+resource and retry deadline. Check the private `catalog_recovery_exhausted`
+events for affected tasks and verify the configured catalog for each workload.
+Stop the processor and use the incident preview and apply commands above.
+The shared delay remains spent until successful inference. No tasks restart
+during release. A failed catalog probe can pause processing again.
+
+Older releases could attach the same outage to several tasks. For running
+tasks on automatic retry, the preview can match a shared final scheduled wait
+to an active editor cycle and a pending report in its private memory. Each
+must have a settled failed call with no tool dispatch and known usage.
+Review the original tasks, saved effects and durable sessions. Preserve a
+closed copy. Release each incident separately, repeating preview after each
+apply. Processing stays paused while any incident remains.
+
+An older catalog-exhaustion incident can also identify an assigned report that never
 started. Verify that the same configured workload now resolves its authenticated
 catalog. Preview admits this case only for the original pending batch and task
 with a recorded catalog retry and no sessions, runners, charges or child tasks.

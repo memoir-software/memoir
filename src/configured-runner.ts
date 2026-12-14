@@ -42,7 +42,14 @@ export async function runConfiguredWorker(engine:Engine,task:string,config:Runti
     }):null;
     if(!temporary||retry==='exhausted'){
       const unavailable=!temporary&&error.code==='connection_catalog_failed';
-      recordAvailabilityIncident(engine.store,{memoir:record.memoir,state:unavailable?'unavailable':'processing_paused',code:temporary?'provider_recovery_exhausted':error.code,origin:'connection',task,at:now});
+      // The exhausted wait belongs to the shared resource, before admission.
+      // Each caller retains evidence, but none of their tasks has faulted.
+      if(temporary)engine.store.transaction(()=>{
+        const catalog={resource:resourceId,deadline:admittedDeadline!};
+        const incident=recordAvailabilityIncident(engine.store,{memoir:record.memoir,state:'processing_paused',code:'provider_recovery_exhausted',origin:'connection',catalog,at:now});
+        engine.store.event(record.memoir,'runner',record.memoir,task,'catalog_recovery_exhausted',{...catalog,incident,status:error.status},now);
+      });
+      else recordAvailabilityIncident(engine.store,{memoir:record.memoir,state:unavailable?'unavailable':'processing_paused',code:error.code,origin:'connection',task,at:now});
       engine.notifyResourceChange();fail(unavailable?'memoir_unavailable':'processing_paused');
     }
     if(retry)engine.store.event(record.memoir,'runner',record.memoir,task,'catalog_retry_scheduled',{resource:resourceId,status:error.status,...retry},engine.now());

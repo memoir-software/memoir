@@ -67,16 +67,17 @@ export function requireProcessing(store:Store,memoir:string){
 }
 /** Safe codes and pointers only. The original error/effects stay in their
  * existing evidence records. Repeated detection of one cause is idempotent. */
-export function recordAvailabilityIncident(store:Store,input:{memoir?:string;state:Unavailability;code:string;origin:string;task?:string;run?:string;at:string}){
+export function recordAvailabilityIncident(store:Store,input:{memoir?:string;state:Unavailability;code:string;origin:string;task?:string;run?:string;catalog?:{resource:string;deadline:string};at:string}){
   // An implicit failure belongs to the selected unit. Only a non-unit host or
   // historical shared Store has an instance-wide incident scope.
   const selected=input.memoir??store.unit?.memoir;
   const memoir=selected===undefined?'':availabilityMemoir(store,selected),scope=selected===undefined?'instance':'memoir';
   return store.transaction(()=>{
-    const existing=availabilityIncidents(store,selected).find(r=>r.data.code===input.code&&r.data.origin===input.origin&&r.data.task===input.task&&r.data.run===input.run&&r.data.availability===input.state);
+    const existing=availabilityIncidents(store,selected).find(r=>r.data.code===input.code&&r.data.origin===input.origin&&r.data.task===input.task&&r.data.run===input.run&&
+      r.data.resource===input.catalog?.resource&&r.data.deadline===input.catalog?.deadline&&r.data.availability===input.state);
     if(existing)return existing.id;
     const incident=id('incident');
-    store.put(row('incident',incident,memoir,{availability:input.state,scope,code:input.code,origin:input.origin,at:input.at,...(input.task?{task:input.task}:{}),...(input.run?{run:input.run}:{})},'host',input.task??''));
+    store.put(row('incident',incident,memoir,{availability:input.state,scope,code:input.code,origin:input.origin,at:input.at,...input.catalog,...(input.task?{task:input.task}:{}),...(input.run?{run:input.run}:{})},'host',input.task??''));
     store.event(memoir,'host','private',incident,'availability_stopped',{state:input.state,scope,code:input.code,origin:input.origin},input.at);
     return incident;
   });

@@ -219,7 +219,10 @@ After the deadline, catalog success permits worker admission; it does not itself
 Every failed catalog read is a new real attempt and is counted from the shared
 record as it stands: the processor replaces that record only if its retry time
 is still the one the task was admitted under, inside one host-state
-transaction, so coalesced failures count once. No receipt answers a catalog
+transaction, so coalesced failures count once. At exhaustion each affected
+task records its observation. They point to one host incident for that
+memoir, resource and retry deadline, even when both ordinary and private
+editor work are waiting. See [local recovery](local-recovery.md#resume-after-repair). No receipt answers a catalog
 failure from an earlier one. Until November 30, 2026 one did, keyed by task and
 admitted retry time: a task that met a second outage after a success had
 cleared the first delay was given the first outage's outcome, so no delay was

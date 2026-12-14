@@ -5,7 +5,8 @@ import {inlineSnapshots} from './review-snapshots.ts';
 import {dirname,join} from 'node:path';
 import {existsSync} from 'node:fs';
 import {hasSettledModelError} from './durable-files.ts';
-import {taskStopPlan} from './task-stop-state.ts';
+import {catalogPausePlan} from './task-stop-state.ts';
+import {PROVIDER_RECOVERY_MS} from './provider-retry.ts';
 import {operationalHolds} from './operational-holds.ts';
 import {EMERGENCY_HALT_FILE} from './availability.ts';
 import {storedRow,resolveJson} from './content.ts';
@@ -82,16 +83,24 @@ export function repairPlan(db:DatabaseSync,input:RepairSelection) {
     effects:'Resolve only selected incidents; optionally abandon the retained unpublished stage and release its protection. No publication, replay or task launch.'};
 }
 
+function editorMemoir(db:DatabaseSync,memoir:string){
+  const home=db.prepare("SELECT data,refs FROM records WHERE kind='memoir' AND id=?").get(memoir);
+  return home?resolveJson(db,home).editor??null:null;
+}
+
 /** Catalog resolution precedes runner admission, including on resume. An
  * existing automatic retry may remain exactly as it was while only the
  * subsequent catalog incident is released. Never convert an administrator hold. */
-function resumableCatalogReport(db:DatabaseSync,incident:RecordRow){
-  const task=incident.parent,raw=db.prepare("SELECT * FROM records WHERE id=? AND kind='task' AND state='running' AND memoir=?").get(task,incident.memoir);
+function resumableCatalogTask(db:DatabaseSync,incident:RecordRow){
+  const editor=editorMemoir(db,incident.memoir);
+  const task=incident.parent,raw=db.prepare("SELECT * FROM records WHERE id=? AND kind='task' AND state='running' AND memoir IN (?,?)").get(task,incident.memoir,editor);
   if(!raw)return;
   const t=storedRow(db,raw),pause=t.data.processingPause;
   if(pause?.task!==task||pause.next!=='automatic_retry'||pause.reason!=='inference_attention'||typeof pause.run!=='string')return;
-  const base=taskStopPlan(db,task),batch=base.requests[0],location=db.location();
-  if(!location||!base.eligible||base.requests.length!==1||batch.task!==task||batch.state!=='pending'||batch.reply||batch.executionFailure||
+  const base=catalogPausePlan(db,task),batch=base.requests[0],location=db.location();
+  if(t.data.role==='editor'?base.requests.length!==0:
+     base.requests.length!==1||batch.task!==task||batch.state!=='pending'||batch.reply||batch.executionFailure)return;
+  if(!location||!base.eligible||
      operationalHolds(db).length||existsSync(join(dirname(location),EMERGENCY_HALT_FILE)))return;
   const rr=db.prepare("SELECT * FROM records WHERE id=? AND kind='runner' AND state='paused' AND parent=?").get(pause.run,task);
   if(!rr)return;
@@ -99,9 +108,22 @@ function resumableCatalogReport(db:DatabaseSync,incident:RecordRow){
   if(run.data.session!==t.data.activeSession||run.data.durable?.format!=='pi-durable-1.2.0'||run.data.pauseReason!=='inference_attention'||
      !retry||retry.nextRetryAt!==pause.nextRetryAt||retry.attempt!==pause.attempt||failure?.call!==call||failure.toolDispatches!==0||
      !db.prepare("SELECT 1 FROM records WHERE kind='usage' AND id=? AND parent=? AND state='known'").get('usage:'+task+':'+call,task))return;
-  const catalog=db.prepare("SELECT seq,at,data,refs FROM events WHERE subject=? AND type='catalog_retry_scheduled' AND at>=? AND at<=? ORDER BY seq DESC LIMIT 1").get(task,pause.at,incident.data.at);
-  if(!catalog||resolveJson(db,catalog).resource!==t.data.resource||!hasSettledModelError(dirname(location),run.id))return;
-  return {review:base.review,task,run:run.id,batch:batch.id,catalog};
+  if(!hasSettledModelError(dirname(location),run.id))return;
+  // Older processors stored the shared wait on just one of the callers.
+  // Another task may use it only for the same unit, resource and spent wait.
+  const catalog=db.prepare(`SELECT seq,subject,at,data,refs FROM events WHERE memoir IN (?,?) AND type='catalog_retry_scheduled'
+    AND at>=? AND at<=? AND json_extract(data,'$.resource')=? ORDER BY seq DESC LIMIT 1`).get(incident.memoir,editor,pause.at,incident.data.at,t.data.resource);
+  if(!catalog)return;
+  const wait=resolveJson(db,catalog),duration=Date.parse(wait.nextRetryAt)-Date.parse(wait.at);
+  const spent=Number.isSafeInteger(wait.catalogWaitMs)&&wait.catalogWaitMs>=0&&duration>0&&
+    wait.catalogWaitMs+duration===PROVIDER_RECOVERY_MS&&Date.parse(wait.nextRetryAt)<=Date.parse(incident.data.at);
+  if(!spent&&(catalog.subject!==task||t.data.role!=='report'||t.memoir!==incident.memoir))return;
+  return {review:base.review,task,run:run.id,batch:batch?.id,catalog,spent};
+}
+
+function legacyCatalogIncident(row:RecordRow){
+  return row.actor==='host'&&row.data.origin==='connection'&&row.data.code==='provider_recovery_exhausted'&&
+    row.data.availability==='processing_paused'&&row.data.scope==='memoir'&&row.parent&&row.parent===row.data.task&&!row.data.run;
 }
 
 /** Host incident (no task) such as `unexpected_error` recorded by a processor
@@ -112,16 +134,32 @@ export function incidentReleasePlan(db:DatabaseSync,incident:string) {
   const r=db.prepare("SELECT * FROM records WHERE id=? AND kind='incident'").get(incident);
   if(!r)fail('recovery_record_unavailable');
   const row=storedRow(db,r) as RecordRow;
-  const others=(db.prepare("SELECT * FROM records WHERE kind='incident' AND state='active' AND id<>? ORDER BY rowid").all(incident)
-    .map(o=>storedRow(db,o) as RecordRow)).map(o=>({id:o.id,memoir:o.memoir,code:o.data.code??null,task:o.data.task??o.parent??null}));
+  const peers=db.prepare("SELECT * FROM records WHERE kind='incident' AND state='active' AND id<>? ORDER BY rowid").all(incident)
+    .map(o=>storedRow(db,o) as RecordRow);
+  const others=peers.map(o=>({id:o.id,memoir:o.memoir,code:o.data.code??null,task:o.data.task??o.parent??null}));
   const blockers:string[]=[];
   if(row.state!=='active')blockers.push('release_incident_inactive');
   let admission:unknown;
+  if(!row.data.task&&!row.parent&&row.data.code==='provider_recovery_exhausted'){
+    const {resource,deadline}=row.data,location=db.location();
+    if(row.actor!=='host'||row.data.origin!=='connection'||row.data.availability!=='processing_paused'||row.data.scope!=='memoir'||
+       row.data.run||!location||operationalHolds(db).length||existsSync(join(dirname(location),EMERGENCY_HALT_FILE))||
+       typeof resource!=='string'||!resource||!(Date.parse(deadline)<=Date.parse(row.data.at)))blockers.push('release_catalog_evidence');
+    else{
+      const evidence=db.prepare(`SELECT seq,subject,at,data,refs FROM events WHERE memoir IN (?,?)
+        AND type='catalog_recovery_exhausted' AND actor='runner' AND at>=? AND json_extract(data,'$.resource')=?
+        ORDER BY seq`).all(row.memoir,editorMemoir(db,row.memoir),row.data.at,resource).filter(event=>{
+          const observed=resolveJson(db,event);
+          return observed.incident===row.id&&observed.deadline===deadline;
+        });
+      if(!evidence.length)blockers.push('release_catalog_evidence');
+      admission=evidence;
+    }
+  }
   if(row.data.task||row.parent){
     // Catalog exhaustion can name the report waiting to start. Releasing
     // that availability incident leaves its original assignment untouched.
-    if(row.actor==='host'&&row.data.origin==='connection'&&row.data.code==='provider_recovery_exhausted'&&
-       row.data.availability==='processing_paused'&&row.data.scope==='memoir'&&row.parent===row.data.task&&!row.data.run){
+    if(legacyCatalogIncident(row)){
       const rawTask=db.prepare("SELECT * FROM records WHERE id=? AND kind='task' AND state='pending' AND parent='' AND memoir=?").get(row.parent,row.memoir);
       if(rawTask){
         const task=storedRow(db,rawTask);
@@ -132,7 +170,14 @@ export function incidentReleasePlan(db:DatabaseSync,incident:string) {
         if(task.data.role==='report'&&!task.data.activeSession&&!started&&batch?.data.task===task.id&&!batch.data.reply&&retry)
           admission={task:rawTask,batch:rawBatch,retry};
       }
-      if(!admission&&!others.length)admission=resumableCatalogReport(db,row);
+      if(!admission){
+        const current=resumableCatalogTask(db,row);
+        if(current&&!peers.length)admission=current;
+        else if(current?.spent&&peers.every(p=>legacyCatalogIncident(p)&&p.memoir===row.memoir)){
+          const group=peers.map(p=>resumableCatalogTask(db,p));
+          if(group.every(p=>p?.spent&&p.catalog.seq===current.catalog.seq))admission={current,group};
+        }
+      }
     }
     if(!admission)blockers.push('release_task_incident');
   }
@@ -140,6 +185,7 @@ export function incidentReleasePlan(db:DatabaseSync,incident:string) {
   return {boundary:'private-incident-release-review',incident:row.id,review,eligible:blockers.length===0,blockers,
     state:row.state,memoir:row.memoir,code:row.data.code??null,origin:row.data.origin??null,scope:row.data.scope??null,
     availability:row.data.availability??null,at:row.data.at??null,otherActiveIncidents:others,
+    ...(row.data.resource?{resource:row.data.resource,deadline:row.data.deadline}:{}),
     ...(others.length?{warning:`${others.length} other active incident(s) stay active and may keep processing held.`}:{}),
     effects:'Resolve only this host incident. No task launch, replay, publication or protection release.'};
 }
