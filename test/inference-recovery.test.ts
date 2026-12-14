@@ -684,3 +684,43 @@ test('catalog incident release preserves a report already scheduled to retry',as
   assert.equal(e.store.get(run.id)!.data.calls,2);assert.equal(e.store.get(batch)!.state,'pending');
  }finally{e.close();}
 });
+
+test('legacy catalog incidents on an editor and its private report share a wait, but need separate current reviews',async tc=>{
+ tc.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T00:00:00Z')});
+ const {e,m}=setup(),key=()=>crypto.randomUUID();
+ try{
+  const writer=fixtureEditor(e,m.memoir).task,session=e.tasks.start(fixtureEditor(e,m.editor).task,key(),key());
+  prepare(e,session.token,session.entry);for(const p of session.required)prepare(e,session.token,p);
+  e.unsent.add(session.token,m.editor,{kind:'report',text:'Keep the fixture decision.'},key());
+  const batch=(e.unsent.sendNow(session.token,key()) as any).batches[0].batch;
+  const report=e.tasks.launchBatch(batch,key()).task;
+  const stream=bind(await connection(),async()=>new Response('Service unavailable',{status:503}));
+  const a=await runWorker(e,writer,{...options,stream});
+  tc.mock.timers.tick(31000);
+  const b=await runWorker(e,report,{...options,stream});
+  const runs=[a.run,b.run].map(id=>e.store.get(id)!);
+  const at=e.now(),nextRetryAt=new Date(Date.now()+300000).toISOString();
+  e.store.event(m.memoir,'runner',m.memoir,writer,'catalog_retry_scheduled',
+    {resource:'simulation',at,nextRetryAt,catalogWaitMs:PROVIDER_RECOVERY_MS-300000},at);
+  tc.mock.timers.tick(300000);
+  const incident=(task:string)=>recordAvailabilityIncident(e.store,{memoir:m.memoir,state:'processing_paused',origin:'connection',code:'provider_recovery_exhausted',task,at:e.now()});
+  const first=incident(writer),second=incident(report),plan=(id:string)=>incidentReleasePlan(e.store.db,id);
+  const original=plan(first),old=plan(second);
+  assert.deepEqual(original.blockers,[]);assert.deepEqual(old.blockers,[]);
+  const t=e.store.get(report)!;
+  for(const change of [{resource:'other'},{processingPause:{...t.data.processingPause,next:'administrator_review'}}]){
+   e.store.put({...t,data:{...t.data,...change}});
+   assert.equal(plan(first).eligible,false);assert.equal(plan(second).eligible,false);e.store.put(t);
+  }
+  const ack={processesStopped:true,causeRepaired:true,evidence:'Both configured catalogs verified.'};
+  const receipt=e.tasks.releaseIncident(first,original.review,ack,key());
+  assert.deepEqual(receipt.remainingActiveIncidents,[second]);
+  assert.equal(memoirAvailability(e.store,m.memoir)?.state,'processing_paused');
+  assert.throws(()=>e.tasks.releaseIncident(second,old.review,ack,key()),/stale_release_review/);
+  e.tasks.releaseIncident(second,plan(second).review,ack,key());
+  assert.equal(memoirAvailability(e.store,m.memoir),null);
+  assert.deepEqual(runs.map(r=>e.store.get(r.id)),runs);
+  assert.equal(e.store.get(batch)!.state,'pending');
+  assert.equal(e.store.get('cycle:'+writer)!.state,'active');
+ }finally{e.close();}
+});

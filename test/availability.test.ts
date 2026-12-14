@@ -259,3 +259,35 @@ test('unanswered catalog probes on maintenance wakes retain the awake outage bud
   awake(300000);await assert.rejects(run(),code('processing_paused'));
  }finally{monitor.stop();e.close();}
 });
+
+test('one exhausted catalog window pauses the resource once across waiting tasks, leaving both assignments intact',async()=>{
+ let now=Date.parse('2026-01-01T00:00:00Z');
+ const {e,m,s}=setup(()=>new Date(now).toISOString());
+ try{
+  const tasks=['first','second'].map(name=>e.tasks.launchBatch(sendReport(e,s.token,name).batch,crypto.randomUUID()).task);
+  const connections=new Map([['fictional',{resolve:async()=>{throw new CatalogUnavailable(null);}}]]);
+  const run=(task:string)=>runConfiguredWorker(e,task,config,connections,()=>{throw Error('must not start');});
+  const start=now;
+  while(now-start<PROVIDER_RECOVERY_MS){
+   await assert.rejects(run(tasks[0]),code('resource_pause'));
+   now=Date.parse(e.resource('simulation')!.data.providerRetry.nextRetryAt);
+  }
+  const before=tasks.map(t=>e.store.get(t));
+  await Promise.all(tasks.map(t=>assert.rejects(run(t),code('processing_paused'))));
+  const incidents=e.store.list('incident',{state:'active'});
+  assert.equal(incidents.length,1);
+  const incident=incidents[0];
+  assert.equal(incident.parent,'');assert.equal(incident.data.resource,'simulation');
+  assert.equal(incident.data.deadline,new Date(now).toISOString());
+  e.store.put({...incident,data:{...incident.data,resource:'wrong'}});
+  assert.deepEqual(incidentReleasePlan(e.store.db,incident.id).blockers,['release_catalog_evidence']);
+  e.store.put(incident);
+  for(const t of tasks)assert.equal(e.store.db.prepare("SELECT count(*) n FROM events WHERE type='catalog_recovery_exhausted' AND subject=?").get(t)!.n,1);
+  const plan=incidentReleasePlan(e.store.db,incident.id);
+  assert.equal(plan.eligible,true);
+  e.tasks.releaseIncident(incident.id,plan.review,confirmation,crypto.randomUUID());
+  assert.equal(memoirAvailability(e.store,m.memoir),null);
+  assert.deepEqual(tasks.map(t=>e.store.get(t)),before);
+  assert.equal(e.store.list('runner').length,0);assert.equal(e.store.list('usage').length,0);
+ }finally{e.close();}
+});
