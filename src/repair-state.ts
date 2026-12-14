@@ -83,12 +83,17 @@ export function repairPlan(db:DatabaseSync,input:RepairSelection) {
     effects:'Resolve only selected incidents; optionally abandon the retained unpublished stage and release its protection. No publication, replay or task launch.'};
 }
 
+function editorMemoir(db:DatabaseSync,memoir:string){
+  const home=db.prepare("SELECT data,refs FROM records WHERE kind='memoir' AND id=?").get(memoir);
+  return home?resolveJson(db,home).editor??null:null;
+}
+
 /** Catalog resolution precedes runner admission, including on resume. An
  * existing automatic retry may remain exactly as it was while only the
  * subsequent catalog incident is released. Never convert an administrator hold. */
 function resumableCatalogTask(db:DatabaseSync,incident:RecordRow){
-  const home=db.prepare("SELECT json_extract(data,'$.editor') editor FROM records WHERE kind='memoir' AND id=?").get(incident.memoir);
-  const task=incident.parent,raw=db.prepare("SELECT * FROM records WHERE id=? AND kind='task' AND state='running' AND memoir IN (?,?)").get(task,incident.memoir,home?.editor??null);
+  const editor=editorMemoir(db,incident.memoir);
+  const task=incident.parent,raw=db.prepare("SELECT * FROM records WHERE id=? AND kind='task' AND state='running' AND memoir IN (?,?)").get(task,incident.memoir,editor);
   if(!raw)return;
   const t=storedRow(db,raw),pause=t.data.processingPause;
   if(pause?.task!==task||pause.next!=='automatic_retry'||pause.reason!=='inference_attention'||typeof pause.run!=='string')return;
@@ -107,7 +112,7 @@ function resumableCatalogTask(db:DatabaseSync,incident:RecordRow){
   // Older processors stored the shared wait on just one of the callers.
   // Another task may use it only for the same unit, resource and spent wait.
   const catalog=db.prepare(`SELECT seq,subject,at,data,refs FROM events WHERE memoir IN (?,?) AND type='catalog_retry_scheduled'
-    AND at>=? AND at<=? AND json_extract(data,'$.resource')=? ORDER BY seq DESC LIMIT 1`).get(incident.memoir,home?.editor??null,pause.at,incident.data.at,t.data.resource);
+    AND at>=? AND at<=? AND json_extract(data,'$.resource')=? ORDER BY seq DESC LIMIT 1`).get(incident.memoir,editor,pause.at,incident.data.at,t.data.resource);
   if(!catalog)return;
   const wait=resolveJson(db,catalog),duration=Date.parse(wait.nextRetryAt)-Date.parse(wait.at);
   const spent=Number.isSafeInteger(wait.catalogWaitMs)&&wait.catalogWaitMs>=0&&duration>0&&
@@ -141,10 +146,12 @@ export function incidentReleasePlan(db:DatabaseSync,incident:string) {
        row.data.run||!location||operationalHolds(db).length||existsSync(join(dirname(location),EMERGENCY_HALT_FILE))||
        typeof resource!=='string'||!resource||!(Date.parse(deadline)<=Date.parse(row.data.at)))blockers.push('release_catalog_evidence');
     else{
-      const evidence=db.prepare(`SELECT seq,subject,at FROM events WHERE
-        memoir IN (?,(SELECT json_extract(data,'$.editor') FROM records WHERE id=? AND kind='memoir'))
-        AND type='catalog_recovery_exhausted' AND json_extract(data,'$.incident')=?
-        AND actor='runner' AND json_extract(data,'$.resource')=? AND json_extract(data,'$.deadline')=? ORDER BY seq`).all(row.memoir,row.memoir,row.id,resource,deadline);
+      const evidence=db.prepare(`SELECT seq,subject,at,data,refs FROM events WHERE memoir IN (?,?)
+        AND type='catalog_recovery_exhausted' AND actor='runner' AND at>=? AND json_extract(data,'$.resource')=?
+        ORDER BY seq`).all(row.memoir,editorMemoir(db,row.memoir),row.data.at,resource).filter(event=>{
+          const observed=resolveJson(db,event);
+          return observed.incident===row.id&&observed.deadline===deadline;
+        });
       if(!evidence.length)blockers.push('release_catalog_evidence');
       admission=evidence;
     }
