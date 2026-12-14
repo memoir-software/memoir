@@ -66,7 +66,7 @@ test('successor review needs explicit fresh passage receipts; predecessor and se
   assert.throws(()=>e.review(n.token,'Retain','Checked qualification.',[source],key(),[old.receipt]),(error:any)=>error.code==='source_passage_unread'&&error.message.includes('not a passage receipt delivered in this context')&&!error.message.includes(source));
   e.sourceLocate(n.token,source,'17:30');assert.throws(()=>e.review(n.token,'Retain','Checked qualification.',[source],key()),{code:'source_unread'});
   const read=e.sourcePassage(n.token,source,metadata.version,0,100);
-  assert.throws(()=>e.review(n.token,'Retain','Checked qualification.',[],key(),[read.receipt]),(error:any)=>error.code==='source_passage_unread'&&error.message.includes(`Add ${source} to sources`));
+  assert.throws(()=>e.review(n.token,'Retain','Checked qualification.',[],key(),[read.receipt]),(error:any)=>error.code==='source_passage_unread'&&error.message.includes(`Receipt ${read.receipt} is for source ${source}`)&&error.message.includes('Leave out receipts for unselected sources')&&error.message.includes('full title and text'));
   const review=e.review(n.token,'Retain','Checked original wording, weekday scope and uncertainty.',[source],key(),[read.receipt]);
   assert.equal(review.evidencePassages[0].offset,0);assert.equal(review.evidencePassages[0].end,100);assert.equal(e.store.get(`${n.session}:source:${source}`),undefined);
   e.publish(n.token,review.token,key());e.batches.confirm(n.token,{item:e.store.get(request)!.data.items[0].item,result:'saved',pages:[m.index]},key());e.tasks.finish(n.token,'success','Saved weekday rule and Saturday uncertainty.',key());

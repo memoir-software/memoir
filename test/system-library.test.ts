@@ -246,10 +246,23 @@ test('editor teaching owns direct work, shared memory and verification without c
 test('teaching says what the citation check counts and names the save field; a new page\'s later saves and review need edit_prepare',()=>{
  const publish=byName.get('publish')!.body,format=byName.get('draft-format')!.body;
  assert.match(publish,/Include each source your drafts cite more often than the published pages, even by one marker/);
- assert.match(publish,/saves list them in `citedMoreOften`, and `commit_evidence` names any omitted\./);
+ assert.match(publish,/Follow `citedMoreOften.next` on saves for any beyond eight\. `commit_evidence` names omissions\./);
  assert.doesNotMatch(publish,/gains citations across edited pages/);
  assert.match(format,/A new page's first save needs no preparation\. Saving that draft again and its review both need `edit_prepare` for it, which is tied to its proposed path/);
  assert.match(format,/again if it was made before the link/);
+});
+test('publication teaching separates receipt identity, source selection and excerpt availability',()=>{
+ const p=byName.get('publish')!;
+ for(const role of ['editor','report'] as const){
+  const body=systemBody(p.body,p.views,role);
+  assert.match(body,/full title and text of every ID/);
+  assert.match(body,/receipts only for IDs in `sources`/);
+  assert.match(body,/full read needs no receipt/);
+  const tools=workerTools(undefined,'',role);
+  assert.match(tools.find(t=>t.name==='publication_review')!.description,/receipts for IDs in sources/);
+  if(role==='editor')assert.doesNotMatch(body,/source_excerpt/);
+  else assert.match(body,/If available.*source_excerpt.*new ID.*Omit the original’s receipts/);
+ }
 });
 test('draft teaching explains the enforced narrative floor without padding or incidental-edit exemption',()=>{
  const format=byName.get('draft-format')!.body;

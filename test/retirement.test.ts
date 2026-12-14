@@ -241,6 +241,7 @@ test('a staged retirement counts as the published page it removes: a citation mo
  assert.deepEqual(first.citedMoreOften,{sources:[source],message:CITED_MORE_SAVED_RETIRING});
  // Staging the retirement of the page it left returns no list; the next save has none.
  e.prepareEdit(w.token,page);assert.equal('citedMoreOften' in e.retirePage(w.token,page,key()),false);
+ assert.deepEqual(e.draftCitations(w.token,0).citedMoreOften.sources,[]);
  e.prepareEdit(w.token,m.index);const second=e.draft(w.token,m.index,merged('The supplier instruction now lives here.'),key());
  assert.equal('citedMoreOften' in second,false,'The retired page\'s citation is on the published side of the count.');
  // A revert counts the staged retirement as a save does: reverting another draft lists nothing.
@@ -248,6 +249,7 @@ test('a staged retirement counts as the published page it removes: a citation mo
  assert.deepEqual(e.revertDraft(w.token,other,key()),{page:other,status:'reverted'});
  // Reverting the retirement puts the page back beside the draft that copied its citation.
  assert.deepEqual(e.revertDraft(w.token,page,key()),{page,status:'reverted',citedMoreOften:first.citedMoreOften});
+ assert.deepEqual(e.draftCitations(w.token,0).citedMoreOften.sources,[source]);
  // With the retirement staged again, the review needs no source for the moved citation.
  e.prepareEdit(w.token,page);e.retirePage(w.token,page,key());for(const target of [m.index,page])e.prepareEdit(w.token,target);
  const r=e.review(w.token,'Merge delivery','Move the supplier instruction into the Index and retire its former page.',[],key());

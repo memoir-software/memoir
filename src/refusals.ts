@@ -39,7 +39,7 @@ export const NEW_PAGE_RULE=`A new page holds at most ${NEW_PAGE_LIMIT.toLocaleSt
  * task). Only the commit_evidence refusal, which states the rule as
  * CITED_MORE_RULE, adds CITED_MORE_DUPLICATE. */
 const CITED_MORE_FACT='Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources.';
-export const CITED_MORE_SAVED=`${CITED_MORE_FACT} A citation moved between pages is listed until both pages are saved.`;
+export const CITED_MORE_SAVED=`${CITED_MORE_FACT} Readers get full titles and texts. A citation moved between pages is listed until both pages are saved.`;
 export const CITED_MORE_SAVED_RETIRING=`${CITED_MORE_FACT} A citation moved between pages is listed until both pages are saved or the page it left is staged for retirement.`;
 export const CITED_MORE_RULE='publication_review needs each such source in sources.';
 export const CITED_MORE_DUPLICATE='A marker duplicated by mistake can be removed instead.';
