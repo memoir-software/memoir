@@ -241,6 +241,7 @@ test('a staged retirement counts as the published page it removes: a citation mo
  assert.deepEqual(first.citedMoreOften,{sources:[source],message:CITED_MORE_SAVED_RETIRING});
  // Staging the retirement of the page it left returns no list; the next save has none.
  e.prepareEdit(w.token,page);assert.equal('citedMoreOften' in e.retirePage(w.token,page,key()),false);
+ assert.deepEqual(e.draftCitations(w.token,0).citedMoreOften.sources,[]);
  e.prepareEdit(w.token,m.index);const second=e.draft(w.token,m.index,merged('The supplier instruction now lives here.'),key());
  assert.equal('citedMoreOften' in second,false,'The retired page\'s citation is on the published side of the count.');
  // A revert counts the staged retirement as a save does: reverting another draft lists nothing.
@@ -248,6 +249,7 @@ test('a staged retirement counts as the published page it removes: a citation mo
  assert.deepEqual(e.revertDraft(w.token,other,key()),{page:other,status:'reverted'});
  // Reverting the retirement puts the page back beside the draft that copied its citation.
  assert.deepEqual(e.revertDraft(w.token,page,key()),{page,status:'reverted',citedMoreOften:first.citedMoreOften});
+ assert.deepEqual(e.draftCitations(w.token,0).citedMoreOften.sources,[source]);
  // With the retirement staged again, the review needs no source for the moved citation.
  e.prepareEdit(w.token,page);e.retirePage(w.token,page,key());for(const target of [m.index,page])e.prepareEdit(w.token,target);
  const r=e.review(w.token,'Merge delivery','Move the supplier instruction into the Index and retire its former page.',[],key());
@@ -311,6 +313,7 @@ test('review: retiring an automatic size target can finish through its historica
  for(const target of [m.index,page,replacement])e.prepareEdit(run.token,target);
  const r=e.review(run.token,'Consolidate the observation','Retain the same reported experience once with its source and a discoverable current route.',[source],key());approve(e,r);
  const saved=e.publish(run.token,r.token,key());assert.equal(e.page(replacement).body,original);assert.ok(e.page(replacement).body.length<=4000);assert.equal(e.store.get(page)!.state,'retired');
+ assert.deepEqual(saved.sizeTarget,{maximum:4000,conditionSatisfied:true,retired:true,reducedIn:saved.publication});
  const route=e.store.get(`retirement:${page}`)!.data,old=history(e,run.token,page,route.snapshot);assert.equal(old.currentReadingCredit,false);assert.ok(old.markdown.length>8000);
  prepare(e,run.token,replacement);assert.equal(e.read(run.token,replacement).status,'delivered');assert.equal(e.sourceReadReference(run.token,replacement,'1').source.content,quote);
  finishEditor(e,{token:run.token,task},'Preserved the supported observation and retired its oversized container.');assert.equal(e.tasks.status(task).state,'finished');

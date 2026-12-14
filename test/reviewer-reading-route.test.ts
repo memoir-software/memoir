@@ -48,9 +48,9 @@ function change(e:Engine,token:string,pages:string[],structural:boolean,note='Th
  for(const p of pages)e.prepareEdit(token,p);
 }
 /** Publish a This page rule on one page, so a scribe's edit of it gets a rules review. */
-function rule(e:Engine,memoir:string,page:string){
+function rule(e:Engine,memoir:string,page:string,thisPage='Preserve the distinction between an observation and permission for future use.'){
  const p=editor(e,memoir);prepare(e,p.token,page);e.prepareEdit(p.token,page);e.reorganizationProtect(p.token,[page],false,key());
- e.draft(p.token,page,ruleDocument({thisPage:'Preserve the distinction between an observation and permission for future use.',everythingBelow:''}),key(),'editorial-rules');
+ e.draft(p.token,page,ruleDocument({thisPage,everythingBelow:''}),key(),'editorial-rules');
  e.prepareEdit(p.token,page);const r=e.review(p.token,'State the observation rule','Apply a local preservation rule.',[],key()),v=start(e,r.reviewers![0]);
  followReads(e,v.token);e.reviewVerdict(v.token,r.token,true,checks,key());e.tasks.finish(v.token,'success','Checked the fictional rule.',key());
  e.publish(p.token,r.token,key());e.tasks.inspectResult(p.token,v.task);e.tasks.finish(p.token,'success','Published the local rule.',key());
@@ -324,6 +324,40 @@ function shown(e:Engine,token:string){
  };
 }
 type Shown={version:Version;page:string;title:string;because:unknown};
+test('a local rule can require evidence at a destination outside the ordered comparison',async()=>{
+ const {e,m,ids,s}=build(branches);try{
+  const note='A volunteer reported a loose handle on Tuesday.',source=e.admitSource(m.memoir,e.session(s.token).actor,'Volunteer report',note);
+  const seed=worker(e,m.memoir);e.sourceRead(seed.token,source);
+  change(e,seed.token,[ids.Wrench],false,note+'[^1]\n\n[^1]: '+source);
+  e.publish(seed.token,e.review(seed.token,'Record handle condition','Keep the observation separate from any repair.',[source],key()).token,key());
+  e.tasks.finish(seed.token,'success','Recorded the observation.',key());
+  rule(e,m.memoir,ids.Lamp,'Verify every linked observation against the citation at its destination.');
+  const w=worker(e,m.memoir);prepare(e,w.token,ids.Wrench);
+  change(e,w.token,[ids.Lamp],false,'See → [[wrench]] for the volunteer’s loose handle report.');
+  const r=e.review(w.token,...intent,[],key()),v=start(e,r.reviewers![0]),call=shown(e,v.token);
+  const packet=await call('review_stage');assert.equal(packet.reviewScope,'rules');
+  assert.match(JSON.stringify(packet),/Verify every linked observation/);
+  assert.ok(!packet.reads.some((entry:Shown)=>['tools','wrench'].includes(entry.page)));
+  const verdict={review:packet.review,approved:true,findings:checks};
+  for(const {version,page} of packet.reads){
+   if(version==='proposed'&&page==='lamp'){
+    prepare(e,v.token,ids.Lamp);
+    assert.equal((await call('review_verdict',verdict)).error,'review_pages_unread');
+   }
+   const read=await call('review_page',{version,page});assert.equal(read.status,'delivered');
+   if(version==='proposed'&&page==='lamp')assert.match(read.markdown,/\[\[wrench\]\]/);
+  }
+  assert.deepEqual((await call('review_stage')).reads,[]);
+  const target={version:'proposed',page:'wrench'},missing=await call('review_page',target);
+  assert.equal(missing.status,'withheld');assert.equal(missing.nextRead.arguments.page,'tools');
+  await call('review_page',missing.nextRead.arguments);
+  const dest=await call('review_page',target);assert.equal(dest.status,'delivered');
+  const id=dest.markdown.match(/\[\^1\]: (s-[a-z0-9]{6})/)[1];
+  assert.equal((await call('source_read',{source:id})).content,note);
+  assert.equal((await call('review_verdict',verdict)).status,'awaiting_completion');
+ }finally{e.close();}
+});
+
 /** Pass each entry of reads to review_page exactly as review_stage showed it,
  * then approve. A stage can rename a page, so an entry names its page as its
  * own version does; the refusal of an early approval shows the same entries. */

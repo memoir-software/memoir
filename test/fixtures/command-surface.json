@@ -2305,7 +2305,7 @@
    "source_excerpt": [
     {
      "name": "source_excerpt",
-     "description": "Select an exact passage under a reader-safe title. Cite the returned source.",
+     "description": "Stage an exact passage from this batch under a safe title. Cite the new ID. No read credit.",
      "parameters": {
       "type": "object",
       "required": [
@@ -2615,7 +2615,7 @@
    "draft_edit": [
     {
      "name": "draft_edit",
-     "description": "Replace exact passages in the document as last read or drafted. Each old must occur once; the complete result passes the same checks as draft_write.",
+     "description": "Replace exact passages as last read or drafted. Each old must occur once. draft_write checks apply to the whole result.",
      "parameters": {
       "type": "object",
       "required": [
@@ -2655,7 +2655,7 @@
     },
     {
      "name": "draft_edit",
-     "description": "Replace exact passages in the document as last read or drafted. Each old must occur once; the complete result passes the same checks as draft_write.",
+     "description": "Replace exact passages as last read or drafted. Each old must occur once. draft_write checks apply to the whole result.",
      "parameters": {
       "type": "object",
       "required": [
@@ -2709,7 +2709,7 @@
    "draft_list": [
     {
      "name": "draft_list",
-     "description": "Discover retained drafts for this task, with remaining closing steps. Follow next as after; metadata gives no reading credit.",
+     "description": "Task drafts and closing steps (next as after), or citedMoreOften:0 for citation gains. No read credit.",
      "parameters": {
       "type": "object",
       "properties": {
@@ -2720,6 +2720,13 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 100
+       },
+       "citedMoreOften": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "version": {
+        "type": "string"
        }
       },
       "additionalProperties": false
@@ -2729,7 +2736,7 @@
    "draft_read": [
     {
      "name": "draft_read",
-     "description": "Read your retained document draft in this context before revising or reviewing it. diff adds a comparison; neither grants published-page reading credit. For page prose, proseCharacters counts the draft body.",
+     "description": "Read retained drafts here before revision or review. diff adds a comparison. No published-page read credit. proseCharacters counts draft body prose.",
      "parameters": {
       "type": "object",
       "required": [
@@ -2748,7 +2755,7 @@
     },
     {
      "name": "draft_read",
-     "description": "Read your retained document draft in this context before revising or reviewing it. diff adds a comparison; neither grants published-page reading credit. For page prose, proseCharacters counts the draft body.",
+     "description": "Read retained drafts here before revision or review. diff adds a comparison. No published-page read credit. proseCharacters counts draft body prose.",
      "parameters": {
       "type": "object",
       "required": [
@@ -2781,7 +2788,7 @@
    "draft_revert": [
     {
      "name": "draft_revert",
-     "description": "Revert one unpublished document draft while retaining its history.",
+     "description": "Revert one draft, keeping its history.",
      "parameters": {
       "type": "object",
       "required": [
@@ -2797,7 +2804,7 @@
     },
     {
      "name": "draft_revert",
-     "description": "Revert one unpublished document draft while retaining its history.",
+     "description": "Revert one draft, keeping its history.",
      "parameters": {
       "type": "object",
       "required": [
@@ -2849,7 +2856,7 @@
    "publication_review": [
     {
      "name": "publication_review",
-     "description": "Read sys_publish before the first review. Give the public intent. Check the changes and open pages marked inspectionRequired. bounded:true splits the overview. comparePrevious:true adds an advisory comparison.",
+     "description": "Read sys_publish first. Give public intent. Use receipts for IDs in sources only. Check changes and open inspectionRequired pages. bounded splits the overview. comparePrevious adds an advisory diff.",
      "parameters": {
       "type": "object",
       "required": [
@@ -3466,7 +3473,7 @@
    "reorganization_check": [
     {
      "name": "reorganization_check",
-     "description": "Record source investigation and current preservation/connection checks.",
+     "description": "Record investigation and current findings in one checks object.",
      "parameters": {
       "type": "object",
       "required": [
@@ -3802,7 +3809,7 @@
    "review_stage": [
     {
      "name": "review_stage",
-     "description": "Identify the exact stage and its old/proposed comparison pages. Pass each entry of reads to review_page in order: it is every page read still owed, and none is withheld.",
+     "description": "Open the stage. Pass each reads entry to review_page in order for the frozen comparison. Check other links or evidence as the review requires.",
      "parameters": {
       "type": "object",
       "properties": {},

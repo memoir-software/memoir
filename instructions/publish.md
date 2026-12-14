@@ -2,20 +2,24 @@
 name: publish
 title: Review and publish drafts
 requires: [meaning, source-integrity]
+views:
+  - readers: [editor]
+    replace: "If available, use `source_excerpt` for mixed material in this batch. Give a safe title and an exact passage preserving attribution and conditions. Cite and select the new ID alone for that passage. Omit the original’s receipts."
+    with: "An excerpt has its own ID. Only receipts for that ID apply to it."
 ---
 # Review and publish drafts
 
-In `publication_review`, give readers a public summary and explanation of the intended outcome and why. For structural work include scope and success conditions. Keep private working state out.
+In `publication_review`, give a public summary and explain the intended outcome and why. For structural work include scope and success conditions. Keep private work out.
 
-Check the before/after passages against the exact baseline you read here. Open pages marked `inspectionRequired` in any order with `publication_review_part({token,page})`, following `next` to the end of each. Any full page is available this way. If the overview is bounded, follow its `next` for the page list, evidence and warnings.
+Check before/after passages against the exact baseline read here. For a bounded overview, follow `next` through the page list, evidence and warnings. Open every `inspectionRequired` page in any order with `publication_review_part({token,page})`, following `next` to the end. Any page opens this way.
 
 Does each opening introduce its subject given the path so far? Check the draft against old meaning, retained sources and required context. Keep useful superseded proposals and reasons discoverable beyond the sources. Check who did what, conditions, uncertainty and attribution. “The supplier confirmed; Ana is the contact” does not establish Ana confirmed. Equally, add no qualification a source does not call for. An unnamed actor stays unnamed; a passed temperature check is stronger than merely heating.
 
 `incomingLinks` shows introductions from read/drafted pages, always including each parent. Repair any now-misleading introduction; you need not hunt every incoming link. A bare door needs a useful reason to visit. Check that relocated meaning remains in preparation where readers rely on it.
 
-Readers can open every title and text in `sources`, including sender testimony. For mixed restricted intake, use `source_excerpt` with a safe title and an exact passage preserving conditions and attribution. Cite and select its returned ID alone for that passage. Omit claims without permitted support.
+Readers get the full title and text of every ID in `sources`, even uncited testimony. Exclude `citableHere:false`. Check permission even when true. If available, use `source_excerpt` for mixed material in this batch. Give a safe title and an exact passage preserving attribution and conditions. Cite and select the new ID alone for that passage. Omit the original’s receipts. Omit claims without permitted support.
 
-Exclude `citableHere:false` sources. For scoped reads, include this context’s `source_passage` receipts in `evidencePassages`, or a `version` for all its passages read here. Check the ranges support every changed claim and qualification. Include each source your drafts cite more often than the published pages, even by one marker; saves list them in `citedMoreOften`, and `commit_evidence` names any omitted. Neither receipts nor citation counts prove faithfulness.
+List sources relied on. Include each source your drafts cite more often than the published pages, even by one marker. Follow `citedMoreOften.next` on saves for any beyond eight. `commit_evidence` names omissions. Check support for every changed claim and qualification. For scoped reads, `evidencePassages` takes this context’s receipts only for IDs in `sources`, or a `version` for all matching passages read here from those IDs. A full read needs no receipt.
 
 Use `reviewerWaits` or `task_wait` on each reviewer ID before commit. Approval can precede publication. Editors receive the final result before finishing. For nonstructural scribe edits, only a local This page rule triggers rule review. Editors follow → [[sys_editor-work]]. On `lastReview`, weigh the findings, make final corrections, then call `publication_review` for a current mechanically valid candidate. `finalJudgment` means no third reviewer runs.
 
@@ -25,4 +29,4 @@ A citation decrease warns of possible accidental loss. Removing citations can be
 
 When satisfied, call `publication_commit` with the review token. List each current intentional removal warning ID once in `intentionalCitationRemovals`. Check the actual effects. A refusal publishes nothing and preserves earlier successes.
 
-For ordinary scribes, publication includes every active draft and closes writing. A session report permits at most one publication across the entire task, even across handoffs; finish its drafts together.
+Ordinary scribes publish all active drafts together, closing writing. Each report allows at most one publication across handoffs.

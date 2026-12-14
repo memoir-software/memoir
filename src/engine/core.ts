@@ -785,7 +785,7 @@ export class Engine {
    * citation (#261). A source this session may read through a connection gets
    * its real reason; unknown and unreadable ones keep one identical answer. */
   private requireLocalSource(s:RecordRow<Context>,source:string,where:Record<string,unknown>) {
-    const r=this.store.get(source);if(r&&r.memoir===s.memoir&&(r.kind==='source'||mayReadReportSource(this.store,s,r)))return;
+    const r=this.store.get(source);if(r&&r.memoir===s.memoir&&(r.kind==='source'||mayReadReportSource(this.store,s,r)))return r.kind;
     fail('source_audience',{...where,source,...(r?.kind==='source'&&this.allowed(s,r.memoir)?{reason:'connected_memoir',message:'This source belongs to another memoir you may read, so it can guide your work but cannot be cited or attached here: that would show it to this memoir\'s readers. Cite a source of this memoir instead, or leave it out and tell the sender which source could not be used and why.'}:{})});
   }
   /** The source ID a source's short handle names (#807). */
@@ -1036,7 +1036,8 @@ export class Engine {
       // An ordinary writer keeps an existing page's title: say so before it
       // composes a draft rather than when draft_write refuses (#443).
       const protection=this.protectionNotice(s,page),fixedTitle=p.memoir===s.memoir&&this.ordinaryWriting(s);
-      return {status:'delivered' as const,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,editorialRules,doorBindings:this.deliveredDoors(s,shown),protection,editableTitle:fixedTitle?false:undefined};
+      return {status:'delivered' as const,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,editorialRules,doorBindings:this.deliveredDoors(s,shown),protection,editableTitle:fixedTitle?false:undefined,
+        sizeTarget:branch&&s.data.role==='editor'&&p.memoir===s.memoir?this.editor.publishedSize(s.data.task!,page):undefined};
     });
   }
   /** A reorganization writer's credit for published versions its branch hides.
@@ -1072,7 +1073,8 @@ export class Engine {
       this.rememberReadLinks(s,shown);
       this.event(s.memoir,s.actor,'memoir',s.data.task??s.id,'published_base_delivered',{session:s.id,page,revision:p.revision,markdown});
       const opening=this.writerOpening(s,p);
-      return {status:'delivered' as const,published:true,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,writingCredit:false};
+      return {status:'delivered' as const,published:true,id:page,revision:p.revision,updated:p.updated,readAt:this.now(),proseCharacters:proseLength(p.body),openingCharacters:opening.openingCharacters,openingMinimumCharacters:opening.openingMinimumCharacters,markdown,writingCredit:false,
+        sizeTarget:s.data.role==='editor'&&p.memoir===s.memoir?this.editor.publishedSize(s.data.task!,page):undefined};
     });
   }
   preparationStatus(token:string,page:string) {
@@ -1155,8 +1157,13 @@ export class Engine {
     if(!source||!this.allowed(s,source.memoir)||(source.kind!=='source'&&!mayReadReportSource(this.store,s,source)))fail('unavailable');
     return source;
   }
+  /** Citability says which memoir owns the source. It cannot authorize release. */
+  private sourceSelection(s:RecordRow<Context>,kind:string) {
+    return kind==='report-source'&&s.data.role==='report'
+      ?{selection:'Restricted. Selecting this ID releases its full title and text at commit. For mixed material use source_excerpt.'}:{};
+  }
   private passageSource(s:RecordRow<Context>,source:string,archive?:string) {
-    if(archive){const record=this.archival(s,archive).record(source,'source');return {record,metadata:sourceContentMetadata(record.data.content)};}
+    if(archive){const record=this.archival(s,archive).record(source,'source');return {record,metadata:sourceContentMetadata(record.data.content),selection:{}};}
     const access=this.store.db.prepare("SELECT id,memoir,kind,parent FROM records WHERE id=? AND kind IN ('source','report-source')").get(source);
     if(!access||!this.allowed(s,access.memoir as string)||(access.kind!=='source'&&!mayReadReportSource(this.store,s,access as unknown as RecordRow)))fail('unavailable');
     let value=this.passageSources.get(source);
@@ -1168,11 +1175,12 @@ export class Engine {
         this.passageSources.set(source,value);
       }
     }
-    return value;
+    // Admission changes the current kind even while the text stays cached.
+    return {...value,selection:this.sourceSelection(s,access.kind as string)};
   }
   /** Discovery only: content offsets never describe the serialized source wrapper. */
   sourceLocate(token:string,source:string,quote?:string,after=0,limit=20,version?:string,archive?:string) {
-    const s=this.session(token);this.ready(s);const {record:r,metadata}=this.passageSource(s,source,archive),content=r.data.content as string;
+    const s=this.session(token);this.ready(s);const {record:r,metadata,selection}=this.passageSource(s,source,archive),content=r.data.content as string;
     if(!Number.isSafeInteger(after)||after<0||after>content.length||!Number.isSafeInteger(limit)||limit<1||limit>100)fail('inspection_window');
     if(version!==undefined&&version!==metadata.contentSha256||after>0&&version===undefined)fail('inspection_changed',internal(s.data.role)
       ?{message:'Pass this source content version when continuing discovery.',nextRead:{operation:'source_locate',arguments:{source,...(quote===undefined?{}:{quote}),after,limit,version:metadata.contentSha256,...(archive?{archive}:{})}}}
@@ -1190,7 +1198,7 @@ export class Engine {
     // Without a quote locate always repeats the source details; with one, an
     // internal context that already received them with a passage gets the matches.
     const repeated=quote!==undefined&&this.sourceDetailsDelivered(s,source,metadata.contentSha256,archive);
-    return {source,citableHere:r.memoir===s.memoir,...repeated?{sourceDetails:deliveredSourceDetails}:{description:r.data.description,captured:r.data.captured,origin:r.data.origin,...(r.data.importedAttribution?{importedAttribution:r.data.importedAttribution}:{}),...metadata},
+    return {source,citableHere:r.memoir===s.memoir,...repeated?{sourceDetails:deliveredSourceDetails}:{...selection,description:r.data.description,captured:r.data.captured,origin:r.data.origin,...(r.data.importedAttribution?{importedAttribution:r.data.importedAttribution}:{}),...metadata},
       version:metadata.contentSha256,totalCharacters:content.length,...repeated?{}:{offsetUnits:'UTF-16 code units',format:'source content'},
       ...(quote===undefined?{}:{matches:located,nextOffset}),readingCredit:false};
   }
@@ -1202,7 +1210,7 @@ export class Engine {
   /** An exact original-content passage. Its receipt proves only this delivery,
    * never full-source consultation or semantic support for a proposed claim. */
   sourcePassage(token:string,source:string,version:string,offset=0,limit=8000,archive?:string) {
-    const s=this.session(token);this.ready(s);const {record:r,metadata}=this.passageSource(s,source,archive),content=r.data.content as string;
+    const s=this.session(token);this.ready(s);const {record:r,metadata,selection}=this.passageSource(s,source,archive),content=r.data.content as string;
     if(version!==metadata.contentSha256)fail('inspection_changed',internal(s.data.role)
       ?{message:'Use this source content version. source_read_part versions name its JSON text, not its content.',nextRead:{operation:'source_passage',arguments:{source,version:metadata.contentSha256,offset,limit,...(archive?{archive}:{})}}}
       :'Locate the source again and use its content version.');
@@ -1216,7 +1224,7 @@ export class Engine {
     for(const [from,to] of this.store.list('source-passage',{actor:s.id,parent:source}).filter(p=>p.data.version===version&&p.data.archive===archive).map(p=>[p.data.offset,p.data.end]).sort((a,b)=>a[0]-b[0]))
       if(from<=covered)covered=Math.max(covered,to);
     const result={...scope,receipt,citableHere:r.memoir===s.memoir,text:content.slice(offset,end),
-      ...repeated?{sourceDetails:deliveredSourceDetails}:{description:r.data.description,captured:r.data.captured,origin:r.data.origin,...(r.data.importedAttribution?{importedAttribution:r.data.importedAttribution}:{}),...metadata},
+      ...repeated?{sourceDetails:deliveredSourceDetails}:{...selection,description:r.data.description,captured:r.data.captured,origin:r.data.origin,...(r.data.importedAttribution?{importedAttribution:r.data.importedAttribution}:{}),...metadata},
       totalCharacters:content.length,nextOffset:end<content.length?end:null,partial:offset!==0||end!==content.length,
       passagesCoverSource:covered>=content.length,fullSourceCredit:!archive&&!!this.store.get(`${s.id}:source:${source}`),...repeated?{}:{offsetUnits:'UTF-16 code units',format:'source content'}};
     this.event(s.memoir,s.actor,internal(s.data.role)&&s.data.role!=='editor'?'memoir':'private',s.data.task??s.id,'source_passage_read',result);
@@ -1235,7 +1243,7 @@ export class Engine {
       const r=this.store.get(receipt);
       if(r?.kind!=='source-passage'||r.actor!==s.id||r.data.archive)fail('source_passage_unread',`${receipt} is not a passage receipt delivered in this context. Use receipts source_passage returned here.`);
       // The receipt is this context's own, so naming its source discloses nothing (#532).
-      if(!sources.includes(r.data.source))fail('source_passage_unread',`Receipt ${receipt} is for source ${r.data.source}, which this review's sources omit. Add ${r.data.source} to sources, or leave the receipt out.`);
+      if(!sources.includes(r.data.source))fail('source_passage_unread',`Receipt ${receipt} is for source ${r.data.source}, which this review's sources omit. Leave out receipts for unselected sources. An excerpt has its own ID and cannot use the original’s receipt. Select a source only if you intend readers to see its full title and text.`);
       const {metadata}=this.passageSource(s,r.data.source);
       if(r.data.version!==metadata.contentSha256)fail('source_passage_unread','Read the current original passage again before reviewing.');
       return {receipt,...r.data};
@@ -1245,7 +1253,7 @@ export class Engine {
     const s=this.session(token);this.ready(s);const r=archive?this.archival(s,archive).record(source,'source'):this.readableSource(s,source);
     if(!archive&&s.data.role==='report')this.store.put(row('source-credit',`${s.id}:source:${source}`,s.memoir,{source},s.id,source));
     this.event(s.memoir,s.actor,internal(s.data.role)&&s.data.role!=='editor'?'memoir':'private',s.data.task??s.id,'source_read',{source,...(archive?{archive}:{}),data:r.data});
-    return {id:r.id,...r.data,citableHere:r.memoir===s.memoir,...sourceContentMetadata(r.data.content)};
+    return {id:r.id,...r.data,citableHere:r.memoir===s.memoir,...this.sourceSelection(s,r.kind),...sourceContentMetadata(r.data.content)};
   }
   /** A bounded part's JSON text. A worker reads it with the handles the
    * result encoder gives a whole result, which cannot reach inside text (#867). */
@@ -1277,7 +1285,7 @@ export class Engine {
     const part=this.inspectPart(s,archive?'archive-source:'+archive:'source',source,text,offset,limit,version);
     if(!archive&&part.complete&&s.data.role==='report')this.store.put(row('source-credit',`${s.id}:source:${source}`,s.memoir,{source},s.id,source));
     this.event(s.memoir,s.actor,internal(s.data.role)&&s.data.role!=='editor'?'memoir':'private',s.data.task??s.id,'source_part_read',{source,...(archive?{archive}:{}),...part});
-    return {source,...part};
+    return {source,...part,...offset===0?this.sourceSelection(s,r.kind):{}};
   }
   sourceReadReference(token:string,page:string,reference:string,revision?:string,locate=false) {
     const s=this.session(token);this.ready(s);
@@ -1897,18 +1905,39 @@ export class Engine {
   private citedMoreOften(s:RecordRow<Context>,pages:Pick<ReturnType<Engine['candidatePages']>,'candidate'|'oldPages'>=this.candidatePages(s)) {
     return addedCitations(pages.oldPages,pages.candidate);
   }
+  /** A continuation depends only on the ordered IDs it completes. Never
+   * combine part of a stale list with part of the current one. */
+  private citationWindow(sources:string[],offset:number,limit:number,version?:string) {
+    const end=offset+limit,more=sources.length-end;
+    const continuing=offset>0||version!==undefined;
+    const current=more>0||continuing?digest(JSON.stringify(sources)):undefined;
+    if(continuing&&version!==current)
+      fail('inspection_changed',{message:'Discard the earlier citation list. Start again with the current drafts.',next:{operation:'draft_list',arguments:{citedMoreOften:0}}});
+    if(offset>0&&offset>=sources.length)fail('inspection_window');
+    return {sources:sources.slice(offset,end),...(more>0?{more,next:{operation:'draft_list',arguments:{citedMoreOften:end,version:current}}}:{})};
+  }
+  /** Explicit discovery may explain a failed count. A save must still succeed. */
+  draftCitations(token:string,offset:number,version?:string,limit=100) {
+    const s=this.session(token);this.ready(s);this.tasks.owned(s);
+    if(!['report','editor'].includes(s.data.role))fail('unavailable');
+    if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>100)fail('inspection_window');
+    const sources=this.citedMoreOften(s).map(a=>a.source);
+    const citedMoreOften=this.citationWindow(sources,offset,limit,version);
+    for(const source of citedMoreOften.sources)this.requireLocalSource(s,source,{});
+    return {citedMoreOften,readingCredit:false};
+  }
   /** What a save or a draft revert says of that list: a fact about all
-   * the writer's current drafts, so the latest result is the current answer,
+   * the writer's current drafts as of that operation,
    * and absent when no source gained. It never refuses: where the review
    * would refuse the gathering or the count for another reason (a retired
    * page, a malformed published footnote), that refusal stays the review's.
    * Only a writer that can stage a retirement (retirePage asks the same of
    * it) is told that staging one ends the listing of a moved citation. */
-  private citedMoreOftenNotice(s:RecordRow<Context>,graph?:Map<string,Page>):{citedMoreOften?:{sources:string[];more?:number;message:string}} {
+  private citedMoreOftenNotice(s:RecordRow<Context>,graph?:Map<string,Page>):{citedMoreOften?:ReturnType<Engine['citationWindow']>&{message:string}} {
     let sources:string[];
     try{sources=this.citedMoreOften(s,this.candidatePages(s,graph)).map(a=>a.source);}catch(error){if(error instanceof MemoirError)return {};throw error;}
     if(!sources.length)return {};
-    return {citedMoreOften:{sources:sources.slice(0,CITED_MORE_SHOWN),...(sources.length>CITED_MORE_SHOWN?{more:sources.length-CITED_MORE_SHOWN}:{}),
+    return {citedMoreOften:{...this.citationWindow(sources,0,CITED_MORE_SHOWN),
       message:this.structuralWriter(s)?CITED_MORE_SAVED_RETIRING:CITED_MORE_SAVED}};
   }
   /** Review's placement refusals, reported when a draft is saved (#128): a
@@ -2537,6 +2566,7 @@ export class Engine {
       // Name every draft whose published base changed in the first refusal
       // that meets one, read_before_write included (#463).
       const reconcile=this.structuralWriter(s)?[]:this.draftsToReconcile(s),staleBases=reconcile.length?{draftsToReconcile:reconcile}:{};
+      const restrictedCitations=new Set<string>();
       for(const d of ds) {
         const p=graph.get(d.parent)!;const old=this.store.get<Page>(p.id)?.data;
         validateNarrative(p.body,undefined,p.id);
@@ -2550,7 +2580,8 @@ export class Engine {
             if(this.store.get(`${this.draftOwner(s)}:base:${p.id}`)?.data.revision!==old.revision)this.draftBaseChanged(s,p.id,reconcile);
           }
           if(old)this.checkProtection(s,p.id);if(old&&old.parent!==p.parent)this.structureChanged(graph,old,p,draftedPages);}
-        for(const [reference,source] of citations(p.body))this.requireLocalSource(s,source,{reviewCreated:false,page:p.id,reference});
+        for(const [reference,source] of citations(p.body))
+          if(this.requireLocalSource(s,source,{reviewCreated:false,page:p.id,reference})==='report-source')restrictedCitations.add(source);
         this.requireCandidatePreparation(s,p.id,graph,draftedPages);
       }
       const companions=this.companions.review(s,graph);
@@ -2571,16 +2602,20 @@ export class Engine {
         // an editor has none to consult and keeps the general step. A scribe
         // is sent to read only what this context has not read.
         const unread=s.data.role==='report'?missing.filter(source=>!this.store.get(`${s.id}:source:${source}`)):missing;
-        // next for the review carries only sources: the writer keeps its
-        // summary, explanation and evidencePassages, as the step says.
-        const step=!unread.length?`This context has read ${one?'it':'them all'}: call publication_review again, changing only sources to the list in next.`:
+        // Never suggest expanding the selection to release restricted intake.
+        // requireLocalSource checked every candidate citation above.
+        const restricted=missing.filter(source=>restrictedCitations.has(source));
+        const step=restricted.length?'At commit, readers get the full title and text of each selected source listed under restricted. Check permission first. For mixed material, use source_excerpt and change the draft to cite its new ID. Omit unsupported claims. Retry with all permitted supporting sources.':
+          !unread.length?`This context has read ${one?'it':'them all'}: call publication_review again, changing only sources to the list in next.`:
           unread.length<missing.length?'Read each one this context has not read (next names the first), then call publication_review again with all evidence supporting the cited text.':
           'Read each, then call publication_review again with all evidence supporting the cited text.';
+        const next=unread.length?{operation:'source_read',arguments:{source:unread[0]}}:
+          restricted.length?undefined:{operation:'publication_review',arguments:{sources:[...sources,...missing]}};
         fail('commit_evidence',JSON.stringify({
         error:'commit_evidence',reviewCreated:false,page:first.page,reference:first.references[0],source:missing[0],missing,
         passages:unsupported.flatMap(a=>a.passages.map(p=>({source:a.source,...p}))),
         message:`No publication review was created. The proposed pages cite ${one?'a retained source':`${missing.length} retained sources`} more often than before, but sources omits ${one?'it':'them'} (missing lists ${one?'it':'them'}). ${CITED_MORE_RULE} ${CITED_MORE_DUPLICATE} ${step} Only a successful review returns a token for publication_commit.`,
-        next:unread.length?{operation:'source_read',arguments:{source:unread[0]}}:{operation:'publication_review',arguments:{sources:[...sources,...missing]}},help:'sys_publish'
+        ...(restricted.length?{restricted}:{}),next,help:'sys_publish'
       }));}
       const token=id('review');
       const warnings=citationRemovals(oldPages,candidate,token);
@@ -2765,7 +2800,7 @@ export class Engine {
       this.store.put(row('publication',publication,s.memoir,{...publicReview,plan:r.data.explanation,warnings:removals,intentionalCitationRemovals,session:s.id,task:s.data.task,at:this.now()},s.actor,s.data.task??''));
       this.event(s.memoir,s.actor,'memoir',s.data.task!,'publication',{publication,summary:r.data.summary,pages:[...r.data.candidate,...retired].map((p:Page)=>p.id),retired:retired.map(p=>p.id)});
       const status=r.data.candidate.length||retired.length||r.data.companions?.mutations.length?'published':'no-change';
-      if(this.structuralWriter(s))return {publication,status,pageCounts,pageSizes,protectionReleased,protectionHeld:this.store.list('freeze',{actor:s.data.task!,state:'active'}).length,closing:this.tasks.closingSteps(s)};
+      if(this.structuralWriter(s))return {publication,status,pageCounts,pageSizes,sizeTarget:this.editor.publishedSize(s.data.task!),protectionReleased,protectionHeld:this.store.list('freeze',{actor:s.data.task!,state:'active'}).length,closing:this.tasks.closingSteps(s)};
       return {publication,status,pageCounts,pages:r.data.candidate.map((p:Page)=>p.id),retired:retired.map(p=>p.id),writingClosed:true,activeDrafts:[],
         next:this.batches.sessionReport(s.data.task!)?'This report has published. Follow closing for issues, confirmations and one final reply.':'Writing closed. Follow closing in order; use session_handoff for further page work.',
         closing:this.tasks.closingSteps(s)};

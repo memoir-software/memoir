@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {shortHandles} from '../src/handles.ts';
 import {setup,worker,prepare,commissioned,workshopMarkdown,source as admit} from './helpers.ts';
-import {MemoirError} from '../src/store.ts';
+import {MemoirError,digest} from '../src/store.ts';
 import {workerTools} from '../src/runner.ts';
 import {CITED_MORE_SAVED,CITED_MORE_SAVED_RETIRING} from '../src/refusals.ts';
 const error=(code:string)=>(e:unknown)=>e instanceof MemoirError&&e.code===code;
@@ -176,7 +176,7 @@ test('a save lists every source its writer\'s drafts cite more often, and the re
   // One more marker on one page is a gain, although no text moved between pages.
   const second=save(`${reworded}\n\nThe gallery opens at nine.[^venue]`);
   assert.deepEqual(second.citedMoreOften!.sources,[venue]);assert.equal(second.citedMoreOften!.more,undefined);
-  assert.equal(second.citedMoreOften!.message,'Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources. A citation moved between pages is listed until both pages are saved.');
+  assert.equal(second.citedMoreOften!.message,'Your current drafts cite these sources more often than the published pages they replace; publication_review needs each in sources. Readers get full titles and texts. A citation moved between pages is listed until both pages are saved.');
   assert.equal(second.citedMoreOften!.message,CITED_MORE_SAVED,'A scribe cannot stage a retirement and is not told of one.');
   // The field states a fact and what the review needs. A second marker can be
   // correct citing: no save calls one a mistake or advises removing it.
@@ -243,6 +243,10 @@ test('a save names at most eight sources cited more often and counts the rest; a
   const saved=await call('draft_write',{page:'index',markdown});
   assert.equal(saved.status,'draft');assert.deepEqual(saved.citedMoreOften.sources,added.slice(0,8).map(handle),'A worker reads handles, never source IDs.');
   assert.equal(saved.citedMoreOften.more,2);assert.ok(JSON.stringify({citedMoreOften:saved.citedMoreOften}).length<500);
+  const next=saved.citedMoreOften.next;
+  assert.deepEqual(next,{operation:'draft_list',arguments:{citedMoreOften:8,version:handle(digest(JSON.stringify(added)))}});
+  assert.match(next.arguments.version,/^v-[a-z0-9]{6}$/);
+  assert.deepEqual(await call(next.operation,next.arguments),{citedMoreOften:{sources:added.slice(8).map(handle)},readingCredit:false});
   assert.doesNotMatch(JSON.stringify(saved),/s_[0-9a-f]{32}/);
   // The same sources, presented the same way, are the refusal's missing.
   const review=tools.find(t=>t.name==='publication_review')!;
@@ -251,10 +255,78 @@ test('a save names at most eight sources cited more often and counts the rest; a
   assert.deepEqual(refusal.missing.slice(0,8),saved.citedMoreOften.sources);assert.equal(refusal.missing.length,8+saved.citedMoreOften.more);
   // The engine's own result, before presentation, holds the same bounded list.
   const direct=e.draft(w.token,m.index,index(body,added.map((source,i)=>`\n[^n${i}]: ${source}`).join('')),uuid());
-  assert.deepEqual(direct.citedMoreOften,{sources:added.slice(0,8),more:2,message:direct.citedMoreOften!.message});
+  assert.deepEqual(direct.citedMoreOften,{sources:added.slice(0,8),more:2,message:direct.citedMoreOften!.message,next:{operation:'draft_list',arguments:{citedMoreOften:8,version:digest(JSON.stringify(added))}}});
   // An edit that drops two markers is one more save: the list is the current one.
   const edited=await call('draft_edit',{page:'index',revision:handle(direct.revision),edits:[{old:' Fictional observation 8.[^n8] Fictional observation 9.[^n9]',new:''}]});
   assert.deepEqual(edited.citedMoreOften,{sources:added.slice(0,8).map(handle),message:direct.citedMoreOften!.message});
+  await assert.rejects(call(next.operation,next.arguments),(err:any)=>{
+   assert.equal(err.code,'inspection_changed');assert.deepEqual(JSON.parse(err.message).next,{operation:'draft_list',arguments:{citedMoreOften:0}});return true;
+  });
+  assert.deepEqual((await call('draft_list',{citedMoreOften:0})).citedMoreOften.sources,edited.citedMoreOften.sources);
+ }finally{e.close();}
+});
+
+test('a writer follows citation windows before review, keeping other relied-on evidence and every marker',async()=>{
+ const f=cited(),{e,m,s,venue,index,published}=f;try{
+  const w=f.writer(),tools=workerTools(e,w.token,'report');
+  const call=async(name:string,args:object,id=uuid())=>{
+   const tool=tools.find(t=>t.name===name)!;
+   return JSON.parse(((await tool.execute(id,tool.prepareArguments!(args) as any)).content[0] as any).text);
+  };
+  const added=Array.from({length:15},(_,i)=>admit(e,s.token,'Note '+i,'Fictional observation '+i+'.',m.memoir));
+  const handles=added.map(id=>shortHandles(e.store,id));
+  const save=(n:number)=>call('draft_write',{page:'index',markdown:index(published+'\n\n'+handles.slice(0,n).map((_,i)=>`Fictional observation ${i}.[^n${i}]`).join(' '),
+   handles.slice(0,n).map((h,i)=>`\n[^n${i}]: ${h}`).join('')).replace(venue,shortHandles(e.store,venue)).replace(f.deadline,shortHandles(e.store,f.deadline))});
+  const nine=(await save(9)).citedMoreOften,id=uuid();
+  const last=await call(nine.next.operation,nine.next.arguments,id);
+  assert.deepEqual(last.citedMoreOften,{sources:[handles[8]]});
+  const saved=(await save(15)).citedMoreOften;
+  assert.deepEqual(await call(nine.next.operation,nine.next.arguments,id),last,'A replay returns the earlier result.');
+  await assert.rejects(call(nine.next.operation,nine.next.arguments),{code:'inspection_changed'});
+  await assert.rejects(call('draft_list',{citedMoreOften:8}),{code:'inspection_changed'});
+  await assert.rejects(call('draft_list',{citedMoreOften:0,after:'other'}),{code:'invalid_arguments'});
+  const peer=worker(e,m.memoir);
+  assert.deepEqual(e.draftCitations(peer.token,0).citedMoreOften.sources,[]);
+  await assert.rejects(workerTools(e,peer.token,'report').find(t=>t.name==='draft_list')!.execute(uuid(),saved.next.arguments),{code:'inspection_changed'});
+  const sources=[...saved.sources];
+  for(let next=saved.next;next;){
+   const window=(await call(next.operation,{...next.arguments,limit:3})).citedMoreOften;
+   assert.ok(window.sources.length>0&&window.sources.length<=3);sources.push(...window.sources);
+   assert.equal(window.more??0,added.length-sources.length);
+   next=window.next;
+  }
+  assert.deepEqual(sources,handles);
+  for(const source of added)assert.equal(e.store.get(`${w.session}:source:${source}`),undefined);
+  assert.deepEqual((await call('draft_list',{})).items.map((i:any)=>i.page),['index']);
+  const relied=shortHandles(e.store,venue);
+  for(const source of [relied,...sources])await call('source_read',{source});
+  const review=await call('publication_review',{summary:'Observations',explanation:'Retain the venue and new observations.',sources:[relied,...sources]});
+  assert.deepEqual(review.warnings,[]);
+  if(review.candidate[0].inspectionRequired)await call('publication_review_part',{token:review.token,page:'index'});
+  assert.equal((await call('publication_commit',{token:review.token})).status,'published');
+  const result=e.store.list('publication',{parent:w.task})[0];
+  assert.deepEqual(result.data.sources,[venue,...added]);
+  assert.equal(e.page(m.index).body.match(/\[\^n\d+\](?!:)/g)?.length,15);
+ }finally{e.close();}
+});
+
+test('an editor refreshes an equally long but different citation list and keeps ordinary draft discovery',async()=>{
+ const f=cited(),{e,m,s,index,published}=f;try{
+  const w=commissioned(e,m.memoir,s.token,[m.index]);e.prepareEdit(w.token,m.index);
+  const list=workerTools(e,w.token,'editor').find(t=>t.name==='draft_list')!;
+  const call=async(args:object)=>JSON.parse(((await list.execute(uuid(),list.prepareArguments!(args) as any)).content[0] as any).text);
+  const ids=Array.from({length:10},(_,i)=>admit(e,s.token,'Note '+i,'Note '+i+'.',m.memoir));
+  const save=(sources:string[])=>e.draft(w.token,m.index,index(published+'\n\n'+sources.map((_,i)=>`Note ${i}.[^n${i}]`).join(' '),
+   sources.map((id,i)=>`\n[^n${i}]: ${id}`).join('')),uuid());
+  const first=save(ids.slice(0,9)).citedMoreOften!;
+  const next=shortHandles(e.store,first.next);
+  assert.ok(JSON.stringify({citedMoreOften:shortHandles(e.store,first)}).length<500);
+  assert.deepEqual((await call(next.arguments)).citedMoreOften.sources,[shortHandles(e.store,ids[8])]);
+  const revised=[...ids.slice(0,8),ids[9]];
+  save(revised);
+  await assert.rejects(call(next.arguments),{code:'inspection_changed'});
+  assert.deepEqual((await call({citedMoreOften:0})).citedMoreOften.sources,shortHandles(e.store,revised));
+  assert.equal((await call({})).items[0].page,'index');
  }finally{e.close();}
 });
 
@@ -309,6 +381,7 @@ test('a published page with a malformed footnote never makes a save refuse: the 
   const w=worker(e,m.memoir);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
   const saved=e.draft(w.token,m.index,index(`${published}\n\nThe gallery opens at nine.[^venue]`),uuid());
   assert.equal(saved.status,'draft');assert.equal('citedMoreOften' in saved,false,'The count could not be made; the save says nothing rather than refuse.');
+  assert.throws(()=>e.draftCitations(w.token,0),error('duplicate_citation'));
   assert.throws(()=>e.review(w.token,'Add','Add.',[venue],uuid()),error('duplicate_citation'));
  }finally{e.close();}
 });
