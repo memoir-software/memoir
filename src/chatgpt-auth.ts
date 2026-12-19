@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { hostname } from 'node:os';
 import { createServer } from 'node:http';
 import { createLocalJWKSet,jwtVerify } from 'jose';
-import { ConnectionError,CatalogUnavailable,AuthUnavailable } from './connection-error.ts';
+import { ConnectionError,CatalogUnavailable,CatalogOffline,AuthUnavailable } from './connection-error.ts';
 import {temporaryTransportCode,TEMPORARY_HTTP_STATUSES,explicitProviderDiagnosis} from './provider-retry.ts';
 const issuer='https://auth.openai.com';
 const resource='https://api.openai.com/v1';
@@ -47,6 +47,9 @@ export function writeProtected(path:string,value:unknown) {
  * Only `unansweredFetch` adds to it, so membership is a trusted fact about the
  * request, never a reading of an error's text. */
 const unanswered=new WeakSet<object>();
+// A failed connection to the token endpoint sent no refresh. Do not extend
+// recovery for an ambiguous POST, an interrupted body or later identity checks.
+class TokenConnectFailure extends AuthUnavailable {}
 async function unansweredFetch(url:string,init?:RequestInit):Promise<Response> {
  try{return await fetch(url,{...init,signal:AbortSignal.timeout(30000)});}
  catch(error){if(error&&typeof error==='object')unanswered.add(error);throw error;}
@@ -161,7 +164,10 @@ async function readOrRefreshToken(directory:string):Promise<string> {
  try{
  // A peer sharing this profile may have refreshed while this one waited.
  p=read();if(p.expires>Date.now()+60000)return p.accessToken;
- const tokens=await jsonRequest(`${issuer}/api/accounts/oauth/token`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:p.client,refresh_token:p.refreshToken,resource})});
+ const tokens=await jsonRequest(`${issuer}/api/accounts/oauth/token`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:p.client,refresh_token:p.refreshToken,resource})}).catch(error=>{
+  if(unanswered.has(error)&&['ENOTFOUND','EAI_AGAIN','EHOSTUNREACH','ENETUNREACH','ECONNREFUSED','UND_ERR_CONNECT_TIMEOUT'].includes(temporaryTransportCode(error)??''))throw new TokenConnectFailure(null);
+  throw error;
+ });
  if(typeof tokens.access_token!=='string'||!Number.isFinite(tokens.expires_in))throw new Error('Incomplete refreshed credentials.');
  if(tokens.id_token){const identity=await verifyIdentity(tokens.id_token,p.client);if(identity.sub!==p.subject)throw new Error('Refreshed identity changed.');p.idToken=tokens.id_token;}
  p.accessToken=tokens.access_token;p.refreshToken=tokens.refresh_token??p.refreshToken;p.expires=Date.now()+tokens.expires_in*1000;
@@ -181,6 +187,7 @@ export async function listModels(directory:string):Promise<SubscriptionModel[]> 
 async function requestModels(directory:string):Promise<SubscriptionModel[]> {
  let token:string;
  try{token=await accessToken(directory);}catch(error){
+  if(error instanceof TokenConnectFailure)throw new CatalogOffline('token_connect');
   if(error instanceof AuthUnavailable)throw new CatalogUnavailable(error.status,error.retryAfterMs);
   // A peer's refresh outlasted the wait: temporary, like an unanswered refresh.
   if(error instanceof ConnectionError&&error.code==='connection_auth_locked')throw new CatalogUnavailable(null);
@@ -191,7 +198,7 @@ async function requestModels(directory:string):Promise<SubscriptionModel[]> {
   // A catalog request that got no response at all is unavailable for now,
   // whatever the network error: the provider gave no verdict to act on.
   try{response=await unansweredFetch(`${resource}/models`,{headers:{Authorization:`Bearer ${token}`}});}
-  catch{throw new CatalogUnavailable(null);}
+  catch{throw new CatalogOffline('models');}
   const transient=TEMPORARY_HTTP_STATUSES.includes(response.status);
   let body:string;
   try{body=await response.text();}

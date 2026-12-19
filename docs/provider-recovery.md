@@ -178,7 +178,18 @@ without demonstrating a continuous provider outage. Earlier counted waits are
 retained, and retries keep their normal backoff. A temporary HTTP response
 counts the awake portion of the wait. Time after the deadline adds nothing. The stored total survives restart.
 An older retry record without that total contributes its elapsed time at transition.
-An awake processor that probes on schedule still pauses after thirty minutes. Concurrent catalog reads for the same
+After thirty minutes of scheduled waits, a subscription catalog GET with no
+response moves to a shared 15-minute interval while work is waiting. The same
+applies if DNS or connection establishment fails before the token refresh can
+be sent. The adapter identifies these cases as `models` and `token_connect`
+in the private retry event. A missing status alone proves neither. A busy
+credential lock, ambiguous refresh, interrupted response body or temporary
+HTTP status still requires administrator repair at exhaustion. A rejection
+keeps its usual immediate effect. No existing incident is released.
+
+The persisted wait total stays at thirty minutes during these checks. Only
+normal admission can start an inference. A later response does not grant a
+fresh retry window to a failed model call. Concurrent catalog reads for the same
 canonical credential directory share one active GET; completed results are not
 cached. A catalog GET that got no response at all is one of these failures
 whatever its network error, and so is a refresh whose token, identity
@@ -212,14 +223,14 @@ start.
 Catalog and identity-origin Retry-After hints (seconds or an HTTP date) can extend
 the delay up to five minutes, never beyond the recovery deadline; malformed hints use the normal backoff. A model
 call's own Retry-After value is not yet read: its presence makes the delay shared,
-with the normal backoff. A catalog failure retains only its safe status and
-deadline in a task event, with no response body or credentials. Pending tasks
+with the normal backoff. A catalog failure retains safe timing, status and
+when known the offline stage in a task event, with no response body or credentials. Pending tasks
 and existing runs remain unchanged, and no inference charge is invented.
 After the deadline, catalog success permits worker admission; it does not itself clear backoff.
 Every failed catalog read is a new real attempt and is counted from the shared
 record as it stands: the processor replaces that record only if its retry time
 is still the one the task was admitted under, inside one host-state
-transaction, so coalesced failures count once. At exhaustion each affected
+transaction, so coalesced failures count once. When exhaustion requires a pause, each affected
 task records its observation. They point to one host incident for that
 memoir, resource and retry deadline, even when both ordinary and private
 editor work are waiting. See [local recovery](local-recovery.md#resume-after-repair). No receipt answers a catalog
@@ -229,7 +240,7 @@ cleared the first delay was given the first outage's outcome, so no delay was
 written and no attempt counted, and a different status failed the read with
 `operation_key_reused`. An administrator's release
 of an exhausted catalog recovery leaves the spent record as it is: the next
-failed read pauses the memoir again, unless a model call has cleared the
+failed read outside the offline exception pauses the memoir again, unless a model call has cleared the
 record by succeeding, or replaced it by a clustered failure, since.
 A successful inference response clears the backoff it observed when admitted; a late success
 from a call already in flight cannot clear a newer failure’s delay. Other resource and funding checks still
@@ -288,9 +299,7 @@ The field is not a problem. `state`, `problems` and their messages are exactly
 what they were before it existed, so a client that ignores the field behaves
 as before; no `retry_scheduled` problem is produced for a recovery. Only when
 `recovery` is present, the state is `no_recorded_problem` and the processor is
-not reported stopped does `message` change, to: “Memoir's requests to the AI
-service have been failing and it is trying again by itself. Nothing needs
-fixing yet: processing pauses for a repair only if this lasts thirty minutes.”
+not reported stopped does `message` change, to: “Memoir is retrying the AI service automatically. Check your connection if the delay continues.”
 The sentence names no time: a client renders `since` in its own time zone.
 With any other state the existing message stays and `recovery` is still
 present.

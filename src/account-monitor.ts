@@ -24,7 +24,7 @@ const ended=['finished','stopped','failed'];
 /** Shown with `processingHealth.recovery` when nothing else is recorded. Neutral
  * on the cause: the field covers every automatic recovery that lasts, an
  * unanswered request as much as a rate limit or overload that keeps failing. */
-export const RECOVERY_MESSAGE="Memoir's requests to the AI service have been failing and it is trying again by itself. Nothing needs fixing yet: processing pauses for a repair only if this lasts thirty minutes.";
+export const RECOVERY_MESSAGE="Memoir is retrying the AI service automatically. Check your connection if the delay continues.";
 const title=(v:unknown)=>String(v??'').slice(0,240);
 
 /** `instance` is the reader's instance directory; with it, open and done report
