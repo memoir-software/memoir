@@ -50,12 +50,14 @@ node src/local-recovery.ts incident-release-apply --unit UNIT_DIR INCIDENT REVIE
   --processes-stopped --cause-repaired
 ```
 
-An exhausted model catalog now produces one host incident per memoir,
+When a catalog outage requires a pause, it produces one host incident per memoir,
 resource and retry deadline. Check the private `catalog_recovery_exhausted`
 events for affected tasks and verify the configured catalog for each workload.
 Stop the processor and use the incident preview and apply commands above.
 The shared delay remains spent until successful inference. No tasks restart
-during release. A failed catalog probe can pause processing again.
+during release. A failed catalog probe can pause processing again. An unanswered subscription
+catalog GET or failure to connect before token renewal instead keeps checking
+every 15 minutes after ordinary recovery. This never clears an existing pause.
 
 Older releases could attach the same outage to several tasks. For running
 tasks on automatic retry, the preview can match a shared final scheduled wait

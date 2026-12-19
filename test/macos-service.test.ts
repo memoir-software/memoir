@@ -21,6 +21,10 @@ test('file-only prepare pins exact argv, private files and cleanup policy withou
   assert.equal(statSync(f.service).mode&0o777,0o700);
   const plist=readFileSync(join(f.service,label(config,'reader')+'.plist'),'utf8');
   for(const text of ['<integer>63</integer>','<key>AbandonProcessGroup</key><false/>','<key>SuccessfulExit</key><false/>',config.node,'macos-service-run.ts'])assert.ok(plist.includes(text));
+  const processor=readFileSync(join(f.service,label(config,'processor')+'.plist'),'utf8');
+  const timeout='--network-family-autoselection-attempt-timeout=2000';
+  assert.ok(processor.includes(`<string>${config.node}</string><string>${timeout}</string><string>`));
+  assert.ok(!plist.includes(timeout));
   assert.equal(statSync(join(f.service,'service.json')).mode&0o777,0o600);
   assert.equal(lifecycle(f.service,'processor').state,'ready');
   assert.throws(()=>prepareService(f.spec,f.service));

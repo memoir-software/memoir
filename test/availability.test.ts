@@ -12,7 +12,7 @@ import {incidentReleasePlan} from '../src/repair-state.ts';
 import {accountMonitor} from '../src/account-monitor.ts';
 import {HostSuspension} from '../src/host-suspension.ts';
 import {runConfiguredWorker} from '../src/configured-runner.ts';
-import {ConnectionError,CatalogUnavailable} from '../src/connection-error.ts';
+import {ConnectionError,CatalogUnavailable,CatalogOffline} from '../src/connection-error.ts';
 import {parseRuntimeConfig} from '../src/runtime-config.ts';
 import {PROVIDER_RECOVERY_MS} from '../src/provider-retry.ts';
 const code=(expected:string)=>(error:unknown)=>error instanceof MemoirError&&error.code===expected;
@@ -258,6 +258,36 @@ test('unanswered catalog probes on maintenance wakes retain the awake outage bud
   while(budget()<1500000){awake(300000);await assert.rejects(run(),code('resource_pause'));}
   awake(300000);await assert.rejects(run(),code('processing_paused'));
  }finally{monitor.stop();e.close();}
+});
+
+for(const failure of [new CatalogUnavailable(503),new CatalogUnavailable(null)])test(`offline catalog probes share one deadline through restart and stop on bounded failure ${failure.status}`,async()=>{
+ let now=Date.parse('2026-01-01T00:00:00Z');
+ const f=setup(()=>new Date(now).toISOString());let e=f.e;
+ try{
+  const tasks=['one','two'].map(id=>fixtureScribe(e,f.m.memoir,{assignment:id},id).task);
+  let error:CatalogUnavailable=new CatalogOffline('models'),reads=0;
+  const connections=new Map([['fictional',{resolve:async()=>{reads++;throw error;}}]]);
+  const run=(task:string)=>runConfiguredWorker(e,task,config,connections,()=>{throw Error('must not start');});
+  const retry=()=>e.resource('simulation')!.data.providerRetry;
+  for(let i=1;i<=12;i++){
+   await Promise.all(tasks.map(task=>assert.rejects(run(task),code('resource_pause'))));
+   assert.equal(retry().attempt,i);
+   if(retry().catalogWaitMs===PROVIDER_RECOVERY_MS){
+    assert.equal(Date.parse(retry().nextRetryAt)-now,15*60000);
+    const before=reads;
+    now+=899999;await assert.rejects(run(tasks[0]),code('resource_pause'));assert.equal(reads,before);
+   }
+   now=Date.parse(retry().nextRetryAt);
+  }
+  assert.equal(retry().catalogWaitMs,PROVIDER_RECOVERY_MS);
+  e.close();e=openUnitEngine(dirname(f.path),{now:()=>new Date(now).toISOString()});attachFixtureResources(e,f.hostPath);
+  error=new CatalogOffline('token_connect');await assert.rejects(run(tasks[1]),code('resource_pause'));
+  assert.equal(retry().attempt,13);assert.equal(Date.parse(retry().nextRetryAt)-now,15*60000);
+  assert.equal(e.store.list('incident').length,0);assert.equal(e.store.list('usage').length,0);
+  now+=900000;error=failure;await assert.rejects(run(tasks[0]),code('processing_paused'));
+  assert.equal(e.store.list('incident').length,1);assert.equal(e.store.list('runner').length,0);
+  for(const task of tasks)assert.equal(e.tasks.status(task).state,'pending');
+ }finally{e.close();}
 });
 
 test('one exhausted catalog window pauses the resource once across waiting tasks, leaving both assignments intact',async()=>{

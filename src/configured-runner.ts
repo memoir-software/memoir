@@ -5,7 +5,7 @@ import { runDurableWorker } from './durable-runner.ts';
 import { resolveInference,type InferenceConnection,type ResolvedInference } from './inference.ts';
 import { workloadForRole,type RuntimeConfig } from './runtime-config.ts';
 import { fail,row } from './store.ts';
-import {CatalogUnavailable,ConnectionError} from './connection-error.ts';
+import {CatalogUnavailable,CatalogOffline,ConnectionError} from './connection-error.ts';
 import {nextCatalogRetry,retryPending} from './provider-retry.ts';
 
 type Limits=Omit<RunnerOptions,'model'|'stream'|'thinkingLevel'>;
@@ -35,7 +35,7 @@ export async function runConfiguredWorker(engine:Engine,task:string,config:Runti
       // Coalesced or already-in-flight failures cannot extend or exhaust a newer delay.
       if(resource?.data.providerRetry?.nextRetryAt!==admittedDeadline||retryPending(resource?.data.providerRetry,now))return null;
       const next=nextCatalogRetry(now,resource?.data.providerRetry,error.retryAfterMs,
-        {suspension:typeof limits==='function'?undefined:limits.suspension,unanswered:error.status===null});
+        {suspension:typeof limits==='function'?undefined:limits.suspension,unanswered:error.status===null,offline:error instanceof CatalogOffline});
       if(!next)return 'exhausted' as const;
       engine.resources.put(row('resource',resourceId,'',{...resource?.data,available:resource?.data.available??true,providerRetry:next}));
       return next;
@@ -52,7 +52,7 @@ export async function runConfiguredWorker(engine:Engine,task:string,config:Runti
       else recordAvailabilityIncident(engine.store,{memoir:record.memoir,state:unavailable?'unavailable':'processing_paused',code:error.code,origin:'connection',task,at:now});
       engine.notifyResourceChange();fail(unavailable?'memoir_unavailable':'processing_paused');
     }
-    if(retry)engine.store.event(record.memoir,'runner',record.memoir,task,'catalog_retry_scheduled',{resource:resourceId,status:error.status,...retry},engine.now());
+    if(retry)engine.store.event(record.memoir,'runner',record.memoir,task,'catalog_retry_scheduled',{resource:resourceId,status:error.status,...(error instanceof CatalogOffline?{offline:error.stage}:{}),...retry},engine.now());
     engine.notifyResourceChange();
     fail('resource_pause','Temporary catalog problem; shared resource retry scheduled before inference.');
   }

@@ -1,5 +1,10 @@
 # Run a local server in a macOS login session
 
+The processor gives Node two seconds per address attempt during network
+family selection. This allows a slow connection to complete when another
+address family is unreachable. Only the processor receives this option.
+The reader and the rest of the Mac keep their defaults.
+
 Two per-user LaunchAgents keep the reader and processor independent of a terminal
 or AI app. This is a logged-in user's service in `gui/UID`, not a root daemon.
 Logout stops it; enabled jobs return at login. While the Mac sleeps it cannot

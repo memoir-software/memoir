@@ -139,7 +139,7 @@ export function nextProviderRetry(now:string,previous?:ProviderRetry,suspendedMs
  * An unmarked prior backoff contributes its elapsed time at the transition.
  */
 export function nextCatalogRetry(now:string,previous:ProviderRetry|undefined,retryAfterMs:number,
-  observation?:{suspension?:HostSuspension;unanswered:boolean}):ProviderRetry|null {
+  observation?:{suspension?:HostSuspension;unanswered:boolean;offline?:boolean}):ProviderRetry|null {
   const time=Date.parse(now);
   let spent=0;
   if(previous){
@@ -153,7 +153,14 @@ export function nextCatalogRetry(now:string,previous:ProviderRetry|undefined,ret
     const interrupted=observation?.unanswered&&(monitor?.suspendedSince(last,time)??0)>0;
     spent=(previous.catalogWaitMs??0)+(interrupted?0:Math.max(0,end-start-asleep));
   }
-  if(spent>=PROVIDER_RECOVERY_MS)return null;
+  // After ordinary recovery, keep one shared deadline while offline. The
+  // budget stays spent, even across restart. A response or an ambiguous
+  // failure uses the normal exhausted path. Never extend model-call retries.
+  if(spent>=PROVIDER_RECOVERY_MS){
+    if(!observation?.offline||previous?.catalogWaitMs===undefined)return null;
+    return {...nextProviderRetry(now,previous),catalogWaitMs:PROVIDER_RECOVERY_MS,
+      nextRetryAt:new Date(time+15*60000).toISOString()};
+  }
   const retry=nextProviderRetry(now,previous);
   const delay=Math.min(PROVIDER_RECOVERY_MS-spent,Math.max(retryDelay(retry.attempt),retryAfterMs));
   return {...retry,catalogWaitMs:spent,nextRetryAt:new Date(time+delay).toISOString()};

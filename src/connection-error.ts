@@ -12,6 +12,12 @@ export class CatalogUnavailable extends ConnectionError {
   readonly status:number|null;readonly retryAfterMs:number;
   constructor(status:number|null,retryAfterMs=0){super('connection_catalog_failed');this.status=status;this.retryAfterMs=retryAfterMs;}
 }
+/** Only the subscription adapter can distinguish a missing GET response
+ * or a failed connection before token dispatch from a generic null status. */
+export class CatalogOffline extends CatalogUnavailable {
+  readonly stage:'models'|'token_connect';
+  constructor(stage:CatalogOffline['stage']){super(null);this.stage=stage;}
+}
 /** A token refresh the identity origin never answered: a transient HTTP
  * status (5xx, gateway 52x) or a trusted network failure, including the
  * identity configuration and signing-key fetches. The saved refresh

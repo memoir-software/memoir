@@ -15,7 +15,7 @@ export function renderPlist(config:ServiceConfig,directory:string,role:Role){
   const string=(v:string)=>`<string>${xml(v)}</string>`;
   return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>
 <key>Label</key>${string(label(config,role))}
-<key>ProgramArguments</key><array>${[config.node,join(config.release,'src/macos-service-run.ts'),directory,role].map(string).join('')}</array>
+<key>ProgramArguments</key><array>${[config.node,...(role==='processor'?['--network-family-autoselection-attempt-timeout=2000']:[]),join(config.release,'src/macos-service-run.ts'),directory,role].map(string).join('')}</array>
 <key>WorkingDirectory</key>${string(config.release)}
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>

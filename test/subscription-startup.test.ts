@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {createModels} from '@earendil-works/pi-ai';
 import {generateKeyPair,exportJWK,SignJWT} from 'jose';
 import {accessToken,authLockLimits,connectChatGPT,listModels,writeProtected} from '../src/chatgpt-auth.ts';
-import {AuthUnavailable,CatalogUnavailable,ConnectionError} from '../src/connection-error.ts';
+import {AuthUnavailable,CatalogUnavailable,CatalogOffline,ConnectionError} from '../src/connection-error.ts';
 import {localConnections} from '../src/local-connections.ts';
 import {resolveInference} from '../src/inference.ts';
 import {parseRuntimeConfig} from '../src/runtime-config.ts';
@@ -132,6 +132,14 @@ test('a refresh whose token, identity-configuration or signing-key request got n
   // The catalog route reports it as its temporary failure, never a sign-in problem.
   await assert.rejects(listModels(directory),(e:unknown)=>e instanceof CatalogUnavailable&&e.status===null,`${stage} ${error()}`);mock.mock.restore();
   assert.deepEqual(readFileSync(path),before);assert.equal(existsSync(join(directory,'auth.lock')),false);
+ }
+ // Only a failed connection to the token endpoint can safely keep probing
+ // after the ordinary window. A later GET may follow a completed token POST.
+ for(const stage of stages)for(const code of ['UND_ERR_CONNECT_TIMEOUT','ECONNRESET','ETIMEDOUT']){
+  const mock=t.mock.method(globalThis,'fetch',identity(stage,()=>{throw new TypeError('fetch failed',{cause:{code}});}));
+  await assert.rejects(listModels(directory),e=>e instanceof CatalogUnavailable&&
+   (e instanceof CatalogOffline)===(stage==='token'&&code==='UND_ERR_CONNECT_TIMEOUT'));
+  mock.mock.restore();
  }
  // What the identity origin did answer keeps its old handling at every stage:
  // a refusal, a success that is not JSON, and a body cut after the headers

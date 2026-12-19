@@ -22,7 +22,7 @@ test('credential writes are atomic replacement with owner-only permissions',()=>
 });
 
 import {listModels} from '../src/chatgpt-auth.ts';
-import {CatalogUnavailable,ConnectionError} from '../src/connection-error.ts';
+import {CatalogUnavailable,CatalogOffline,ConnectionError} from '../src/connection-error.ts';
 import {rmSync} from 'node:fs';
 function catalogFixture(t:any){
  const directory=mkdtempSync(join(tmpdir(),'memoir-catalog-'));t.after(()=>rmSync(directory,{recursive:true,force:true}));
@@ -52,7 +52,7 @@ test('catalog classification keeps identity, quota, unknown answers and malforme
   new TypeError('fetch failed',{cause:{code:'EPIPE'}}),new TypeError('fetch failed',{cause:{code:'EHOSTDOWN'}}),
   new Error('insufficient_quota: Invalid API key'),Object.assign(new Error('fictional'),{cause:{code:'ECONNRESET'}})]){
   const mock=t.mock.method(globalThis,'fetch',async()=>{throw error;});
-  await assert.rejects(listModels(directory),(e:unknown)=>e instanceof CatalogUnavailable&&e.status===null&&e.retryAfterMs===0&&e.message==='connection_catalog_failed',String(error));mock.mock.restore();
+  await assert.rejects(listModels(directory),(e:unknown)=>e instanceof CatalogOffline&&e.stage==='models'&&e.status===null&&e.retryAfterMs===0&&e.message==='connection_catalog_failed',String(error));mock.mock.restore();
  }
  for(const header of ['nonsense','9999999999999999999999999999999999999999999']){
   const mock=t.mock.method(globalThis,'fetch',async()=>new Response('',{status:503,headers:{'retry-after':header}}));

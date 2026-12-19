@@ -280,8 +280,14 @@ An inference request has a thirty-minute recovery window from its first failure.
 Persist its start across restarts; another request's success cannot reset it.
 Retry delays, including provider hints, cannot extend the window. Exhausting it
 pauses all processing for the affected memoir and requires administrator repair.
-For example, a lone request cannot retry all day merely because no other request
-succeeded. [Provider recovery](../docs/provider-recovery.md) defines the trusted
+A lone model request cannot retry all day merely because no other request succeeded.
+
+One exception applies before inference. If the subscription model list never
+answers, or a connection to renew its token cannot be established, keep one
+shared check every 15 minutes while work waits. This lets a laptop reconnect
+without an administrator. The ordinary budget stays spent. An HTTP error,
+ambiguous token exchange or credential lock gets no extra time. Success
+permits the usual admission checks. No probe releases an existing incident. [Provider recovery](../docs/provider-recovery.md) defines the trusted
 classifications and scheduling details.
 
 #### Funding and deliberate resource limits

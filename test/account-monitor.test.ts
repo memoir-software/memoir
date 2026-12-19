@@ -19,7 +19,7 @@ import {openaiProvider} from '@earendil-works/pi-ai/providers/openai';
 import {chatgptSubscriptionConnection} from '../src/chatgpt-connection.ts';
 import type {InferenceStream} from '../src/inference-attempt.ts';
 import {runConfiguredWorker} from '../src/configured-runner.ts';
-import {CatalogUnavailable} from '../src/connection-error.ts';
+import {CatalogOffline} from '../src/connection-error.ts';
 import {parseRuntimeConfig} from '../src/runtime-config.ts';
 import {processingPausedMessage} from '../src/availability.ts';
 import {PROVIDER_RECOVERY_MS} from '../src/provider-retry.ts';
@@ -482,7 +482,7 @@ test('a recovery is reported from its second consecutive failure with its start,
    assert.deepEqual(health.recovery,{since:recoveryStart,attempt:2,nextRetryAt:'2026-01-01T00:01:30.000Z'});
    // No time in the sentence: a client renders `since` in its own time zone.
    assert.equal(health.message,RECOVERY_MESSAGE);
-   assert.equal(RECOVERY_MESSAGE,"Memoir's requests to the AI service have been failing and it is trying again by itself. Nothing needs fixing yet: processing pauses for a repair only if this lasts thirty minutes.");
+   assert.equal(RECOVERY_MESSAGE,"Memoir is retrying the AI service automatically. Check your connection if the delay continues.");
    assert.ok(!JSON.stringify(health).includes(task)&&!JSON.stringify(health).includes(run)&&!JSON.stringify(health).includes('EPIPE'));
   }
   // A stopped processor retries nothing: its plain statement stands, and the field is still there.
@@ -617,7 +617,7 @@ test('a catalog retry on the resource of unfinished work is reported from its se
    const out=createAssistantMessageEventStream();out.push({type:'done',reason:'toolUse',message});return out;
   };
   let catalog=false;
-  const connections=new Map([['fictional',{resolve:async()=>{if(!catalog)throw new CatalogUnavailable(null);return {model,stream:answered};}}]]);
+  const connections=new Map([['fictional',{resolve:async()=>{if(!catalog)throw new CatalogOffline('models');return {model,stream:answered};}}]]);
   const task=fixtureScribe(e,m.memoir,{assignment:'Fictional work waiting for the catalog.'},'launch').task;
   const run=()=>runConfiguredWorker(e,task,config,connections,{maxCalls:5,contextCeiling:32000,charge:()=>1,durable:{storageDir:join(dir,'durable'),lostRequestCharge:1}});
   const health=()=>(accountMonitor(e,a.token,{view:'open'}) as any).processingHealth;
@@ -634,7 +634,14 @@ test('a catalog retry on the resource of unfinished work is reported from its se
   unchanged(health());assert.ok(!('recovery' in health()));assert.equal(health().message,plainMessage);
   held.state='pending';e.store.put(held);assert.equal(health().recovery.attempt,2);
   // The catalog answers at the next probe; the field clears when the model request that follows succeeds.
-  t.mock.timers.tick(60000);catalog=true;
+  for(let i=0;i<12;i++){
+   const next=Date.parse(health().recovery.nextRetryAt);t.mock.timers.tick(next-Date.now());
+   await assert.rejects(run(),{code:'resource_pause'});
+   if(i>=8)assert.equal(Date.parse(health().recovery.nextRetryAt)-Date.now(),15*60000);
+  }
+  assert.equal(health().recovery.since,recoveryStart);
+  assert.equal(e.store.list('usage').length,0);assert.equal(e.store.list('runner').length,0);
+  t.mock.timers.tick(15*60000);catalog=true;
   assert.equal((await run()).state,'paused');
   assert.equal(e.resource('simulation')!.data.providerRetry,undefined);
   unchanged(health());assert.ok(!('recovery' in health()));
