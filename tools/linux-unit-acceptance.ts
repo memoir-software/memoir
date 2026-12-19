@@ -136,7 +136,7 @@ try{
     await until(()=>journal(reader).split(`listening on 127.0.0.1:${port}.`).length>=3,'second reader readiness');
     observedPids.set(reader,Number(show(reader).MainPID));
     const unsent=JSON.parse(text(await call('unsent',context,{memoir:connection.name})));
-    assert.deepEqual(unsent.items,[{item,kind:'report',text:contribution}]);
+    assert.deepEqual(unsent.items,[{item,kind:'report',text:contribution,sources:'own account'}]);
     assert.match(text(await call('read',context,{memoir:connection.name,page:'index'})),/preserves useful knowledge/);
     const {batches}=JSON.parse(text(await call('send',context,{memoir:connection.name})));
     assert.equal(batches.length,1);
