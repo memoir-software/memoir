@@ -76,7 +76,11 @@ The editor may contribute to the associated ordinary memoir or its private memor
 
 *Why: append-only unsent items leave one obvious way to fix a mistake, and the server can check each item as it arrives.*
 
-Relevant pages are optional, and an item may name several. The server checks that each exists and that the recipient can find it. A page of another memoir is accepted when the destination may link to it, written in the cross-memoir form `[[memoir-name:page-name]]`; a disallowed page is refused with the reason and one line of teaching. An internal context may also name its own task's unpublished new page: it is resolved when its unsent items are sent, after its publication, and left out, as the send result says, if never published.
+Relevant pages are optional, and an item may name several. The server checks that each exists and that the recipient can find it. If the destination may link to another memoir, use `[[memoir-name:page-name]]` for a page there. A disallowed page is refused with the reason and one line of teaching.
+
+Outside assistants learn this distinction before contributing. For example, if the workshop has a Shipping page and no Packing page, suggest creating Packing in `text`. Name Shipping in `pages` to give the scribe a starting point. When no relevant page is known, omit the hint.
+
+An internal context may also name its own task's unpublished new page. The server resolves that hint when sending after publication. If the page was never published, the server leaves it out and tells the sender.
 
 In a scribe's batch, `revisionAtSend` identifies the history snapshot bound to the page suggestion. An existing page is bound when the item is added. A suggested unpublished draft is bound when sending resolves it to a published page. New batches also show `contentRevisionAtSend` for an accessible snapshot. Compare it with `revision` from a current read of the same page. Mechanical link-spelling updates can preserve a content revision. The comparison grants no reading credit.
 
