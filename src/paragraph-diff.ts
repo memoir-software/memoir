@@ -5,13 +5,11 @@
  * unchanged in another as {moved}, in proposed order. unchanged counts
  * paragraphs kept in place. Shown text is bounded by the limit and, unless a
  * caller who asked for it gives another bound, by the proposed text's own
- * length, so it never costs more than rereading it: a
- * change that would pass that bound is counted in omitted, never cut
- * mid-paragraph, and smaller changes after it are still shown. An edited
- * paragraph too long to show whole is narrowed to the words that differ,
- * with … for the common text around them, so a small edit in a long
- * paragraph is still shown. The full text stays the
- * authority; this comparison grants no reading credit. */
+ * length. Requested comparisons can skip matching lines at the edges
+ * of an edit. Pairs still over budget narrow to the differing words.
+ * An ellipsis marks skipped context. Changes too big to show count in
+ * omitted and smaller changes after them can still appear. The full
+ * text stays authoritative. This comparison grants no reading credit. */
 export type ParagraphChange={old:string;new:string}|{old:string}|{new:string}|{moved:string};
 export type ParagraphChanges={unchanged:number;changes:ParagraphChange[];omitted?:number};
 export const changedParagraphsLimit=2000;
@@ -25,10 +23,35 @@ export function paragraphs(text:string) {
 }
 
 export function paragraphChanges(before:string,after:string,limit=changedParagraphsLimit,bound=Math.min(limit,after.length)):ParagraphChanges {
-  const a=paragraphs(before),b=paragraphs(after);
+  return compare(before,after,bound,false);
+}
+
+/** Only explicit page comparisons focus on changed lines. Other callers
+ * share budgets across documents or need the full paragraph counts. */
+export function requestedParagraphChanges(before:string,after:string):ParagraphChanges {
+  return compare(before,after,requestedParagraphsLimit,true);
+}
+
+function commonEdges(a:string[],b:string[]) {
   let start=0,end=0;
   while(start<a.length&&start<b.length&&a[start]===b[start])start++;
   while(end<a.length-start&&end<b.length-start&&a[a.length-1-end]===b[b.length-1-end])end++;
+  return {start,end};
+}
+
+function changedLines(old:string,next:string) {
+  const a=old.split('\n'),b=next.split('\n');
+  let {start,end}=commonEdges(a,b);
+  // A pure insertion or deletion needs an anchor on the shorter side.
+  if(start+end===Math.min(a.length,b.length)){
+    if(start)start--;else end--;
+  }
+  const excerpt=(lines:string[])=>(start?'…\n':'')+lines.slice(start,lines.length-end).join('\n')+(end?'\n…':'');
+  return {old:excerpt(a),new:excerpt(b)};
+}
+
+function compare(before:string,after:string,bound:number,focusLines:boolean):ParagraphChanges {
+  const a=paragraphs(before),b=paragraphs(after),{start,end}=commonEdges(a,b);
   const x=a.slice(start,a.length-end),y=b.slice(start,b.length-end);
   // Edit script over the differing middle: kept, deleted or inserted.
   const ops:{op:'same'|'old'|'new';text:string}[]=[];
@@ -60,7 +83,15 @@ export function paragraphChanges(before:string,after:string,limit=changedParagra
   // One large change does not hide the smaller ones after it (#130).
   let shown=0;const kept:ParagraphChange[]=[];
   const size=(c:ParagraphChange)=>Object.values(c).reduce((n,t)=>n+t.length,0);
-  for(let c of changes){if(shown+size(c)>bound&&'old' in c&&'new' in c)c=narrowed(c.old,c.new);if(shown+size(c)>bound)continue;shown+=size(c);kept.push(c);}
+  for(const change of changes){
+    let c=change;
+    if('old' in change&&'new' in change){
+      if(focusLines&&(change.old.includes('\n')||change.new.includes('\n')))c=changedLines(change.old,change.new);
+      if(shown+size(c)>bound)c=narrowed(change.old,change.new);
+    }
+    if(shown+size(c)>bound)continue;
+    shown+=size(c);kept.push(c);
+  }
   return {unchanged:a.length-x.length+ops.filter(o=>o.op==='same').length,changes:kept,...(kept.length<changes.length?{omitted:changes.length-kept.length}:{})};
 }
 

@@ -6,7 +6,7 @@ import {StageVersion,StageUnion} from '../review-snapshots.ts';
 import {stageComparison} from '../stage-comparison.ts';
 import {stageStructure} from '../stage-structure.ts';
 import {deliveredWarnings} from '../citation-preservation.ts';
-import {paragraphChanges,requestedParagraphsLimit,type ParagraphChanges,type ParagraphCounts} from '../paragraph-diff.ts';
+import {requestedParagraphChanges,type ParagraphChanges,type ParagraphCounts} from '../paragraph-diff.ts';
 import {citations,proseLength,sameText,type Page} from '../pages.ts';
 import {Store,MemoirError,type RecordRow,fail} from '../store.ts';
 import type {Companions} from '../companions.ts';
@@ -279,7 +279,7 @@ export class ReviewDelivery {
     // Asked for, the advisory old-to-proposed comparison of this stage page (#130).
     const oldGraph=diff?this.snapshot(r,'old'):undefined,proposedGraph=diff?this.snapshot(r,'proposed'):undefined;
     const old=oldGraph?.get(page),proposed=proposedGraph?.get(page);
-    const comparison:{changedParagraphs?:ParagraphChanges}=old&&proposed?{changedParagraphs:paragraphChanges(this.dependencies.render(s,old,oldGraph),this.dependencies.render(s,proposed,proposedGraph),requestedParagraphsLimit,requestedParagraphsLimit)}:{};
+    const comparison:{changedParagraphs?:ParagraphChanges}=old&&proposed?{changedParagraphs:requestedParagraphChanges(this.dependencies.render(s,old,oldGraph),this.dependencies.render(s,proposed,proposedGraph))}:{};
     if(already){const result={status:'already_delivered' as const,version,page,revision:p.revision,title:p.title,proseCharacters:proseLength(p.body),...receipt,...comparison,
       message:'This exact revision was already delivered whole in this context, so its text is not repeated. It is now credited for this version too.'};
       this.dependencies.event(s.memoir,s.actor,'memoir',t.id,'review_page_delivered',{session:s.id,review:r.id,...result});return result;}

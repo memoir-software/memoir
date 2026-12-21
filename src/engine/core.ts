@@ -34,7 +34,7 @@ import {History} from '../history.ts';
 import {addedCitations,citationRemovals,deliveredWarnings} from '../citation-preservation.ts';
 import {WriterInspection,type WriterPagePlan} from './writer-inspection.ts';
 import {writerChanges,type WriterChange} from '../writer-changes.ts';
-import {paragraphChanges,paragraphCounts,changedParagraphsLimit,requestedParagraphsLimit,type ParagraphChanges,type ParagraphCounts} from '../paragraph-diff.ts';
+import {paragraphChanges,paragraphCounts,changedParagraphsLimit,requestedParagraphChanges,type ParagraphChanges,type ParagraphCounts} from '../paragraph-diff.ts';
 import {Store,row,id,digest,fail,MemoirError,PublishedIntegrityError,type RecordRow} from '../store.ts';
 import {resolveHandle,handleFor} from '../handles.ts';
 import {storeSnapshot} from '../review-snapshots.ts';
@@ -1822,13 +1822,13 @@ export class Engine {
     if(document==='editorial-rules'){
       const s=this.session(token);this.writable(s);page=this.writeTarget(s,page);
       const result=this.companions.readDraft(s,page),base=this.store.get(`companion:${page}`);
-      return {...result,...(diff?{changedParagraphs:paragraphChanges(this.companions.markdown(base?.data??{}),result.markdown,requestedParagraphsLimit,requestedParagraphsLimit)}:{})};
+      return {...result,...(diff?{changedParagraphs:requestedParagraphChanges(this.companions.markdown(base?.data??{}),result.markdown)}:{})};
     }
     if(document!=='page')fail('invalid_arguments');
     const result=this.draftRead(token,page);
     if(!diff||result.status!=='delivered')return result;
     const s=this.session(token),base=this.store.get<Page>(result.id);
-    return base?.kind==='page'&&base.state==='active'&&this.allowed(s,base.memoir)?{...result,changedParagraphs:paragraphChanges(this.renderPage(s,this.linkSpelling(s,base.data)),result.markdown,requestedParagraphsLimit,requestedParagraphsLimit)}:result;
+    return base?.kind==='page'&&base.state==='active'&&this.allowed(s,base.memoir)?{...result,changedParagraphs:requestedParagraphChanges(this.renderPage(s,this.linkSpelling(s,base.data)),result.markdown)}:result;
   }
   /** Preview a page of this writer's candidate: its active draft, or a page
    * its other drafts changed, such as a structural writer's reparented page
