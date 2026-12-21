@@ -80,6 +80,18 @@ export class Batches {
     const updates=reply===undefined?batchUpdates(this.core,p,title):[];
     return {batch:p.id,...(p.data.held?{held:p.data.held}:{}),...detail,...(reply!==undefined?{reply}:{}),...(updates.length?{updates}:{})};
   }
+  /** A runner waiting on its own mandatory save yields while only the
+   * assigned report is held. Recheck the live assignment on every resume:
+   * a hold notice never counts as receipt, and an answer ends the wait. */
+  editorSaveHeld(editor:RecordRow<Task>,batch?:string){
+    if(!batch||editor.data.role!=='editor'||editor.state!=='running')return false;
+    const p=this.store.get<Batch>(batch);
+    if(p?.kind!=='batch'||p.state!=='pending'||p.parent!==editor.data.activeSession||
+       p.memoir!==this.core.memoir(editor.memoir).data.editor||!p.data.task)return false;
+    const scribe=this.store.get<Task>(p.data.task),pause=scribe?.data.processingPause;
+    return scribe?.kind==='task'&&scribe.state==='running'&&scribe.data.batch===batch&&
+      pause?.scope==='report'&&pause.next==='administrator_review';
+  }
   /** One observation of the editor's task_wait on a batch it sent: null
    * while its scribe can still answer. A returned reply counts as received,
    * which the editor's handoff and finish require (Editor: saving barrier). */

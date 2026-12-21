@@ -17,7 +17,8 @@ import {overloadRetryPlan} from '../src/subscription-overload-recovery.ts';
 import {streamFaultPlan} from '../src/stream-fault-recovery.ts';
 import {memoirAvailability} from '../src/availability.ts';
 import {PROVIDER_RECOVERY_MS} from '../src/provider-retry.ts';
-import {workshopOpening,markdown} from './helpers.ts';
+import {loadSystem} from '../src/system.ts';
+import {workshopOpening,markdown,worker} from './helpers.ts';
 import {dirname} from 'node:path';
 import type {Dispatcher} from '../src/dispatcher.ts';
 import type {InferenceStream} from '../src/inference-attempt.ts';
@@ -544,6 +545,100 @@ test(`a held ${audience} report survives restart while the next report finishes 
   assert.equal(e.store.get(held.run)!.data.calls,1);
   const preview=await localRecovery(['task-stop-preview','--unit',f.directory,task]);
   assert.equal((preview as any).eligible,true);
+ }finally{e.close();}
+});
+
+for(const timing of ['before','during','interrupted'])test(`an editor waiting on its own held save yields to independent work across restart (${timing})`,{timeout:60000},async()=>{
+ const f=setup(undefined,{systemPages:loadSystem()});let e=f.e;
+ try{
+  const task=fixtureEditor(e,f.m.memoir).task,memoir=e.memoirLabel(f.m.memoir,f.m.editor);
+  const inference=await connection(),limits={...options,callAllocationBound:1,contextCeiling:100000};
+  const actions:[string,object][]=[['read',{page:'sys_editor-work'}],['read',{page:'index'}],['read',{page:memoir+':index'}],
+   ['task_scratchpad',{text:'Keep the workshop navigation decision.'}],
+   ['contribute',{memoir,text:'I could reach the workshop instructions.',sources:'own account'}],['send',{memoir}]];
+  let calls=0,batch='',scribe='',hold:Promise<unknown>|undefined,session='';
+  const block=async()=>{
+   scribe=e.tasks.launchBatch(batch,'private').task;
+   const held=await runWorker(e,scribe,{...limits,stream:bind(inference,async()=>response([{type:'error',message:'Unclassified upstream response',code:null}]))});
+   assert.equal(held.state,'paused');
+   assert.equal(e.store.get(scribe)!.data.processingPause.scope,'report');
+  };
+  const stream=bind(inference,async()=>{
+   ++calls;
+   // An interrupted wait replays itself and delivers the stopped answer.
+   const n=calls+(calls>7&&timing==='interrupted'?1:0);
+   if(n===7){
+    batch=e.store.list('batch',{memoir:f.m.editor})[0].id;
+    session=e.store.get(task)!.data.activeSession;
+    if(timing!=='during')await block();
+    return tool('wait',{batch},n);
+   }
+   if(n===8)return tool('wait',{batch},n);
+   if(n===9)return tool('session_handoff',{text:'Check the saved navigation decision.'},n);
+   if(n===10||n===11)return tool(...actions[n-6],n);
+   if(n===12){
+    const [replacement]=e.store.list('batch',{memoir:f.m.editor,state:'pending'});
+    const w=worker(e,f.m.editor,replacement.id);
+    prepare(e,w.token,e.memoir(f.m.editor).data.index);e.batches.read(w.token);confirmAll(e,w.token);
+    e.tasks.finish(w.token,'success','Already saved.','answer');
+    return tool('wait',{batch:replacement.id},n);
+   }
+   if(n===13)return tool('session_handoff',{text:'Navigation decision saved.'},n);
+   return tool(...actions[n-1],n);
+  });
+  const stop=new AbortController();
+  const first=await runWorker(e,task,{...limits,stream,interrupt:stop.signal,
+   afterOperation(name){if(timing==='interrupted'&&name==='wait')stop.abort();},
+   beforeOperation(name){
+    if(timing==='during'&&name==='wait'&&!hold)hold=new Promise<void>(resolve=>setImmediate(resolve)).then(block);
+  }});
+  await hold;
+  assert.equal(first.state,timing==='interrupted'?'interrupted':'paused');assert.equal(calls,7);
+  assert.equal(e.store.get(batch)!.data.received,undefined);
+  e.close();e=openUnitEngine(f.directory);attachFixtureResources(e,f.hostPath);
+  const orphans=new Set(timing==='interrupted'?[first.run]:[]);
+  const ready=()=>e.work.pending([f.m.memoir,f.m.editor],[],orphans).pending.map(w=>w.id);
+  assert.deepEqual(ready(),[]);
+  const editor=e.store.get(task)!;
+  assert.equal(e.batches.editorSaveHeld(editor,batch),true);
+  assert.equal(e.batches.editorSaveHeld({...editor,data:{...editor.data,activeSession:'another-session'}},batch),false);
+  await assert.rejects(runWorker(e,task,{...limits,stream,resumeRun:first.run}),{code:'resource_pause'});
+  const independent=sendReport(e,f.s.token,'Independent observation.').batch;
+  const ran:string[]=[],errors:unknown[]=[];
+  const d=dispatcher(e,f.m.memoir,async id=>{
+   ran.push(id);
+   const w=e.tasks.start(id,'independent','start');
+   prepare(e,w.token,w.entry);for(const page of w.required)prepare(e,w.token,page);
+   prepare(e,w.token,f.m.index);e.batches.read(w.token);confirmAll(e,w.token);
+   e.tasks.finish(w.token,'success','Independent observation received.','finish');
+  },(_id,error)=>errors.push(error),{capacity:1,perMemoir:1,ordinary:[],orphans});
+  try{await d.reconcile();await d.idle();}finally{d.dispose();}
+  assert.deepEqual(errors,[]);assert.deepEqual(ran,[e.store.get(independent)!.data.task]);
+  assert.equal(e.store.get(independent)!.state,'replied');assert.equal(e.store.get(batch)!.state,'pending');
+  e.close();
+  const plan=await localRecovery(['task-stop-preview','--unit',f.directory,scribe]) as any;
+  assert.equal(plan.eligible,true);
+  await localRecovery(['task-stop-apply','--unit',f.directory,scribe,plan.review,'Reviewed fictional stop.','stop','--processes-stopped','--effects-reviewed','--stop-selected-task']);
+  e=openUnitEngine(f.directory);attachFixtureResources(e,f.hostPath);
+  assert.deepEqual(ready(),[first.run]);assert.equal(e.store.get(task)!.data.activeSession,session);
+  assert.equal(e.store.get(batch)!.data.received,undefined);
+  let resumed:any;
+  const observe:InferenceStream=(m,c,o,report)=>{resumed??=c.messages;return stream(m,c,o,report);};
+  const next=await runWorker(e,task,{...limits,stream:observe,resumeRun:first.run});
+  assert.equal(next.run,first.run);assert.equal(next.state,'pending');assert.equal(calls,timing==='interrupted'?12:13);
+  const lastWait=resumed.findLast((msg:any)=>msg.role==='toolResult'&&msg.toolName==='wait');
+  assert.equal(JSON.parse(lastWait.content[0].text).progress,timing==='interrupted'?'stopped':'paused');
+  if(timing!=='interrupted'){
+   const notice=JSON.parse(resumed.at(-1).content);
+   assert.equal(notice.next.operation,'wait');assert.deepEqual(notice.next.arguments,{batch});
+  }
+  const results=e.store.db.prepare("SELECT data,refs FROM events WHERE subject=? AND type='tool_result' ORDER BY seq").all(task).map(row=>{
+   const {result,name}=e.store.record(row).data,body=JSON.parse(result.content[0].text);return body.progress??body.error??name;
+  });
+  assert.deepEqual(results.slice(6),['paused','stopped','editor_saving_failed','contribute','send','completed','session_handoff']);
+  const saved=e.store.list('batch',{memoir:f.m.editor});
+  assert.equal(saved.length,2);assert.ok(saved.every(b=>b.data.received));
+  assert.deepEqual(faults(e),[]);
  }finally{e.close();}
 });
 

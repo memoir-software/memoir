@@ -61,6 +61,7 @@ export class WorkQueue {
       if(!memoirs.includes(memoir)||(data.inferenceAttention&&!data.providerRetry)||later(data.providerRetry?.nextRetryAt))continue;
       const task=this.store.get<Task>(data.task);
       if(!task||(r.state==='waiting_revision'&&task.state!=='running'))continue;
+      if(this.core.batches.editorSaveHeld(task,data.waitingForSave))continue;
       const parent=task.parent||this.sender(task.data.batch);
       // Once its delay passes, a task with its own retry, or the one whose
       // request failed last under the shared delay, waits behind other work on

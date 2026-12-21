@@ -171,6 +171,8 @@ An outside AI uses `wait({batch})`. The call returns the reply, a pause needing 
 
 The editor also uses `wait({batch})` for a sent report. Its wait holds until the reply or a pause needing attention, without the outside call’s 50-second bound. Automatic retries are waited through for at most 50 seconds before being returned. It uses `task_wait({task})` for a reviewer or another task. A received batch reply satisfies the delivery part of its [saving barrier](editor.md#editorial-policy-and-private-editor-memory). When that reply is a successful save with claims deliberately left out, the editor's wait also returns them as `omitted`, with the choice the barrier then requires: send again what later editors need, or accept that batch's omissions.
 
+If the editor waits on its own private save and that report alone is held for administrator review, Memoir suspends the editor in the same session. Asking again cannot resolve the hold. Once the hold ends or an answer arrives, the editor can resume. It still needs to receive the reply and replace an unsuccessful save. An interrupted wait may itself deliver that reply on restart.
+
 Waiting shows a few short updates from recorded history. Timed updates include the UTC date so a wait across midnight stays clear. A queue count describes earlier unassigned batches in the same memoir. It promises no particular starting order. An update can name a page under reorganization only if the sender can read it.
 
 Show an administrator hold and its release. Keep both the start and end of an automatic retry delay quiet. Describe a pause without guessing its cause.

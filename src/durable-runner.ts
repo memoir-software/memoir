@@ -279,6 +279,7 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
   const prior=options.resumeRun?e.store.get(options.resumeRun):e.store.list('runner',{parent:task}).find(r=>r.data.durable&&live.includes(r.state));
   if(prior&&(prior.kind!=='runner'||prior.data.task!==task||!prior.data.durable))fail('runner_unavailable');
   if(t.data.processingPause?.scope==='report')fail('resource_pause','This report is held for administrator review.');
+  if(e.batches.editorSaveHeld(t,prior?.data.waitingForSave))fail('resource_pause','The editor is waiting for a report held for administrator review.');
   const run=prior?.id??id('run');
   // Old absolute paths describe where the session was created. They never
   // authorize this host to open or remove a predecessor's runtime files.
@@ -356,6 +357,7 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
   // the run ends without taking another turn.
   let pausedAfterTurn:string|undefined;
   const pauseAfterTurn=()=>{
+    if(pausedAfterTurn==='editor_save_held')return true;
     try{e.funding.beforeCall(task);return false;}catch(error){noteHold(error);
       if(error instanceof MemoirError&&pauseCodes.includes(error.code)){pausedAfterTurn=error.code;return true;}throw error;
     }
@@ -392,6 +394,7 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
     const admittedRetry=JSON.stringify(e.resource(t.data.resource)?.data.providerRetry);
     inputWriter.event({call,model:model.id,provider:model.provider,thinkingLevel:options.thinkingLevel,messages},audience,e.now());
     const r=e.store.get(run)!;r.data.calls=n;
+    delete r.data.waitingForSave;
     // Only an admitted request releases an inference-attention pause.
     if(r.data.inferenceAttention){delete r.data.inferenceAttention;delete r.data.providerRetry;r.data.pauseReason=null;e.store.put(r);e.tasks.clearProcessingPause(task,run);}
     else e.store.put(r);
@@ -559,6 +562,13 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
       options.beforeOperation?.(tool.name,api.callId);
       try{
         const result=await tool.execute(api.callId,args as any,ctx.abortSignal);
+        const batch=tool.name==='wait'?(args as {batch:string}).batch:undefined;
+        if(batch&&e.batches.editorSaveHeld(e.store.get<Task>(task)!,batch)){
+          // Record the dependency before closing this turn. A crash can
+          // leave the runner running instead of paused at that boundary.
+          const r=e.store.get(run)!;r.data.waitingForSave=batch;e.store.put(r);
+          pausedAfterTurn='editor_save_held';
+        }
         options.afterOperation?.(tool.name,api.callId);
         record('tool_result',{call:api.callId,name:tool.name,result,isError:false});
         if(tool.name==='review_verdict')waitingRevision=e.tasks.status(task).state==='waiting_revision';
@@ -756,6 +766,10 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
     // What a resumed session hears first, by why it stopped.
     const resumed=()=>{
       const r=e.store.get(run)!,failure=r.data.inferenceFailure;
+      // An interrupted wait replays itself. Only a completed wait needs a
+      // new call to receive the answer after the administrator's decision.
+      if(r.data.waitingForSave&&!unfinished.length)return {...processingResumed(transcript),
+        next:{operation:'wait',arguments:{batch:r.data.waitingForSave},reason:'Receive the reply to your private save before closing.'}};
       return prior?.state==='waiting_revision'?shown({event:e.store.get(e.store.get<Task>(task)!.data.stage??'')?.data.dependencyDelta?'dependency_delta':'review_revision_available',task,operation:'review_stage',...currentReview()})
         :failure?shown({event:'inference_continuation',task,session:admitted.session,failedCall:failure.call,outcome:failure.notDispatched?'not_dispatched':'generation_failed',toolsDispatched:false,...currentReview(),
           continuation:'Continue this same task from the prior complete input. The failed assistant proposal executed no tools. Earlier delivered results and effects remain; raw failure evidence is retained in task history.'})
