@@ -11,6 +11,8 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {accessToken,listModels,writeProtected} from '../src/chatgpt-auth.ts';
+import {runConfiguredWorker} from '../src/configured-runner.ts';
+import {parseRuntimeConfig} from '../src/runtime-config.ts';
 import {AuthUnavailable,CatalogUnavailable} from '../src/connection-error.ts';
 import {attachFixtureResources,runWorker,fixtureScribe,dispatcher,holding} from './helpers.ts';
 import type {AttemptFact,InferenceStream} from '../src/inference-attempt.ts';
@@ -302,6 +304,59 @@ test('retained run deadline wakes even if another successful worker cleared shar
   await supervisor.reconcile();await supervisor.idle();assert.equal(resumes,0);
   t.mock.timers.tick(30000);await supervisor.idle();assert.equal(resumes,1);assert.equal(e.store.get(result.run)!.data.session,e.store.get(task)!.data.activeSession);
  }finally{supervisor?.dispose();e.close();}
+});
+
+for(const first of ['older','fresh','catalog'])test(`overlapping overloads keep the longer shared wait across restart (${first} fails first)`,async t=>{
+ const start=Date.parse('2026-01-01T00:00:00Z');
+ t.mock.timers.enable({apis:['Date'],now:start});
+ const f=setup();let e=f.e;
+ let release!:()=>void,slow:ReturnType<typeof runWorker>|undefined;
+ const held=new Promise<void>(resolve=>{release=resolve;});
+ try{
+  const launch=(name:string)=>fixtureScribe(e,f.m.memoir,{assignment:'Fictional '+name},name).task;
+  const older=launch('older'),fresh=launch('fresh');
+  const catalog=()=>{
+   const config=parseRuntimeConfig({version:1,connections:{fictional:{adapter:'api-key',provider:'simulation',credentialRef:'fictional'}},
+    workloads:Object.fromEntries(['scribe','editor','system-test'].map(role=>[role,{connection:'fictional',model:model.id,thinkingLevel:'medium'}]))});
+   const connections=new Map([['fictional',{resolve:async()=>{throw new CatalogUnavailable(503);}}]]);
+   return assert.rejects(runConfiguredWorker(e,older,config,connections,()=>{throw Error('unexpected admission');}),{code:'resource_pause'});
+  };
+  const fail=(task:string,resumeRun?:string,stream=overloaded)=>runWorker(e,task,{...options,callAllocationBound:1,stream,resumeRun});
+  let oldRun:string|undefined;
+  if(first==='catalog')await catalog();else oldRun=(await fail(older)).run;
+  t.mock.timers.tick(30000);
+  // Admit both before either fails. The older request backs off for a minute,
+  // the fresh one for thirty seconds, regardless of the order of arrival.
+  const last=first==='fresh'?older:fresh;
+  let admitted=false;
+  slow=fail(last,last===older?oldRun:undefined,async(...args)=>{admitted=true;await held;return overloaded(...args);});
+  await turns(()=>admitted);assert.ok(admitted);
+  if(first==='catalog')await catalog();else await fail(first==='fresh'?fresh:older,first==='fresh'?undefined:oldRun);
+  t.mock.timers.tick(500);release();assert.equal((await slow).state,'paused');
+  const longer=start+(first==='fresh'?90500:90000),shorter=start+(first==='fresh'?60000:60500);
+  e.close();e=openUnitEngine(f.directory);attachFixtureResources(e,f.hostPath);
+  for(const memoir of [f.m.memoir,f.m.editor])e.configureInternalExecution(memoir,'simulation');
+  const shared=e.resource('simulation')!.data.providerRetry;
+  assert.equal(Date.parse(shared.nextRetryAt),longer);assert.equal(shared.attempt,2);
+  assert.equal(Date.parse(shared.startedAt),start);
+  const freshRun=e.store.list('runner',{parent:fresh})[0]!;
+  assert.equal(Date.parse(freshRun.data.providerRetry.nextRetryAt),shorter);
+  assert.equal(freshRun.data.providerBackoff.attempt,1);
+  assert.equal(e.store.list('usage',{state:'unknown'}).length,0);
+  assert.equal(e.store.list('usage').length,first==='catalog'?1:3);
+  t.mock.timers.tick(shorter-Date.now());
+  assert.throws(()=>e.funding.checkProviderResource(fresh),{code:'resource_pause'});
+  assert.equal(e.work.pending([f.m.memoir],[]).wake,shared.nextRetryAt);
+  t.mock.timers.tick(longer-Date.now());
+  assert.doesNotThrow(()=>e.funding.checkProviderResource(fresh));
+  const behind=e.work.pending([f.m.memoir],[]).pending.filter(w=>w.order===Number.MAX_SAFE_INTEGER);
+  assert.deepEqual(behind.map(w=>w.task),[last],'the last failed inference still yields to other work');
+  if(first==='catalog'){
+   assert.equal(shared.catalogWaitMs,30000);
+   await catalog();
+   assert.equal(e.resource('simulation')!.data.providerRetry.catalogWaitMs,90000);
+  }
+ }finally{release();try{await slow;}finally{e.close();}}
 });
 
 test('late concurrent success cannot clear a newer resource backoff or dispatch another call',async()=>{

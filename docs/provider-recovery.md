@@ -213,7 +213,12 @@ resource within 60 seconds (`PROVIDER_CLUSTER_FAILURES` and
 `PROVIDER_CLUSTER_WINDOW_MS` in `src/provider-retry.ts`). A successful response
 from a request admitted after a failure removes that failure from the count.
 While the shared delay holds, queued work cannot issue another request on that
-resource. When a delay passes, other waiting work on the resource starts before
+resource. A later model failure can extend the shared wait but cannot shorten
+it. If its delay ends earlier, the resource keeps the longer retry record,
+including any scheduled catalog wait already spent. The runner keeps its own
+deadline and recovery window. The resource remembers the last failed
+inference separately in this case, so the order of retries stays the same.
+When a delay passes, other waiting work on the resource starts before
 a task with its own retry, and before the task whose request failed last under
 the shared delay, so a request that keeps failing cannot take every turn; with
 nothing else waiting, it retries alone within the same elapsed window. Catalog failures

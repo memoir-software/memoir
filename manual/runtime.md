@@ -254,6 +254,15 @@ work with delayed backoff. An isolated failure delays its request; an explicit
 overload or clustered failures delay the shared resource. These internal delays
 are normal processing and raise no alarm.
 
+When shared waits overlap, the later deadline governs. Each model request
+keeps its own retry history. Suppose one scribe's second overload delays
+everyone for a minute. A second scribe's request was already in flight.
+It fails a second later and calls for a 30-second wait. Both scribes still
+wait until the full minute has passed.
+
+*A shorter delay on another request gives no evidence that the service
+has recovered.*
+
 A model request, catalog read or sign-in renewal that got no answer at all from
 the provider has a known temporary cause, whatever the network error was:
 silence is not a verdict. An answer Memoir does not understand is not

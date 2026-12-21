@@ -66,7 +66,11 @@ export class WorkQueue {
       // request failed last under the shared delay, waits behind other work on
       // its resource (behind editors too), so their answers can show whether
       // the failure is its own (#377).
-      const last=data.providerRetry&&(data.providerRetry.scope==='task'||JSON.stringify(data.providerRetry)===JSON.stringify(this.core.resource(task.data.resource)?.data.providerRetry));
+      let last=data.providerRetry?.scope==='task';
+      if(data.providerRetry&&!last){
+        const shared=this.core.resource(task.data.resource)?.data.providerRetry;
+        last=JSON.stringify(data.providerRetry)===JSON.stringify(shared?.lastInference??shared);
+      }
       pending.push({kind:'resume',id:String(r.id),memoir,order:last?Number.MAX_SAFE_INTEGER:Number(r.ord),role:task.data.role,task:task.id,...(parent?{parent}:{})});
     }
     for(const resource of this.core.configuredResources())later(resource.data.providerRetry?.nextRetryAt);
