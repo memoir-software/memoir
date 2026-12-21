@@ -1260,6 +1260,10 @@ export class Engine {
   partText(s:RecordRow<Context>,value:unknown,verbatimText=false) {
     return JSON.stringify(internal(s.data.role)?presentResult(this.store,value,readerNames(this,s),true,verbatimText,s.data.remoteHandleScope):value);
   }
+  /** Merged delivery intervals are in order. A delivered tail can still leave a gap. */
+  firstUnreadOffset(intervals:[number,number][]) {
+    return intervals[0][0]>0?0:intervals[0][1];
+  }
   /** Complete delivery is scoped to this context and exact serialized value. */
   inspectPart(s:RecordRow<Context>,kind:string,identity:string,text:string,offset=0,limit=8000,version?:string) {
     if(!Number.isSafeInteger(offset)||offset<0||offset>=text.length||!Number.isSafeInteger(limit)||limit<1||limit>16000)fail('inspection_window');
@@ -1277,7 +1281,7 @@ export class Engine {
     this.store.put(row('inspection-credit',key,s.memoir,{version:checksum,intervals:merged,complete},s.id,identity));
     const end=Math.min(text.length,offset+limit);
     return {version:checksum,offset,totalCharacters:text.length,text:text.slice(offset,end),nextOffset:end<text.length?end:null,complete,
-      firstUnreadOffset:complete?null:merged[0][0]>0?0:merged[0][1],offsetUnits:'UTF-16 code units',format:'JSON text'};
+      firstUnreadOffset:complete?null:this.firstUnreadOffset(merged),offsetUnits:'UTF-16 code units',format:'JSON text'};
   }
   sourceReadPart(token:string,source:string,offset=0,limit=8000,version?:string,archive?:string) {
     const s=this.session(token);this.ready(s);const r=archive?this.archival(s,archive).record(source,'source'):this.readableSource(s,source);

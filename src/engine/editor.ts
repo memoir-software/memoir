@@ -137,12 +137,28 @@ export class Editor {
       if(!work)fail('unavailable');
       if(work.kind==='message'&&!cycle.data.delivered.includes(work.id))fail('editor_message_unread');
       if(work.page)this.core.requirePublishedRead(s,work.page!,this.core.preparation(s,work.page!));
-      for(const issue of work.issues??[]){
-        const r=this.core.record(issue,'curation-issue');
+      const issues=work.issues??[],reads=[];
+      let end=issues.length;
+      for(let i=0;i<end;i++){
+        const r=this.core.record(issues[i],'curation-issue');
         if(r.data.claim!==task.id)fail('editor_claim');
-        if(!this.core.batches.issuePrepared(s,r))fail('editor_issue_unread',{issue,operation:'curation_issue_read'});
+        const read=this.core.batches.issueReadNeeded(s,r);
+        if(read){
+          // A report change can invalidate several issues together. Bound
+          // both the extra renderings under the write lock and the reply.
+          if(!reads.length)end=Math.min(end,i+8);
+          reads.push(read);
+        }
+        if(reads.length)continue;
         r.state='considered';r.data.considered={task:task.id,at:this.core.now()};this.store.put(r);
       }
+      if(reads.length)fail('editor_issue_unread',{
+        issue:reads[0].arguments.issue,operation:'curation_issue_read',reads,unchecked:issues.length-end,alreadyConsidered:!!work.considered,
+        message:'No new judgment was saved. '+(work.considered?'Your task already recorded one. No further judgment is required. ':'')+
+          (reads.some(r=>r.reason==='changed')?'An issue or its evidence changed. Restart changed reads without a version. ':'')+
+          'Before recording a judgment, pass the arguments in each entry of reads to curation_issue_read. Read each record until complete is true, then reassess.'+
+          (end<issues.length?' Memoir has yet to check the remaining issues.':'')
+      });
       work.considered=true;this.store.put(cycle);
       this.core.event(s.memoir,s.actor,'private',task.id,'editor_considered',{work:work.id,text});
       return {considered:true,...(work.kind==='size'?{requiredMaximum:work.maximum,conditionSatisfied:this.sizeSatisfied(work)}:{})};

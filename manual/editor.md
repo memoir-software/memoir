@@ -95,7 +95,13 @@ A null `reviewerResult` gives no delivery credit. Follow the closing steps for r
 
 *The same reviewer can return different findings after a recheck. Matching the review, findings and completion message lets the editor skip a second reading safely.*
 
-`editor_attention` supplies this task's claim. `curation_issue_read` supplies an issue, its public result and accessible report or rule references. Read every part before recording consideration with `editor_consider`. A pending issue awaits consideration even if someone has fixed the problem. Check the current path because `publishedResult` describes the report's outcome and the repair may be elsewhere. Consideration sends no message and clears no unmet size requirement.
+`editor_attention` supplies this task's claim. `curation_issue_read` supplies an issue, its public result and accessible report or rule references. A pending issue awaits consideration even if someone has fixed the problem. Check the current path because `publishedResult` describes the report's outcome and the repair may have moved.
+
+Read every assigned issue in full in this session before recording a judgment with `editor_consider`. Memoir checks all the records together. If any reading is missing, incomplete or out of date, the call saves no judgment. The refusal gives a bounded list of reads. Resume an incomplete record at the first gap. Start a changed record again without a version. Reassess the evidence before trying again.
+
+*For example, an editor reads three issues from one report. The scribe then records where it saved a correction. The new result can change all three records.*
+
+A successful judgment changes the records too. The task only needs to consider the group once. Revising the judgment requires current reads again. Consideration sends no message and clears no unmet size requirement.
 
 On size tasks, `editor_attention`, `editor_status`, publication and reads of the published target show `sizeTarget`. It evaluates the [size requirement](reorganization.md#local-freedom-and-meaningful-size-reduction) against published work. For example, an editor reduces an index to 3,800 characters and the closing scribe adds 500. On rereading, the editor sees 4,300 and `conditionSatisfied` remains true. `reducedIn` identifies the publication that still counts. Without that credit, the current size can change the answer before completion.
 

@@ -257,9 +257,13 @@ export class Batches {
       ...(authorized&&report?.data.restrictedIntake?{publishedResult:{items:publicReportItems(report.data),publications:this.store.db.prepare("SELECT id FROM records WHERE kind='publication' AND parent=?").all(r.data.task).map(p=>p.id)}}:{}),
       ...(authorized&&report&&!report.data.restrictedIntake&&s.data.role!=='external'?{report:{items:report.data.items,sources:report.data.sources,reply:report.data.reply}}:{})},true);
   }
-  issuePrepared(s:RecordRow<Context>,r:RecordRow) {
-    const credit=this.store.get(`${s.id}:inspection:curation-issue:${r.id}`)?.data;
-    return credit?.complete&&credit.version===digest(this.issueText(s,r));
+  /** Resume only the version already delivered. A fresh rendering can use
+   * new handles which roll back with a refused consideration. */
+  issueReadNeeded(s:RecordRow<Context>,r:RecordRow) {
+    const issue=r.id,credit=this.store.get(`${s.id}:inspection:curation-issue:${issue}`)?.data;
+    if(!credit)return {reason:'unread',arguments:{issue}};
+    if(credit.version!==digest(this.issueText(s,r)))return {reason:'changed',arguments:{issue}};
+    if(!credit.complete)return {reason:'incomplete',arguments:{issue,offset:this.core.firstUnreadOffset(credit.intervals),version:credit.version}};
   }
   issueList(token:string,page:string,after='',limit=25) {
     const s=this.core.session(token);this.core.ready(s);const target=this.pageIdentity(s,page);
