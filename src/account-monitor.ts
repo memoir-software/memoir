@@ -19,7 +19,7 @@ const workerRoles=['report','reviewer'];
 // Status events exposed for submitted work. Their payloads can include source
 // text, worker deliberations and provider records, so project only the timeline.
 const reportEvents = ['task_launched','batch_read','item_confirmed','reply','completed',
-  'session_opened','publication','curation_issue','handoff','failed','cessation','alarm'];
+  'session_opened','session_started','publication','curation_issue','handoff','failed','cessation','alarm'];
 const ended=['finished','stopped','failed'];
 /** Shown with `processingHealth.recovery` when nothing else is recorded. Neutral
  * on the cause: the field covers every automatic recovery that lasts, an
@@ -109,7 +109,7 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       const submitted=r.data.items[0]?.text;
       const preview=typeof submitted==='string'?{text:title(submitted),truncated:submitted.length>240}:null;
       return {id:r.id,kind:r.data.kind,wording:'available',itemCount:r.data.items.length,
-        submissionPreview:preview,title:preview?.text??'',state:r.state,status:handlingStatus(engine,r,now).progress,answeredAt:r.data.reply?.at??null,task:t,submitter:submitter(r.actor)};
+        submissionPreview:preview,title:preview?.text??'',state:r.state,status:handlingStatus(engine,r,now).progress,sentAt:r.data.sent||null,answeredAt:r.data.reply?.at??null,task:t,submitter:submitter(r.actor)};
     };
     const contentRevision=store.db.prepare('SELECT MAX(seq) AS revision FROM history_order WHERE memoir=?').get(a.memoir)!.revision??0;
     const pause=memoirAvailability(store,a.memoir);
@@ -188,8 +188,20 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
         const retrying=unfinished.filter(r=>!r.held&&!(typeof r.id==='string'&&paused.has(r.id)));
         const runs=(store.db.prepare(`SELECT * FROM records WHERE kind='runner' AND state NOT IN ('finished','failed','stopped')
           AND parent IN (SELECT value FROM json_each(?))`).all(JSON.stringify(retrying.map(r=>r.task))) as any[]).map(r=>storedRow(store.db,r));
-        recovery=visibleRecovery([...runs.map(r=>r.data.providerBackoff as ProviderRetry|undefined),
-          ...[...new Set(retrying.map(r=>r.id).filter((id):id is string=>typeof id==='string'))].map(id=>engine.resource(id)?.data.providerRetry as ProviderRetry|undefined)],now);
+        // A run waits for both its own clock and its resource. Keep tasks
+        // without a runner too: a catalog failure can precede the first run.
+        const shared=new Map<string,ProviderRetry|undefined>();
+        const waits=new Map<string,ProviderRetry[]>();
+        for(const {task,id} of retrying){
+          const clocks:ProviderRetry[]=[];
+          if(typeof id==='string'){
+            if(!shared.has(id))shared.set(id,engine.resource(id)?.data.providerRetry);
+            const retry=shared.get(id);if(retry)clocks.push(retry);
+          }
+          waits.set(String(task),clocks);
+        }
+        for(const run of runs)if(run.data.providerBackoff)waits.get(run.parent)!.push(run.data.providerBackoff);
+        recovery=visibleRecovery(waits.values(),now);
       }
       const liveness=instance?processorLiveness(instance):{processor:'unobserved' as const};
       // A stopped processor is said plainly: recorded conditions alone would

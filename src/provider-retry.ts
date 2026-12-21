@@ -174,7 +174,7 @@ export const VISIBLE_RECOVERY_ATTEMPT=2;
  * ten-minute request deadline). */
 export const VISIBLE_RECOVERY_GRACE_MS=10*60*1000;
 export interface VisibleRecovery {since:string;attempt:number;nextRetryAt?:string}
-/** The one safe summary of recoveries still under way among `retries` (runs'
+/** The one safe summary of recoveries still under way (runs'
  * `providerBackoff` and resources' `providerRetry`): when the oldest began,
  * the highest attempt count and the earliest retry time still ahead. A retry
  * time that has passed is left out: that retry is being made or waits for a
@@ -185,13 +185,27 @@ export interface VisibleRecovery {since:string;attempt:number;nextRetryAt?:strin
  * or succeeded on the record since: it is stale and shows nothing, so an idle
  * memoir can show an old recovery for at most ten minutes after its last
  * retry time. */
-export function visibleRecovery(retries:readonly (ProviderRetry|undefined)[],now:string):VisibleRecovery|null {
+export function visibleRecovery(tasks:Iterable<readonly ProviderRetry[]>,now:string):VisibleRecovery|null {
   const time=Date.parse(now);
-  const live=retries.filter((r):r is ProviderRetry=>!!r&&r.attempt>=VISIBLE_RECOVERY_ATTEMPT&&time<Date.parse(r.nextRetryAt)+VISIBLE_RECOVERY_GRACE_MS);
-  if(!live.length)return null;
-  const ahead=live.filter(r=>retryPending(r,now)).map(r=>r.nextRetryAt).sort()[0];
-  return {since:live.map(r=>r.startedAt??r.at).sort()[0],attempt:Math.max(...live.map(r=>r.attempt)),...(ahead?{nextRetryAt:ahead}:{})};
+  let since:string|undefined,attempt=0,next=Infinity;
+  for(const waits of tasks){
+    // All waits on one task must expire. A first failure can prevent an
+    // earlier retry but stays quiet, even when another wait is visible.
+    let latest=time,visible=time;
+    for(const retry of waits){
+      const end=Date.parse(retry.nextRetryAt);
+      if(end>latest)latest=end;
+      if(!(retry.attempt>=VISIBLE_RECOVERY_ATTEMPT&&time<end+VISIBLE_RECOVERY_GRACE_MS))continue;
+      const start=retry.startedAt??retry.at;
+      if(!since||start<since)since=start;
+      attempt=Math.max(attempt,retry.attempt);
+      if(end>visible)visible=end;
+    }
+    if(visible===latest&&latest>time)next=Math.min(next,latest);
+  }
+  return since?{since,attempt,...(Number.isFinite(next)?{nextRetryAt:new Date(next).toISOString()}:{})}:null;
 }
+
 /** Whether a recorded retry time is still ahead. Once it passes, the work only
  * waits for a free slot, possibly behind other work on its resource (#377), so
  * every status reader shows it queued rather than paused. A retry with no

@@ -213,7 +213,12 @@ resource within 60 seconds (`PROVIDER_CLUSTER_FAILURES` and
 `PROVIDER_CLUSTER_WINDOW_MS` in `src/provider-retry.ts`). A successful response
 from a request admitted after a failure removes that failure from the count.
 While the shared delay holds, queued work cannot issue another request on that
-resource. When a delay passes, other waiting work on the resource starts before
+resource. A later model failure can extend the shared wait but cannot shorten
+it. If its delay ends earlier, the resource keeps the longer retry record,
+including any scheduled catalog wait already spent. The runner keeps its own
+deadline and recovery window. The resource remembers the last failed
+inference separately in this case, so the order of retries stays the same.
+When a delay passes, other waiting work on the resource starts before
 a task with its own retry, and before the task whose request failed last under
 the shared delay, so a request that keeps failing cannot take every turn; with
 nothing else waiting, it retries alone within the same elapsed window. Catalog failures
@@ -289,9 +294,13 @@ seconds later: most recoveries end there. From the second consecutive failure
 views carry one optional field, `processingHealth.recovery`. It holds `since`,
 when the oldest recovery under way began; `attempt`, the highest count of
 consecutive failures; and, while it is still ahead, `nextRetryAt`, the
-earliest pending retry time. A retry time that has passed is left out: that
-retry is being made or waits for a slot. The field covers every automatic
-recovery that lasts past its first retry, not only unanswered requests: a rate
+earliest visible retry time. Take the later of each task’s own deadline and
+its shared resource deadline. Exclude times already due and deadlines
+visible only to the processor, such as a first failure’s later deadline.
+Take the earliest time left. If none qualify, omit `nextRetryAt`.
+The processor still needs a free slot and normal admission to try again.
+The recovery notice covers every automatic recovery that lasts past its
+first retry, not only unanswered requests: a rate
 limit or an overload that keeps failing, where the provider did answer, shows
 the same way, as do model calls and catalog reads alike.
 

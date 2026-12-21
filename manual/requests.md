@@ -169,7 +169,13 @@ An outside AI uses `wait({batch})`. The call returns the reply, a pause needing 
 
 The editor also uses `wait({batch})` for a sent report. Its wait holds until the reply or a pause needing attention, without the outside call’s 50-second bound. Automatic retries are waited through for at most 50 seconds before being returned. It uses `task_wait({task})` for a reviewer or another task. A received batch reply satisfies the delivery part of its [saving barrier](editor.md#editorial-policy-and-private-editor-memory). When that reply is a successful save with claims deliberately left out, the editor's wait also returns them as `omitted`, with the choice the barrier then requires: send again what later editors need, or accept that batch's omissions.
 
-Progress results carry a few short points from recorded task history, such as the phase, a page being reorganized, a resource pause or the queue position, naming only pages the sender can read. Pending work, pauses, failures, unavailable IDs and final answers remain distinguishable. A later provider failure cannot erase a recorded answer. An unavailable memoir refuses ordinary inspection, including failure notices, until reviewed recovery; a processing pause keeps replies and queued requests readable ([Runtime](runtime.md#pauses-stops-and-serious-alarms)).
+Waiting shows a few short updates from recorded history. Timed updates include the UTC date so a wait across midnight stays clear. A queue count describes earlier unassigned batches in the same memoir. It promises no particular starting order. An update can name a page under reorganization only if the sender can read it.
+
+Show an administrator hold and its release. Keep both the start and end of an automatic retry delay quiet. Describe a pause without guessing its cause.
+
+*For example, admitting a second attempt ends the first delay. That attempt could still fail before the scribe makes any progress.*
+
+Pending work, pauses, failures, unavailable IDs and final answers remain distinguishable. A later provider failure cannot erase a recorded answer. An unavailable memoir refuses ordinary inspection, including failure notices, until reviewed recovery; a processing pause keeps replies and queued requests readable ([Runtime](runtime.md#pauses-stops-and-serious-alarms)).
 
 History exposes retained handling and actual associated changes. Shared commits are labeled as shared rather than credited exclusively to one batch. A reply should add useful meaning beyond those records: no-change investigation needs an explanation, while a fully explained straightforward save can receive a short answer. Recorded replies do not prove semantic correctness. Post-send retraction is deferred. [Evidence](evidence.md) governs retained task records and their access.
 

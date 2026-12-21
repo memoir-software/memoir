@@ -673,7 +673,14 @@ export async function runDurableWorker(e:Engine,task:string,options:DurableRunne
       if(retry&&a.notDispatched?.retryAfterMs)retry.nextRetryAt=new Date(Math.min(recoveryEnds(retry),Math.max(Date.parse(retry.nextRetryAt),Date.parse(retry.at)+a.notDispatched.retryAfterMs))).toISOString();
       if(failures){
         const data:Record<string,unknown>={...resource?.data,available:resource?.data.available??true,recentFailures:failures};
-        if(retry&&shared)data.providerRetry=retry;
+        if(retry&&shared){
+          // An earlier failure can still impose a longer wait, including a
+          // catalog wait with its own budget. Keep that clock intact. The
+          // last failed inference still yields to other work when it expires.
+          const prior=resource?.data.providerRetry;
+          data.providerRetry=prior&&Date.parse(prior.nextRetryAt)>Date.parse(retry.nextRetryAt)
+            ?{...prior,lastInference:retry}:retry;
+        }
         e.resources.put(row('resource',t.data.resource,'',data));
       }
         return {retry:retry??null,shared};
