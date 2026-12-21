@@ -11,7 +11,7 @@ export const contributionCommands={
     fields:{text:text(),pages:Type.Optional(Type.Array(text()))},
     /** What the item rests on, wherever the context may add sources: owed by an
      * outside contribution, and by the editor's to its private memory. */
-    sources:()=>Type.Union([Type.Array(Type.Integer({minimum:1}),{minItems:1}),Type.Literal(ownAccount)],{description:`Required wherever this context can add sources with source. What this item rests on: either the numbers source returned for the originals it relies on, such as [1,2] (a named source travels with this item even if an earlier send already took it), or "${ownAccount}" when all of it is what you did, observed or concluded yourself. Anything you only read, such as a person’s words, an email or a file, needs its original as a source.`}),
+    sources:()=>Type.Union([Type.Array(Type.Integer({minimum:1}),{minItems:1}),Type.Literal(ownAccount)],{description:`Required wherever you can add sources. Use "${ownAccount}" when all of it is what you did, observed or concluded yourself. For claims from what you read, even in your own analysis, give the numbers returned by source for the originals, such as [1,2]. They carry those excerpts only in this context and memoir, even after a send.`}),
   },
   feedback:{
     description:'Add test-mode feedback on Memoir’s software, tools or fixed instructions to this context’s unsent items for the developers. Developers receive the submitted text, independently of the memoir’s audience; exclude private names and content. Experience of a memoir’s knowledge or organization belongs with that memoir’s own reports and editorial work.',

@@ -130,6 +130,24 @@ test('naming is refused, with nothing added, for a number never issued, a remove
   }finally{e.close();}
 });
 
+test('the same number names only the local excerpt even after another context of the same account has sent it',()=>{
+  const {e,m,s,a}=fixture();try{
+    const first=e.unsent.source(s.token,m.memoir,{title:'Fictional gate notice',content:'Deliveries use the east gate.'},key()).source;
+    e.unsent.contribute(s.token,m.memoir,{text:'Keep the delivery entrance.',sources:[first]},key());
+    const old=e.unsent.send(s.token,m.memoir,key()).batches[0].batch;
+    const fresh=e.contexts.open(a.token,'fresh');prepare(e,fresh.token,fresh.entry);prepare(e,fresh.token,m.index);
+    const second=e.unsent.source(fresh.token,m.memoir,{title:'Fictional packing notice',content:'Wrap glass separately.'},key()).source;
+    assert.equal(first,second);
+    e.unsent.contribute(fresh.token,m.memoir,{text:'Keep the wrapping rule.',sources:[second]},key());
+    const current=e.unsent.send(fresh.token,m.memoir,key()).batches[0].batch;
+    for(const [batch,content] of [[old,'Deliveries use the east gate.'],[current,'Wrap glass separately.']]){
+      const [source]=sourcesOf(e,batch);
+      assert.deepEqual(e.store.get(batch)!.data.items[0].sources,[source.id]);
+      assert.equal(source.data.content,content);
+    }
+  }finally{e.close();}
+});
+
 test('a held batch the person sends carries its items\' named sources, both those it holds and those sent before it',()=>{
   const f=fixture(),{e,m,s,a}=f;try{
     e.unsent.source(s.token,m.memoir,{title:'Fictional notice',content:'The workshop closes at five.'},key());
@@ -179,7 +197,7 @@ test('through the outside tools: contribute offers sources, message and feedback
     const tools=Object.fromEntries(b.list().map(t=>[t.name,t]));
     assert.deepEqual(Object.keys(tools.contribute.inputSchema.properties).sort(),['memoir','pages','sources','text']);
     for(const name of ['message','feedback'])assert.equal(Object.hasOwn(tools[name].inputSchema.properties,'sources'),false,name);
-    assert.match(tools.contribute.inputSchema.properties.sources.description,/travels with this item even if an earlier send already took it/);
+    assert.match(tools.contribute.inputSchema.properties.sources.description,/only in this context and memoir, even after a send/);
     assert.deepEqual([...(tools.contribute.inputSchema as any).required].sort(),['memoir','sources','text']);
     b.call('startup',{},'bridge',key());b.call('read',{memoir:'memoir',page:'index'},'bridge',key());
     assert.deepEqual(call('source',{title:'Fictional owner message, 2026-10-19',excerpt:'Yes, close at five.'}),{source:1});
@@ -224,7 +242,7 @@ test('a contribution says what it rests on: source numbers or its own account, a
     const contribute=(sources:unknown,text='A fictional claim.')=>e.unsent.contribute(s.token,m.memoir,{text,sources},key());
     const owed=(given:string,unsentSources?:number[])=>(error:any)=>{
       const detail=JSON.parse(error.message);
-      assert.match(detail.message,/^Nothing was added\. A contribution says what it rests on, in sources\. If any of it comes from something you read.*give the numbers, such as sources:\[1,2\]; a number already sent stays valid\. If all of it is what you did, observed or concluded yourself, say sources:"own account"\./);
+      assert.match(detail.message,/^Nothing was added\. A contribution says what it rests on, in sources\. If any of it comes from something you read.*give the numbers, such as sources:\[1,2\]\. Numbers stay valid after sending only in this context and memoir\. Elsewhere the same number can mean another source\. If all of it is what you did, observed or concluded yourself, say sources:"own account"\./);
       assert.deepEqual([error.code,detail.given,detail.unsentSources],['item_support',given,unsentSources]);return true;
     };
     assert.throws(()=>contribute(undefined),owed('nothing'));
@@ -275,10 +293,10 @@ test('through the outside tools: contribute without a readable sources is refuse
     const b=new MemoryBridge(e,a.token,true),tool=new MemoirTool({list:async()=>({tools:b.list()}),call:async(name,args,context,k)=>b.call(name,args,context,k)});
     const call=async(name:string,args:any)=>JSON.parse((await tool.call(name,{memoir:'memoir',...args},'bridge',key())).content[0].text);
     b.call('startup',{},'bridge',key());b.call('read',{memoir:'memoir',page:'index'},'bridge',key());
-    for(const [args,fault] of [[{},' Missing argument: sources.'],[{sources:[]},' Invalid value for sources.'],[{sources:'own_account'},' Invalid value for sources.'],[{sources:[0]},' Invalid value for sources.']] as const){
+    for(const [args,fault] of [[{},' Missing argument: sources.'],[{sources:[]},' Invalid value for sources.'],[{sources:'own_account'},' Invalid value for sources.'],[{sources:[0]},' Invalid value for sources.'],[{sources:['b-abc123']},' Invalid value for sources.'],[{sources:['s-abc123']},' Invalid value for sources.']] as const){
       const refused=await call('contribute',{text:'A fictional claim.',...args});
       assert.equal(refused.error,'invalid_arguments');
-      assert.equal(refused.message,'Nothing was added. A contribution says what it rests on, in sources. If any of it comes from something you read, such as a person’s words, an email, a file or a page, add that original’s exact passage with source and give the numbers, such as sources:[1,2]; a number already sent stays valid. If all of it is what you did, observed or concluded yourself, say sources:"own account".'+fault);
+      assert.equal(refused.message,'Nothing was added. A contribution says what it rests on, in sources. If any of it comes from something you read, such as a person’s words, an email, a file or a page, add that original’s exact passage with source and give the numbers, such as sources:[1,2]. Numbers stay valid after sending only in this context and memoir. Elsewhere the same number can mean another source. If all of it is what you did, observed or concluded yourself, say sources:"own account".'+fault);
       assert.ok(refused.required.includes('sources'));assert.match(refused.arguments.sources.description,/"own account" when all of it is what you did, observed or concluded yourself/);
       assert.deepEqual(refused.teaching,{memoir:'system',page:'report-help'});
     }
@@ -287,7 +305,7 @@ test('through the outside tools: contribute without a readable sources is refuse
     assert.match((await call('contribute',{sources:'own account'})).message,/^These arguments do not match contribute\. Nothing was done\./);
     assert.deepEqual(await call('contribute',{text:'I ran the fictional check; it passed.',sources:'own account'}),{item:1,sources:'own account'});
     assert.deepEqual((await call('unsent',{})).items[0].sources,'own account');
-    const help=await call('help',{command:'contribute'});assert.ok(help.required.includes('sources'));
+    const help=await call('help',{command:'contribute'});assert.ok(help.required.includes('sources'));assert.match(help.arguments.sources.description,/only in this context and memoir, even after a send/);
   }finally{e.close();}
 });
 

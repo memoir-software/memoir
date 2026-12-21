@@ -43,6 +43,66 @@ test('three issues activate direct work; claims, distinct concurrent triggers, h
   assert.equal(e.editor.eligibility(m.memoir).eligible,false);assert.equal(e.work.pending([m.memoir],[m.memoir]).wake,null);
  }finally{e.close();}
 });
+test('one report update invalidates several issue reads together and a new judgment needs fresh evidence',async()=>{
+ const f=setupUnit(),{e,m,s}=f;try{
+  prepare(e,s.token,m.index);
+  for(const text of ['Setup was easy to find.','The table helped.','The date was clear.','The heading worked.'])e.unsent.add(s.token,m.memoir,{kind:'report',text},key());
+  const batch=e.unsent.send(s.token,m.memoir,key()).batches[0].batch,w=start(e,e.tasks.launchBatch(batch,key()).task);
+  prepare(e,w.token,m.index);
+  const items=JSON.parse(e.batches.read(w.token).text).items;
+  for(const {item,text} of items.slice(0,3))e.batches.issue(w.token,{page:m.index,observation:text,outcome:'Useful.',items:[item]},key());
+  const editor=start(e,e.editor.launch(m.memoir,{},key()).task!),tools=workerTools(e,editor.token,'editor');
+  const invoke=async(name:string,args:any,op=key())=>{
+   const tool=tools.find(t=>t.name===name)!;
+   return JSON.parse((await tool.execute(op,tool.prepareArguments?await tool.prepareArguments(args):args)).content.filter(c=>c.type==='text').map(c=>c.text).join(''));
+  };
+  const ids:string[]=(await invoke('editor_attention',{})).work.issues,[a,b,c]=ids;
+  const read=(args:any)=>invoke('curation_issue_read',args);
+  const consider=(op=key())=>invoke('editor_consider',{text:'Keep the useful table and routes.'},op);
+  const refused=async()=>{
+   try{await consider();}catch(error){assert.equal((error as any).code,'editor_issue_unread');return JSON.parse((error as Error).message);}
+   assert.fail('Expected a refusal before recording the judgment.');
+  };
+  const judgments=()=>e.store.db.prepare("SELECT count(*) n FROM events WHERE subject=? AND type='editor_considered'").get(editor.task)!.n;
+  const before=await read({issue:a});assert.equal(before.complete,true);
+  await read({issue:b,limit:10});
+  e.batches.confirm(w.token,{item:items[3].item,result:'unchanged',reason:'No further action.'},key());
+  const stale=await refused();
+  assert.equal(stale.issue,a);assert.equal(stale.operation,'curation_issue_read');
+  assert.deepEqual(stale.reads,ids.map(issue=>({reason:issue===c?'unread':'changed',arguments:{issue}})));
+  assert.equal(stale.alreadyConsidered,false);assert.equal(judgments(),0);
+  for(const r of stale.reads.slice(0,2)){
+   const current=await read(r.arguments);assert.equal(current.complete,true);
+   assert.equal(JSON.parse(current.text).publishedResult.items[3].result,'unchanged');
+  }
+  const {version}=await read({issue:c,limit:10});
+  const tail=await read({issue:c,offset:20,version});assert.equal(tail.nextOffset,null);assert.equal(tail.complete,false);
+  const gap=await refused();
+  assert.deepEqual(gap.reads,[{reason:'incomplete',arguments:{issue:c,offset:10,version}}]);
+  assert.equal(judgments(),0);assert.ok(ids.every(id=>e.store.get(id)?.state==='pending'));
+  assert.equal((await read(gap.reads[0].arguments)).complete,true);
+  const op=key();assert.equal((await consider(op)).considered,true);await consider(op);assert.equal(judgments(),1);
+  const repeat=await refused();assert.equal(repeat.alreadyConsidered,true);assert.match(repeat.message,/already recorded/);
+  assert.deepEqual(repeat.reads,ids.map(issue=>({reason:'changed',arguments:{issue}})));
+  for(const r of repeat.reads)assert.equal((await read(r.arguments)).complete,true);
+  await consider();assert.equal(judgments(),2);
+ }finally{e.close();}
+});
+test('a long issue group bounds the refusal and keeps the unchecked tail mandatory',()=>{
+ const f=setupUnit(),{e,m}=f;try{
+  for(let i=0;i<9;i++)issue(f,`Reader observation ${i}.`);
+  const w=start(e,e.editor.launch(m.memoir,{},key()).task!),ids=e.editor.attention(w.token).work!.issues!;
+  const consider=()=>e.editor.consider(w.token,'Keep the route.',key());
+  const owed=(count:number)=>assert.throws(consider,(error:any)=>{
+   assert.equal(error.code,'editor_issue_unread');const r=JSON.parse(error.message);
+   assert.equal(r.unchecked,count);assert.deepEqual(r.reads.map((x:any)=>x.arguments.issue),count?ids.slice(0,8):ids.slice(8));
+   return true;
+  });
+  owed(1);for(const id of ids.slice(0,8))e.batches.issueRead(w.token,id);
+  owed(0);assert.ok(ids.every(id=>e.store.get(id)?.state==='pending'));
+  e.batches.issueRead(w.token,ids[8]);assert.equal(consider().considered,true);
+ }finally{e.close();}
+});
 test('unconsidered issues are available again when a task ends; owner cannot delegate a direct editor writer',()=>{
  const f=setupUnit(),{e,m}=f;try{
   for(let i=0;i<3;i++)issue(f,`Reader observation ${i}.`);

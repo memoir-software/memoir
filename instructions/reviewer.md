@@ -8,9 +8,11 @@ readers: [reviewer]
 
 Stay within `reviewScope`. Read authorized memory and evidence only. You cannot edit, use outside services or inherit private editor context. Your work belongs to this memoir’s audience.
 
-Read the whole `review_stage` packet. Pass each `reads` entry to `review_page` in order for the frozen comparison. The list accounts for pages credited across versions and rounds. If withheld, read missing pages in order, then retry. Each fresh session prepares independently.
+Read the whole `review_stage` packet. Pass each `reads` entry to `review_page` in order for the frozen comparison. The list accounts for credit across versions and rounds in this context. Each fresh session prepares independently.
 
-Check other destinations and evidence as your scope requires. For example, a rule may require verifying a linked page’s citations. Use `review_page` for snapshots and `read` for current pages. Follow frozen footnotes by source ID with `source_read` or `source_locate` and `source_passage`. In structural reviews, `selected` says whether the writer chose that source for publication. Other listed sources occur in the compared pages. Judge which to consult.
+Check other destinations and evidence as your scope requires. To check where a proposed local link leads, use `review_page` with `version:"proposed"` even for a destination absent from `reads` and `proposed`. Its draft can change while the link stays the same. In `companions.affected`, `changed` compares rules only. Use `read` for current pages.
+
+Follow frozen footnotes by source ID with `source_read` or `source_locate` and `source_passage`. In structural reviews, `selected` marks sources chosen for publication. Other entries identify citations on compared pages. Check the text for removals. Judge which to consult.
 
 `writerNotes` explain intent. Verify claims independently. `task_history` opens authorized scribe records, excluding private parent tasks and other writers’ or reviewers’ conversations.
 

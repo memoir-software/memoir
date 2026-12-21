@@ -251,6 +251,9 @@ test('reviewers distinguish the frozen comparison from checks required by a rule
  const reviewer=byName.get('reviewer')!.body;
  assert.match(reviewer,/Check other destinations and evidence/);assert.match(reviewer,/Follow frozen footnotes by source ID/);
  assert.doesNotMatch(reviewer,/no other page needs a call/);
+ assert.match(reviewer,/review_page.*proposed.*absent from .*reads.*proposed/);
+ assert.match(reviewer,/companions\.affected.*changed.*rules only/);
+ assert.match(workerTools(undefined,'','reviewer').find(t=>t.name==='review_page')!.description,/local link.*same version/);
  assert.match(workerTools(undefined,'','reviewer').find(t=>t.name==='review_stage')!.description,/frozen comparison/);
 });
 test('teaching says what the citation check counts and names the save field; a new page\'s later saves and review need edit_prepare',()=>{
@@ -278,4 +281,12 @@ test('draft teaching explains the enforced narrative floor without padding or in
  const format=byName.get('draft-format')!.body;
  assert.match(format,/at least 500 characters/);assert.match(format,/without padding or repeating/);
  assert.match(format,/parent changed only to repair a link/);
+});
+
+test('outside senders learn the scope of source numbers before contributing and can find fresh-context recovery',()=>{
+  assert.ok(preparation('external').includes('save'));
+  assert.match(byName.get('save')!.body,/only in this context and memoir.*same number can mean another source/);
+  assert.match(byName.get('report-help')!.body,/\[\[sys_source-help\]\]/);
+  assert.match(byName.get('source-help')!.body,/batch ID.*source number/);
+  assert.match(byName.get('recovery-help')!.body,/unsent.*sent/);
 });
