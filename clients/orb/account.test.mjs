@@ -65,6 +65,15 @@ test('a member generates an offline snapshot through the real account endpoint',
   assert.equal(privateData.memoirs.personal.pages.find(p=>p.id===root).body, engine.page(root).body);
   assert.ok(!detailed.includes(member.token));
   assert.equal(await readFile(out, 'utf8'), html);
+  // The share export reads the same endpoint and keeps only the shape. (The page name
+  // 'index' is skipped: it is also a key of the drawing format.)
+  const shareOut = join(dir, 'share.html');
+  await exec(process.execPath, [cli, '--share', '--connection', connection, '--out', shareOut]);
+  const shared = await readFile(shareOut, 'utf8');
+  const shareJSON = shared.match(/window\.MEMOIR_DATA=(.+?);<\/script>/)[1], shareData = JSON.parse(shareJSON);
+  assert.equal(shareData.memoirs.share.pages.length, privateData.memoirs.personal.pages.length);
+  for (const text of [member.token, unit.memoir, session, 'Fictional secret workshop',
+    ...privateData.memoirs.personal.pages.flatMap(p => [p.id, p.t, p.nm])].filter(text => text !== 'index')) assert.ok(!shareJSON.includes(text), text);
 });
 
 test('a named connection catalog offers ordinary memoirs separately and samples only its home', async t => {

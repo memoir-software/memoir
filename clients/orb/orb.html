@@ -20,6 +20,8 @@
   Orb live: served by orb-live.mjs, an Ask Memoir bar sends a question to the
   person's own Claude Code and Memoir, and the pages it receives light up as it
   reads them. Opened as a file, the page has no bar.
+  Share view (orb.mjs --share, see share.mjs): structure only, turning in 3D,
+  with counts and a memoir.page mark painted on the canvas and no hover text.
 -->
 <style>
 :root{
@@ -188,6 +190,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 @media(max-width:950px){.usage-play{bottom:calc(var(--path-height,17px) + 70px + env(safe-area-inset-bottom,0px));font-size:14px}.usage-panel{bottom:calc(var(--path-height,17px) + 70px + env(safe-area-inset-bottom,0px))}#usage-date{font-size:17px}}
 .ui.card-open .usage-panel{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Share view: only the drawing, its counts and the memoir.page mark, all painted on the canvas. */
+html.share .ui>*:not(.share-actions){display:none!important}
+.share-actions{position:absolute;top:var(--gut);right:var(--gut);display:flex;gap:6px;pointer-events:auto;opacity:.55;transition:opacity .2s}
+.share-actions:hover,.share-actions:focus-within{opacity:1}
+.share-actions[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -235,6 +242,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
   </aside>
   <div class="tip" id="tip" hidden></div>
 
+  <div class="share-actions" id="share-actions" hidden><button class="act" id="share-png" type="button">Save image</button><button class="act" id="share-video" type="button">Save video</button></div>
   <div class="empty" id="empty" hidden><div><h1>No memoir data</h1>Draw it with <code>node orb.mjs</code>, which fills it from your memoirs.</div></div>
 </div>
 
@@ -243,6 +251,9 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 (function(){
 const $=id=>document.getElementById(id);
 const DATA=window.MEMOIR_DATA;
+// A share drawing (orb.mjs --share) carries structure only: no names, titles or text.
+const SHARE=DATA?.share||null;
+if(SHARE)document.documentElement.classList.add('share');
 const KEYS=Object.keys(DATA?.memoirs||{}).filter(k=>DATA.memoirs[k].pages.length);
 if(!KEYS.length){$('empty').hidden=false;$('controls').hidden=true;return;}
 
@@ -1091,7 +1102,7 @@ function layoutAll(animate){
   for(const k of KEYS){
     const v=views[k];
     if(rg.narrow){v.bx=W/2;v.by=(rg.top+rg.bottom)/2;v.Rb=Math.max(56,Math.min(W/2-28,(rg.bottom-rg.top)/2-10)*0.76);}
-    else{v.Rb=Math.min(W,H)*0.3;v.bx=W*(open&&v.sel?0.36:asking?0.44:0.5);v.by=H*0.47;}
+    else{v.Rb=Math.min(W,H)*(SHARE?0.34:0.3);v.bx=W*(open&&v.sel?0.36:asking?0.44:0.5);v.by=H*0.47;}
     if(!animate||!v.bxC){v.bxC=v.bx;v.byC=v.by;}
   }
 }
@@ -1146,7 +1157,7 @@ function drawTreeView(v,now){
   if(!reduce&&!drag){
     if(v.sel&&cam.zT<=1.3){const P=v.sel.P0;if(v3.len(P)>0.01)v.rotY+=angDiff(Math.atan2(P[0],-P[2]),v.rotY)*0.045;}
     // The orb almost stops turning while a region is under the pointer, so it stays easy to click.
-    else if(!v.sel&&!rotationPaused)v.rotY+=dt*TAU/(90000*Math.max(1,cam.z))*v.spin;
+    else if(!v.sel&&!rotationPaused)v.rotY+=dt*TAU/((SHARE?SHARE.turn:90000)*Math.max(1,cam.z))*v.spin;
     v.tilt+=(v.tiltBase+0.05*Math.sin(now/7000)-v.tilt)*0.02;
   }
   v.spin=lerp(v.spin,hr?0.08:1,0.06);
@@ -1154,10 +1165,12 @@ function drawTreeView(v,now){
   v.R=v.Rb*cam.z;v.cxC=camX(cam,v.bxC);v.cyC=camY(cam,v.byC);
   // Smaller orbs get smaller, dimmer lights so the core does not wash out; zooming in grows them a little.
   const SKb=clamp(v.Rb/250,0.55,1),SK=SKb*(1+0.22*Math.log2(Math.max(1,cam.z)));GK=v.gk*Math.sqrt(SKb);
-  const STEP=Math.min(55,v.growDur/nodes.length),GROW=v.growDur>3000?480:320,g=now-v.growT0;
+  // A growth share grows the whole memoir in the order its pages were first written, over growDur.
+  const byBirth=SHARE?.growth&&v.top===trees[v.key]&&!v.group,gi=d=>byBirth?d.data.b:d.vi;
+  const STEP=byBirth?v.growDur/nodes.length:Math.min(55,v.growDur/nodes.length),GROW=v.growDur>3000?480:320,g=now-v.growT0;
   const growing=g<nodes.length*STEP+GROW+300;
-  const appear=d=>!growing?1:d.rd===0?clamp(g/300):clamp((g-d.vi*STEP-GROW*0.8)/260);
-  const linkF=t=>growing?clamp((g-t.vi*STEP)/GROW):1;
+  const appear=d=>!growing?1:d.rd===0?clamp(g/300):clamp((g-gi(d)*STEP-GROW*0.8)/260);
+  const linkF=t=>growing?clamp((g-gi(t)*STEP)/GROW):1;
   for(const d of nodes)d.ap=appear(d);
   updateOrb(v,now,nodes,appear);
   tickLife(v,now,!growing&&!trans);
@@ -1310,6 +1323,7 @@ function frame(now){
   if(trans)drawSnap(now);
   const cam=cams[scene],away=Math.abs(cam.zT-1)>0.01||Math.abs(cam.oxT)>2||Math.abs(cam.oyT)>2;
   if($('btn-fit').hidden===away)$('btn-fit').hidden=!away;
+  if(SHARE)drawShareMarks(views[scene]);
   ctx.globalAlpha=1;requestAnimationFrame(frame);
 }
 
@@ -1391,6 +1405,7 @@ function tickFlat(now){
 /* ---------- Interaction ---------- */
 function currentView(){return views[scene];}
 function pick(x,y,rad){
+  if(SHARE)return null;
   let best=null,bd=rad*rad;
   const consider=d=>{if((d.ap??1)<0.5)return;const dx=d.px-x,dy=d.py-y,dd=(dx*dx+dy*dy)*(1.5-0.5*(d.fr||0));if(dd<bd){bd=dd;best=d;}};
   views[scene].nodes.forEach(consider);
@@ -1540,7 +1555,7 @@ addEventListener('keydown',e=>{
   }
   if(typing||e.metaKey||e.ctrlKey||e.altKey)return;
   const v=currentView();
-  if(e.key==='/'){e.preventDefault();$('find').hidden=false;$('find').focus();}
+  if(e.key==='/'&&!SHARE){e.preventDefault();$('find').hidden=false;$('find').focus();}
   else if(e.key==='+'||e.key==='='){zoomStep(1.4);}
   else if(e.key==='-'||e.key==='_'){zoomStep(1/1.4);}
   else if(e.key==='0'){resetCam(scene);}
@@ -1585,7 +1600,7 @@ function setScene(key){
   trans=null;
   closeCard(true);
   // Each memoir draws itself outward from its index when it opens.
-  v.top=trees[scene];v.group=null;v.levels=Infinity;v.growDur=3200;v.growT0=reduce?-1e9:performance.now()+200;
+  v.top=trees[scene];v.group=null;v.levels=Infinity;v.growDur=SHARE?.growth?SHARE.grow:3200;v.growT0=reduce?-1e9:performance.now()+200;
   v.sel=null;v.path=[];v.hoverRegion=null;
   Object.assign(cams[scene],mkCam());
   applyLayout(v);setupUsage(v);setHover(null);
@@ -1727,7 +1742,48 @@ if(LIVE){
 
 /* ---------- Boot ---------- */
 readTokens();
-setFlat(true,true);
+
+/* ---------- Share view ---------- */
+// Counts at the bottom left and a small memoir.page mark at the bottom right, painted on the canvas
+// so that images and videos carry them. Nothing here reads a page's text: there is none to read.
+const MARK=new Path2D('M6 24 10 8l12 4 4 12M6 24l16-12M10 8l16 16');
+function drawShareMarks(v){
+  const k=Math.max(0.8,Math.min(W,H)/720),pad=22*k,y=H-pad;
+  ctx.setTransform(DPR,0,0,DPR,0,0);ctx.globalCompositeOperation='source-over';
+  const on=d=>(d.ap??1)>0.5,shown=v.nodes.reduce((s,d)=>s+(on(d)?1:0),0),links=v.refs.reduce((s,r)=>s+(on(r.a)&&on(r.b)?1:0),0);
+  ctx.font=`400 ${Math.round(12*k)}px ${UI_FONT}`;ctx.textBaseline='alphabetic';
+  ctx.textAlign='left';ctx.fillStyle=T.muted;ctx.globalAlpha=0.75;
+  ctx.fillText(shown.toLocaleString('en-US')+(shown===1?' page':' pages')+(links?' · '+links.toLocaleString('en-US')+(links===1?' link':' links'):''),pad,y);
+  ctx.font=`500 ${Math.round(13*k)}px ${UI_FONT}`;ctx.textAlign='right';ctx.fillStyle=T.fg;ctx.globalAlpha=0.7;
+  const label='memoir.page',w=ctx.measureText(label).width,s=0.5*k;
+  ctx.fillText(label,W-pad,y);
+  ctx.save();ctx.translate(W-pad-w-8*k-32*s,y-26*s);ctx.scale(s,s);
+  ctx.strokeStyle=T.branch;ctx.fillStyle=T.branch;ctx.lineWidth=2;ctx.lineJoin='round';ctx.stroke(MARK);
+  for(const [x,yy] of [[10,8],[22,12],[6,24],[26,24]]){ctx.beginPath();ctx.arc(x,yy,2.5,0,TAU);ctx.fill();}
+  ctx.restore();ctx.globalAlpha=1;
+}
+if(SHARE){
+  $('share-actions').hidden=false;
+  $('share-png').onclick=savePNG;
+  // Records the canvas from a fresh start for SHARE.seconds and saves the video file the browser makes.
+  const rec=$('share-video');
+  if(!window.MediaRecorder||!cv.captureStream)rec.hidden=true;
+  rec.onclick=()=>{
+    const type=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    if(!type){rec.hidden=true;return;}
+    const chunks=[],r=new MediaRecorder(cv.captureStream(30),{mimeType:type,videoBitsPerSecond:8e6});
+    r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+    r.onstop=()=>{
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type}));
+      a.download='memoir-orb.'+(type.startsWith('video/mp4')?'mp4':'webm');a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      rec.disabled=false;rec.textContent='Save video';
+    };
+    rec.disabled=true;rec.textContent='Recording…';
+    setScene(scene);r.start();setTimeout(()=>r.stop(),SHARE.seconds*1000);
+  };
+}
+setFlat(!SHARE,true);
 new ResizeObserver(()=>document.documentElement.style.setProperty('--path-height',$('ticker').offsetHeight+'px')).observe($('ticker'));
 const sceneFromURL=()=>{try{return decodeURIComponent(location.hash.slice(1));}catch{return '';}};
 setScene(sceneFromURL());

@@ -27,7 +27,7 @@ const sources = {
   },
   orb: {
     entry: 'clients/orb/orb.mjs',
-    files: ['clients/orb/orb.mjs', 'clients/orb/orb.html', 'clients/orb/graph.mjs',
+    files: ['clients/orb/orb.mjs', 'clients/orb/orb.html', 'clients/orb/graph.mjs', 'clients/orb/share.mjs',
       'clients/orb/macos-open.mjs', 'clients/common/brand.mjs', 'clients/common/brand.css', 'public/icon.svg'],
   },
 };

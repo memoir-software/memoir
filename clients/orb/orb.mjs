@@ -6,6 +6,7 @@ import { loadConnection } from '../common/accounts.mjs';
 import { accountCommand, accountResponse } from '../common/transport.mjs';
 import { applyViewerBrand } from '../common/brand.mjs';
 import { orbGraph, crossLinks, demo } from './graph.mjs';
+import { shareDrawing, shareFormat, captureShare } from './share.mjs';
 
 // The default account export keeps only relationships and coarse recency.
 export function shapeOf(snapshot, now = Date.now()) {
@@ -186,7 +187,11 @@ async function main() {
   const {values} = parseArgs({options:{
     demo:{type:'boolean'}, settings:{type:'string'}, connection:{type:'string'}, account:{type:'string'},
     personal:{type:'string'}, shared:{type:'string'}, 'private-details':{type:'boolean'}, out:{type:'string'},
+    share:{type:'boolean'}, growth:{type:'boolean'}, seconds:{type:'string'}, size:{type:'string'},
+    browser:{type:'string'}, ffmpeg:{type:'string'},
   }});
+  if (values.share) return shareMain(values);
+  if (values.growth || values.seconds || values.size || values.browser || values.ffmpeg) throw Error('--growth, --seconds, --size, --browser and --ffmpeg go with --share.');
   if (values.settings && values.connection) throw Error("Choose one settings or connection file.");
   const connectionPath = values.settings ?? values.connection;
   const pair = Boolean(values.personal || values.shared);
@@ -218,6 +223,39 @@ async function main() {
   const handle = await open(values.out, 'wx', 0o600);
   try { await handle.writeFile(html); } finally { await handle.close(); }
   console.log('Open ' + resolve(values.out));
+}
+// The shareable export: one memoir, structure only, as a video, GIF, PNG or HTML.
+async function shareMain(values) {
+  const connectionPath = values.settings ?? values.connection;
+  if (values.settings && values.connection) throw Error('Choose one settings or connection file.');
+  const sources = Number(Boolean(values.demo)) + Number(Boolean(connectionPath)) + Number(Boolean(values.personal)) + Number(Boolean(values.shared));
+  if (sources !== 1 || !values.out || (values.account && !connectionPath)) {
+    throw Error('Share one memoir: --share with --demo, --connection FILE [--account NAME], --personal FILE or --shared FILE, and --out NEW.mp4 (or .webm, .gif, .png, .html).');
+  }
+  if (values['private-details']) throw Error('A shared Orb never carries private details. Leave out --private-details.');
+  const format = shareFormat(values.out);
+  const seconds = values.seconds === undefined ? (values.growth ? 15 : 12) : Number(values.seconds);
+  if (!Number.isFinite(seconds) || seconds < 1 || seconds > 120) throw Error('Choose --seconds from 1 to 120.');
+  const size = /^(\d{2,4})x(\d{2,4})$/.exec(values.size ?? '1080x1080');
+  if (!size) throw Error('Give --size as WIDTHxHEIGHT, for example 1080x1080 or 1920x1080.');
+  let snapshot;
+  if (values.demo) snapshot = demo().personal.result;
+  else {
+    let account;
+    if (connectionPath) {
+      const config = loadConnection(resolve(connectionPath));
+      if (values.account) account = config.routes?.get(values.account);
+      else account = config.routes ? config.routes.values().next().value : config;
+      if (!account) throw Error('Select one configured account.');
+    } else account = loadConnection(resolve(values.personal ?? values.shared));
+    snapshot = await currentPages(account);
+  }
+  const html = await renderDrawing(shareDrawing(snapshot, {growth: Boolean(values.growth), seconds}));
+  const bytes = await captureShare(html, {format, seconds, width: Number(size[1]), height: Number(size[2]),
+    browser: values.browser, ffmpeg: values.ffmpeg});
+  const handle = await open(values.out, 'wx', 0o644);
+  try { await handle.writeFile(bytes); } finally { await handle.close(); }
+  console.log('Saved ' + resolve(values.out) + '. It shows only the shape of the memoir: no titles, names or text.');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch(error => { console.error(error.message); process.exitCode = 1; });
