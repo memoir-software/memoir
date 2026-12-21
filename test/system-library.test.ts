@@ -290,3 +290,12 @@ test('outside senders learn the scope of source numbers before contributing and 
   assert.match(byName.get('source-help')!.body,/batch ID.*source number/);
   assert.match(byName.get('recovery-help')!.body,/unsent.*sent/);
 });
+
+test('outside senders can distinguish page hints from proposals before the first contribution',()=>{
+  assert.ok(preparation('external').includes('save'));
+  const save=byName.get('save')!.body;
+  assert.match(save,/existing pages in `pages`.*likely parent/);
+  assert.match(save,/Suggest new pages in `text`.*optional.*scribe chooses placement/);
+  assert.match(byName.get('unsent')!.body,/memoir-name:page-name.*recipient cannot find is refused/);
+  for(const role of ['report','editor','reviewer'])assert.ok(!preparation(manifest.roles[role]).includes('save'),role);
+});

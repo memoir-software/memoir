@@ -219,7 +219,7 @@ must not define a second, narrower stopping policy.
 | Situation | Required behavior |
 |---|---|
 | Known temporary failure with safe recovery, including a request the provider did not answer at all | Recover within a bounded window, preserving the same work. Quiet at first; any recovery whose first retry also fails is reported in the human monitor while it lasts, without becoming a problem or an alarm. |
-| One unclassified provider response on an assigned report with intact context, settled charges and no tool dispatch | Hold the report for review. Its batch stays pending and independent work continues across restart. Matching failures across three independent reports on the same resource in one minute pause the memoir. |
+| One unclassified provider response on an assigned report with intact context, settled charges and no tool dispatch | Hold the report for review. Its batch stays pending. An editor [waiting for that private save](requests.md#waiting-and-progress) yields its slot while the hold lasts. Independent work continues across restart. Matching failures across three independent reports on the same resource in one minute pause the memoir. |
 | Recovery exhausted, a known lasting failure with a sound service, or a serious alarm raised for one task | Pause all AI processing for the memoir. Keep reading and durable intake available, and visibly require administrator action. |
 | Unknown service error, or compromised stored or published integrity | Stop serving the affected memoir. Preserve evidence and visibly require administrator action. |
 

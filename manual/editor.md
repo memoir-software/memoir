@@ -91,7 +91,7 @@ Every editor publication receives broad independent verification, including smal
 
 An editor receives a reviewer’s findings through `task_wait` or `task_inspect`. Until publication the reviewer can still recheck changed dependencies. When the editor publishes, `reviewerResult` confirms final delivery if this session already received that review’s unchanged approval. The editor can reopen the full result with either tool.
 
-A null `reviewerResult` gives no delivery credit. Follow the closing steps for results still listed in `pendingChildResults`. For example, an editor sees approval and hands off before publication. If its successor publishes without seeing that approval, it must receive the pending result. Even when approval carries over, a short confirmation requires receipt of the approval for the new review token.
+A null `reviewerResult` gives no delivery credit. Follow the closing steps for results still listed in `pendingChildResults`. For example, an editor sees approval and hands off before publication. If its successor publishes without seeing that approval, it must receive the pending result. A short confirmation needs the approval for the exact token being published, even when approval carries over. Requesting another review after second-round approval replaces the token and ends the reviewer. The editor then receives the earlier final result separately.
 
 *The same reviewer can return different findings after a recheck. Matching the review, findings and completion message lets the editor skip a second reading safely.*
 

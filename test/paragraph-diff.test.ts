@@ -2,10 +2,10 @@ import {setupUnit as setup} from './native-helpers.ts';
 import {reviewSequentially} from './helpers.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {paragraphChanges,paragraphCounts,changedParagraphsLimit,requestedParagraphsLimit} from '../src/paragraph-diff.ts';
+import {paragraphChanges,paragraphCounts,changedParagraphsLimit,requestedParagraphsLimit,requestedParagraphChanges} from '../src/paragraph-diff.ts';
 import {MemoirError} from '../src/store.ts';
 import {workerTools} from '../src/runner.ts';
-import {worker,prepare,markdown,workshopMarkdown,workshopOpening} from './helpers.ts';
+import {commissioned,worker,prepare,markdown,workshopMarkdown,workshopOpening} from './helpers.ts';
 const key=()=>crypto.randomUUID();
 const page=(...ps:string[])=>ps.join('\n\n');
 const checks={original:'Compared the fictional old and proposed pages.',preservation:'Preserved every fictional fact.',connections:'Checked fictional links.'};
@@ -165,5 +165,50 @@ for(const changedNotes of [false,true])test(`a correction round compares the las
   assert.deepEqual(final.reviewers,[]);
   assert.ok(final.finalJudgment);
   assert.equal(e.publish(r.token,final.token,key()).status,'published');
+ }finally{e.close();}
+});
+
+test('a page comparison keeps labeled lines around edits without repeating unchanged list ends',()=>{
+ const before=Array.from({length:110},(_,i)=>`- Station ${i}: Tuesday after opening.`);
+ for(const i of [0,52,109]){
+  const after=before.with(i,`- Station ${i}: Thursday after opening.`),shown=(text:string)=>(i?'…\n':'')+text+(i<109?'\n…':'');
+  assert.deepEqual(requestedParagraphChanges(before.join('\n'),after.join('\n')),{unchanged:0,changes:[{old:shown(before[i]),new:shown(after[i])}]});
+ }
+ const a='North\n- ② 🧭 Open\n- East\n- ② 🧭 Open\nSouth',b=a.replaceAll('Open','Closed');
+ assert.deepEqual(requestedParagraphChanges(a,b).changes,[{old:'…\n- ② 🧭 Open\n- East\n- ② 🧭 Open\n…',new:'…\n- ② 🧭 Closed\n- East\n- ② 🧭 Closed\n…'}]);
+ assert.deepEqual(paragraphChanges(a,b,8000,8000).changes,[{old:a,new:b}]);
+ const huge='x'.repeat(requestedParagraphsLimit);
+ assert.deepEqual(requestedParagraphChanges(page(huge,a),page('y'+huge,b)),{unchanged:0,omitted:1,changes:requestedParagraphChanges(a,b).changes});
+ assert.deepEqual(requestedParagraphChanges(huge+' first',huge+' last').changes,[{old:'…first',new:'…last'}]);
+});
+
+test('a single inserted or deleted line keeps a matching neighbor on both sides',()=>{
+ const list=['North','East','West','South'];
+ for(const [i,short,long] of [[0,'North\n…','New\nNorth\n…'],[2,'…\nEast\n…','…\nEast\nNew\n…'],[4,'…\nSouth','…\nSouth\nNew']] as const){
+  const a=list.join('\n'),b=list.toSpliced(i,0,'New').join('\n');
+  assert.deepEqual(requestedParagraphChanges(a,b).changes,[{old:short,new:long}]);
+  assert.deepEqual(requestedParagraphChanges(b,a).changes,[{old:long,new:short}]);
+ }
+});
+
+test('the optional draft and review comparison leaves both full reads and the verdict gate intact',()=>{
+ const {e,m,s}=setup();
+ try{
+  const w=worker(e,m.memoir);prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
+  const before=markdown('Index',page(workshopOpening,'- East: Monday\n- South: Thursday\n- West: Friday')),after=before.replace('South: Thursday','South: Tuesday');
+  e.draft(w.token,m.index,before,key());e.publish(w.token,e.review(w.token,'Schedule','Seed days.',[],key()).token,key());e.tasks.finish(w.token,'success','Seeded.',key());
+  const ed=commissioned(e,m.memoir,s.token,[m.index]);e.prepareEdit(ed.token,m.index);e.draft(ed.token,m.index,after,key());
+  const change={old:'…\n- South: Thursday\n…',new:'…\n- South: Tuesday\n…'};
+  const draft=e.draftReadCompared(ed.token,m.index,true);assert.ok("changedParagraphs" in draft);assert.deepEqual(draft.changedParagraphs?.changes,[change]);
+  const stage=e.review(ed.token,'Correct schedule','Volunteer days.',[],key()),v=e.tasks.start(stage.reviewers![0],key(),key());
+  prepare(e,v.token,v.entry);for(const p of v.required)prepare(e,v.token,p);
+  assert.equal(e.reviewStage(v.token).reads.length,2);
+  const proposed=reviewSequentially(e,v.token,'proposed',m.index,true);
+  assert.equal(proposed.status,'delivered');assert.deepEqual(proposed.changedParagraphs?.changes,[change]);
+  assert.match(proposed.markdown,/- East: Monday\n- South: Tuesday\n- West: Friday/);
+  assert.throws(()=>e.reviewVerdict(v.token,stage.token,true,checks,key()),(x:unknown)=>x instanceof MemoirError&&x.code==='review_pages_unread');
+  const old=reviewSequentially(e,v.token,'old',m.index);
+  assert.equal(old.status,'delivered');assert.equal(old.changedParagraphs,undefined);assert.equal(old.markdown.replace('South: Thursday','South: Tuesday'),proposed.markdown);
+  e.reviewVerdict(v.token,stage.token,true,checks,key());
  }finally{e.close();}
 });
