@@ -358,6 +358,30 @@ test('a local rule can require evidence at a destination outside the ordered com
  }finally{e.close();}
 });
 
+test('a rule can depend on a revised destination even when the second comparison owes no reads',async()=>{
+ const {e,m,ids}=build(branches);try{
+  rule(e,m.memoir,ids.Tools,'Each link must name the observation recorded on its child page.');
+  const w=worker(e,m.memoir);prepare(e,w.token,ids.Wrench);
+  change(e,w.token,[ids.Tools],false,'The wrench entry covers a loose handle.');
+  const first=e.review(w.token,...intent,[],key()),v=start(e,first.reviewers![0]),call=shown(e,v.token);
+  const packet=await call('review_stage'),target={version:'proposed',page:'wrench'};
+  for(const {version,page} of packet.reads)await call('review_page',{version,page});
+  assert.doesNotMatch((await call('review_page',target)).markdown,/loose handle/);
+  const findings={...checks,connections:'The wrench entry does not mention a loose handle.'};
+  assert.equal((await call('review_verdict',{review:packet.review,approved:false,findings})).status,'waiting_revision');
+
+  change(e,w.token,[ids.Wrench],false,'A volunteer observed a loose handle.');
+  const second=e.review(w.token,...intent,[],key());assert.deepEqual(second.reviewers,first.reviewers);
+  const next=await call('review_stage');
+  assert.equal(next.lastReview,true);assert.deepEqual(next.reads,[]);
+  assert.deepEqual(next.proposed.map((p:{page:string;sincePreviousReview:string})=>[p.page,p.sincePreviousReview]),[['tools','same']]);
+  assert.equal(next.companions.affected.find((group:{pages:string[]})=>group.pages.includes('wrench')).changed,false);
+  assert.doesNotMatch((await call('read',{page:'wrench'})).markdown,/loose handle/);
+  assert.match((await call('review_page',target)).markdown,/observed a loose handle/);
+  assert.equal((await call('review_verdict',{review:next.review,approved:true,findings:checks})).status,'awaiting_completion');
+ }finally{e.close();}
+});
+
 /** Pass each entry of reads to review_page exactly as review_stage showed it,
  * then approve. A stage can rename a page, so an entry names its page as its
  * own version does; the refusal of an early approval shows the same entries. */

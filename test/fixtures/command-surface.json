@@ -3809,7 +3809,7 @@
    "review_stage": [
     {
      "name": "review_stage",
-     "description": "Open the stage. Pass each reads entry to review_page in order for the frozen comparison. Check other links or evidence as the review requires.",
+     "description": "Open the stage. Pass each reads entry to review_page in order for the frozen comparison. A rules review can omit other drafts from proposed.",
      "parameters": {
       "type": "object",
       "properties": {},
@@ -3844,7 +3844,7 @@
    "review_page": [
     {
      "name": "review_page",
-     "description": "Request one whole old or proposed snapshot page. A page already read at the same revision is credited across versions without a call. If withheld, read the missing pages in order, then retry the target; nextRead names the first. proseCharacters counts the frozen body.",
+     "description": "Read a whole old or proposed snapshot page. Check relevant local links in the same version, even outside reads. Matching revisions get credit across versions. If withheld, read missing pages in order, then retry. nextRead names the first. proseCharacters counts the frozen body.",
      "parameters": {
       "type": "object",
       "required": [
