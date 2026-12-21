@@ -1015,7 +1015,7 @@
           "const": "own account"
          }
         ],
-        "description": "Required wherever this context can add sources with source. What this item rests on: either the numbers source returned for the originals it relies on, such as [1,2] (a named source travels with this item even if an earlier send already took it), or \"own account\" when all of it is what you did, observed or concluded yourself. Anything you only read, such as a person’s words, an email or a file, needs its original as a source."
+        "description": "Required wherever you can add sources. Use \"own account\" when all of it is what you did, observed or concluded yourself. For claims from what you read, even in your own analysis, give the numbers returned by source for the originals, such as [1,2]. They carry those excerpts only in this context and memoir, even after a send."
        },
        "memoir": {
         "type": "string",
@@ -3332,7 +3332,7 @@
           "const": "own account"
          }
         ],
-        "description": "Required wherever this context can add sources with source. What this item rests on: either the numbers source returned for the originals it relies on, such as [1,2] (a named source travels with this item even if an earlier send already took it), or \"own account\" when all of it is what you did, observed or concluded yourself. Anything you only read, such as a person’s words, an email or a file, needs its original as a source."
+        "description": "Required wherever you can add sources. Use \"own account\" when all of it is what you did, observed or concluded yourself. For claims from what you read, even in your own analysis, give the numbers returned by source for the originals, such as [1,2]. They carry those excerpts only in this context and memoir, even after a send."
        },
        "memoir": {
         "type": "string"

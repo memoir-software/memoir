@@ -282,3 +282,11 @@ test('draft teaching explains the enforced narrative floor without padding or in
  assert.match(format,/at least 500 characters/);assert.match(format,/without padding or repeating/);
  assert.match(format,/parent changed only to repair a link/);
 });
+
+test('outside senders learn the scope of source numbers before contributing and can find fresh-context recovery',()=>{
+  assert.ok(preparation('external').includes('save'));
+  assert.match(byName.get('save')!.body,/only in this context and memoir.*same number can mean another source/);
+  assert.match(byName.get('report-help')!.body,/\[\[sys_source-help\]\]/);
+  assert.match(byName.get('source-help')!.body,/batch ID.*source number/);
+  assert.match(byName.get('recovery-help')!.body,/unsent.*sent/);
+});

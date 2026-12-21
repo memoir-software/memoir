@@ -5,7 +5,7 @@ requires: ["purpose"]
 ---
 # Preserve effects after interruption
 
-A lost acknowledgment can hide a successful effect. Before retrying, inspect what was retained: the sent batch, or for an internal worker its task. Preserve uncertainty when tools cannot establish it. Time passing, a funding pause or a model stop does not complete work.
+A lost acknowledgment can hide a successful effect. Before retrying, inspect what was retained. In the same outside context, check `unsent` for a missing contribution or source. Check `sent` for a missing send or possible idle send. Internal workers check their task. Preserve uncertainty when tools cannot establish it. Time passing, a funding pause or a model stop does not complete work.
 
 Outside contexts recover a lost page, a restart or lost context through → [[sys_recovery]].
 
