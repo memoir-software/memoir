@@ -105,7 +105,7 @@ for(const mode of ['initial','handoff','draft handoff'])test(`excerpt guidance m
     if(mode==='initial'){
       assert.match(result.selection,/no extra read/i);assert.ok(review().token);
     }else{
-      assert.match(result.selection,/handoff.*source_read.*evidencePassages/i);
+      assert.match(result.selection,/This session follows a handoff.*Before review.*source_read.*evidencePassages/);
       assert.throws(review,{code:'source_unread'});
       if(retained){
         assert.equal(e.sourceRead(n.token,excerpt).content,text);

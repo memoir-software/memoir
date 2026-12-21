@@ -1154,7 +1154,7 @@ export class Engine {
     return this.store.effect(s.id,key,['source_excerpt',source,title,excerpt],()=>{
       const staged=selectReportExcerpt(this.store,s,source,title,excerpt);
       const reading=this.continuedReport(s)
-        ?'After handoff, read this new ID here with source_read or include its current passage receipts in evidencePassages.'
+        ?'This session follows a handoff. Before review, use source_read on this new ID now or supply its own current receipts in evidencePassages.'
         :'Once you have checked the submission, this session needs no extra read of the new ID.';
       return {...staged,readingCredit:false,selection:'For this passage, cite only this ID and list it in publication_review.sources. Omit the original’s receipts. '+reading};
     });
