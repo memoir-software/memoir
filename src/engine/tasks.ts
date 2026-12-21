@@ -328,7 +328,7 @@ export class Tasks {
     if(running.length)steps.push({step:'Wait for each reviewer task to end.',operation:'task_wait',...listed(running)});
     if(s.data.role==='editor'){
       const results=this.store.list('child-result',{parent:t.id,state:'pending'}).map(r=>r.data.child as string);
-      if(results.length)steps.push({step:'Receive each unread result of an ended task with task_wait or task_inspect.',operation:'task_wait',...listed(results)});
+      if(results.length)steps.push({step:'Receive each unread final result with task_wait or task_inspect. An earlier verdict can change or belong to a different review token.',operation:'task_wait',...listed(results)});
     }
     // Reader reflection above is advice, not an issue quota or completion gate.
     if(this.reflectionMissing(s))steps.push({step:'Add your test-mode reflection to your unsent items as a feedback item.',operation:'feedback'});
@@ -837,7 +837,16 @@ export class Tasks {
         waiter=t.id;
       }
       if(terminal(child.state))return deliver(()=>this.inspectResult(token,task));
-      if(['waiting_revision','approved'].includes(child.state)||pauseHolds(child.data.processingPause,this.core.now())&&!holdRetry(child.data.processingPause?.next))return deliver(()=>this.inspectResult(token,task));
+      if(['waiting_revision','approved'].includes(child.state))return deliver(()=>this.inspectResult(token,task));
+      const pause=child.data.processingPause;
+      if(pauseHolds(pause,this.core.now())&&!holdRetry(pause?.next)){
+        // A bounded wait can return a verdict before the reviewer completes.
+        // Keep automatic recovery private and administrator holds distinct.
+        const pending=pause?.next==='automatic_retry'&&child.parent===t.id&&child.data.role==='reviewer'&&['running','pending'].includes(child.state);
+        return deliver(()=>({...this.inspectResult(token,task),...(pending?{
+          next:{operation:'task_wait',arguments:{task},reason:'The wait ended before the reviewer completed. Wait again on this task before publishing or requesting another review.'}
+        }:{})}));
+      }
       if(['fault','stop_requested'].includes(child.state))return {id:task,state:child.state,processing:'attention_or_resource_pause',...this.waitRelease(child)};
       // Pending children can also be resource-blocked. Waiting must release
       // when the foreground host stops before that child's first session.

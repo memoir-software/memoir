@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {waitLimits} from '../src/batch-wait.ts';
 import {workerTools} from '../src/runner.ts';
 import {longIds} from '../src/handles.ts';
 import {MemoirError} from '../src/store.ts';
@@ -157,5 +158,62 @@ test('abandoning an approved stage leaves its result unread even when the editor
   await assert.rejects(call('task_finish',partial),{code:'child_results_unread'});
   assert.equal((await call('task_inspect',{task:v.task})).state,'finished');
   assert.equal((await call('task_finish',partial)).status,'finished');
+ }finally{e.close();}
+});
+
+test('a wait released during automatic recovery distinguishes a running verdict from clearance to publish',async()=>{
+ const f=stage(0),{w,r,v,f:{e}}=f,bound=waitLimits.boundMs;
+ try{
+  const call=editor(f),args={task:v.task},run=key();
+  waitLimits.boundMs=0;
+  const retry={nextRetryAt:new Date(Date.parse(e.now())+60_000).toISOString(),attempt:2};
+  followReads(e,v.token);
+  for(const verdict of [false,true]){
+   if(verdict)e.reviewVerdict(v.token,r.token,true,checks,key());
+   e.tasks.pauseForInference(v.task,run,key(),retry);
+   const early=await call('task_wait',args);
+   assert.equal(early.state,'running');assert.equal(early.processingPause,undefined);
+   assert.equal(early.next.operation,'task_wait');assert.deepEqual(early.next.arguments,args);
+   assert.doesNotMatch(JSON.stringify(early),/automatic_retry|nextRetryAt|inference_attention/);
+   assert.equal(early.reviewFeedback?.approved,verdict?true:undefined);
+   assert.equal(early.reviewFeedback?.commitEligible,verdict?false:undefined);
+   assert.equal(early.resultDelivery,undefined);
+   e.tasks.clearProcessingPause(v.task,run);
+  }
+  await assert.rejects(call('publication_commit',{token:r.token}),{code:'independent_review_required',message:/task_wait.*commitEligible/});
+  assert.equal(e.store.list('publication',{parent:w.task}).length,0);
+  e.tasks.pauseForInference(v.task,run,key(),undefined,'report');
+  const held=await call('task_wait',args);
+  assert.equal(held.processingPause.next,'administrator_review');assert.equal(held.next,undefined);
+  e.tasks.clearProcessingPause(v.task,run);
+  e.tasks.finish(v.token,'success','Approved the workshop records.',key());
+  const approved=await call('task_wait',args);
+  assert.equal(approved.reviewFeedback.commitEligible,true);assert.equal(approved.next,undefined);
+  assert.equal((await call('publication_commit',{token:r.token})).reviewerResult.unchanged,true);
+ }finally{waitLimits.boundMs=bound;e.close();}
+});
+
+for(const refresh of [false,true])test(`second approval confirms delivery only on the exact published token (refresh: ${refresh})`,async()=>{
+ const f=stage(0),{w,r,v,f:{e}}=f;
+ try{
+  const call=editor(f),wait=()=>call('task_wait',{task:v.task});
+  const review=()=>e.review(w.token,'Organize records','Preserve observations under useful group introductions.',[],key());
+  followReads(e,v.token);e.reviewVerdict(v.token,r.token,false,checks,key());
+  const first=await wait();assert.equal(first.state,'waiting_revision');assert.equal(first.next,undefined);
+  const second=review();assert.equal(second.lastReview,true);
+  followReads(e,v.token);e.reviewVerdict(v.token,second.token,true,checks,key());
+  e.tasks.finish(v.token,'success','The numbered observations stand as written.',key());
+  const approval=await wait();assert.equal(approval.reviewFeedback.commitEligible,true);
+  assert.equal(approval.reviewFeedback.review,second.token);
+  const candidate=refresh?review():second;
+  if(refresh){assert.equal(candidate.finalJudgment!.review,second.token);assert.deepEqual(candidate.reviewers,[]);}
+  const published=await call('publication_commit',{token:candidate.token});
+  assert.equal(published.status,'published');
+  if(refresh){
+   assert.equal(published.reviewerResult,null);
+   assert.deepEqual((await call('editor_status')).pendingChildResults,[v.task]);
+   assert.deepEqual((await wait()).reviewFeedback,approval.reviewFeedback);
+  }else assert.equal(published.reviewerResult.unchanged,true);
+  assert.deepEqual((await call('editor_status')).pendingChildResults,[]);
  }finally{e.close();}
 });

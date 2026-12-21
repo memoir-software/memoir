@@ -65,7 +65,11 @@ test('local rules trigger narrow ordinary review; inherited-only policy does not
  for(const local of [true,false]){const f=setupUnit(),{e,m}=f;try{
   seedRules(f,{thisPage:local?'Keep the orientation useful to new volunteers.':'',everythingBelow:'Keep measurements dated.'});const w=ordinary(f),r=e.review(w.token,'Clarify','Small ordinary clarification.',[],key());
   if(!local){assert.equal(r.reviewers,undefined);e.publish(w.token,r.token,key());continue;}
-  assert.equal(r.reviewScope,'rules');assert.equal(r.reviewers?.length,1);assert.throws(()=>e.publish(w.token,r.token,key()),{code:'independent_review_required'});
+  assert.equal(r.reviewScope,'rules');assert.equal(r.reviewers?.length,1);
+  assert.throws(()=>e.publish(w.token,r.token,key()),(error:any)=>{
+   assert.equal(error.code,'independent_review_required');assert.doesNotMatch(error.message,/reorganization/i);
+   assert.match(error.message,/task_wait.*commitEligible/);return true;
+  });
   const v=start(e,r.reviewers![0]),packet=readReview(e,v);assert.equal(packet.reviewScope,'rules');assert.equal('structure' in packet,false);assert.equal('sources' in packet,false);assert.deepEqual(packet.rulePages,[m.index]);
   e.reviewVerdict(v.token,r.token,true,checks,key());e.tasks.finish(v.token,'success','The ordinary edit complies with the applicable rules.',key());e.publish(w.token,r.token,key());e.tasks.finish(w.token,'success','Saved the ordinary clarification.',key());
  }finally{e.close();}}

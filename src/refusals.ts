@@ -108,7 +108,7 @@ const explained:Record<string,Explanation> = {
   completion:{transient:false,message:'task_finish needs outcome success, partial or unable and a completion of 1 to 4,000 characters.'},
   message_too_long:{transient:false,message:'This text exceeds 16,000 characters. Shorten it and keep long supporting material in sources.'},
   stale_review:{transient:false,message:'This review no longer matches current state, so its token cannot be used. Nothing was published or released. Review again and use the new token.'},
-  independent_review_required:{transient:false,message:'A reorganization stage publishes only after its one independent reviewer finished successfully with an approving verdict for this review. Wait for the reviewer with task_wait and address any corrections first.'},
+  independent_review_required:{transient:false,message:'Independent review is unresolved. Use task_wait for an unfinished reviewer. An approval needs reviewFeedback.commitEligible true for this token. After a rejection, address the findings and request publication_review again.'},
   stage_not_delivered:{transient:false,message:'Read the whole stage with review_stage, or review_stage_part until complete, before giving a verdict.'},
   review_verdict_recorded:{transient:false,message:'This review already has a verdict from this reviewer task, or the task is no longer running. A recorded verdict cannot be changed.'},
   source_investigation_required:{transient:false,message:'Record your source investigation with reorganization_check before structural edits.'},
