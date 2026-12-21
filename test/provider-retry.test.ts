@@ -94,54 +94,55 @@ test('a request the provider never answered is temporary whatever the network er
 
 test('a recovery is shown from its second failure as one aggregate, until ten minutes after its last retry time',()=>{
  const start=Date.parse('2026-01-01T00:00:00.000Z'),at=(ms:number)=>new Date(start+ms).toISOString(),minutes=(n:number)=>n*60000;
+ const independent=(retries:(ProviderRetry|undefined)[],now:string)=>visibleRecovery(retries.map(r=>r?[r]:[]),now);
  assert.equal(VISIBLE_RECOVERY_ATTEMPT,2);assert.equal(VISIBLE_RECOVERY_GRACE_MS,minutes(10));
- assert.equal(visibleRecovery([],at(0)),null);assert.equal(visibleRecovery([undefined,undefined],at(0)),null);
+ assert.equal(independent([],at(0)),null);assert.equal(independent([undefined,undefined],at(0)),null);
  // The first failure and the wait for its first retry stay quiet, and so does that retry while it is made.
  const first=nextProviderRetry(at(0));
- for(const now of [0,29999,30000,minutes(5)])assert.equal(visibleRecovery([first],at(now)),null,String(now));
+ for(const now of [0,29999,30000,minutes(5)])assert.equal(independent([first],at(now)),null,String(now));
  // The first retry failed too: shown with the start of the recovery, the attempt and the pending retry time.
  const second=nextProviderRetry(at(30000),first);
  assert.deepEqual(second,{attempt:2,at:at(30000),startedAt:at(0),nextRetryAt:at(90000)});
- assert.deepEqual(visibleRecovery([second],at(30000)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
- assert.deepEqual(visibleRecovery([second],at(89999)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
+ assert.deepEqual(independent([second],at(30000)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
+ assert.deepEqual(independent([second],at(89999)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
  // Its time has passed: the retry is being made or waits for a slot. Still
  // shown, without a time, for as long as one request can stay in flight.
- assert.deepEqual(visibleRecovery([second],at(90000)),{since:at(0),attempt:2});
- assert.deepEqual(visibleRecovery([second],at(90000+VISIBLE_RECOVERY_GRACE_MS-1)),{since:at(0),attempt:2});
+ assert.deepEqual(independent([second],at(90000)),{since:at(0),attempt:2});
+ assert.deepEqual(independent([second],at(90000+VISIBLE_RECOVERY_GRACE_MS-1)),{since:at(0),attempt:2});
  // After that nothing has tried or succeeded since: an idle memoir shows no old recovery.
- assert.equal(visibleRecovery([second],at(90000+VISIBLE_RECOVERY_GRACE_MS)),null);
- assert.equal(visibleRecovery([second],at(90000+minutes(11))),null);assert.equal(visibleRecovery([second],at(minutes(600))),null);
+ assert.equal(independent([second],at(90000+VISIBLE_RECOVERY_GRACE_MS)),null);
+ assert.equal(independent([second],at(90000+minutes(11))),null);assert.equal(independent([second],at(minutes(600))),null);
  // The last retry of a window is scheduled at the window's end. It is still
  // shown while it is in flight there, though the window is over.
  const last=nextProviderRetry(at(minutes(27.5)),{...second,attempt:8,at:at(minutes(22.5)),nextRetryAt:at(minutes(27.5))});
  assert.equal(last.nextRetryAt,at(PROVIDER_RECOVERY_MS));assert.equal(retryExhausted(last,at(PROVIDER_RECOVERY_MS)),true);
- assert.deepEqual(visibleRecovery([last],at(PROVIDER_RECOVERY_MS-1)),{since:at(0),attempt:9,nextRetryAt:at(PROVIDER_RECOVERY_MS)});
- assert.deepEqual(visibleRecovery([last],at(PROVIDER_RECOVERY_MS)),{since:at(0),attempt:9});
- assert.deepEqual(visibleRecovery([last],at(PROVIDER_RECOVERY_MS+minutes(9))),{since:at(0),attempt:9});
- assert.equal(visibleRecovery([last],at(PROVIDER_RECOVERY_MS+VISIBLE_RECOVERY_GRACE_MS)),null);
+ assert.deepEqual(independent([last],at(PROVIDER_RECOVERY_MS-1)),{since:at(0),attempt:9,nextRetryAt:at(PROVIDER_RECOVERY_MS)});
+ assert.deepEqual(independent([last],at(PROVIDER_RECOVERY_MS)),{since:at(0),attempt:9});
+ assert.deepEqual(independent([last],at(PROVIDER_RECOVERY_MS+minutes(9))),{since:at(0),attempt:9});
+ assert.equal(independent([last],at(PROVIDER_RECOVERY_MS+VISIBLE_RECOVERY_GRACE_MS)),null);
  // A catalog recovery counts scheduled waits only, so it can be under way long
  // after thirty elapsed minutes: forty minutes after its start, a retry time one minute ago.
  const catalog:ProviderRetry={attempt:4,at:at(minutes(35)),startedAt:at(0),nextRetryAt:at(minutes(39)),catalogWaitMs:minutes(3.5)};
- assert.deepEqual(visibleRecovery([catalog],at(minutes(38))),{since:at(0),attempt:4,nextRetryAt:at(minutes(39))});
- assert.deepEqual(visibleRecovery([catalog],at(minutes(40))),{since:at(0),attempt:4});
- assert.equal(visibleRecovery([catalog],at(minutes(50))),null);
+ assert.deepEqual(independent([catalog],at(minutes(38))),{since:at(0),attempt:4,nextRetryAt:at(minutes(39))});
+ assert.deepEqual(independent([catalog],at(minutes(40))),{since:at(0),attempt:4});
+ assert.equal(independent([catalog],at(minutes(50))),null);
  // So can a recovery that slept: the window plays no part, only the last retry time.
  const slept:ProviderRetry={...second,at:at(minutes(480)),nextRetryAt:at(minutes(481)),suspendedMs:minutes(479)};
- assert.deepEqual(visibleRecovery([slept],at(minutes(482))),{since:at(0),attempt:2});
+ assert.deepEqual(independent([slept],at(minutes(482))),{since:at(0),attempt:2});
  // A record without `startedAt` began at its own failure.
- assert.deepEqual(visibleRecovery([{attempt:2,at:at(5000),nextRetryAt:at(65000)}],at(6000)),{since:at(5000),attempt:2,nextRetryAt:at(65000)});
+ assert.deepEqual(independent([{attempt:2,at:at(5000),nextRetryAt:at(65000)}],at(6000)),{since:at(5000),attempt:2,nextRetryAt:at(65000)});
  // Several recoveries are one entry: the earliest start, the highest attempt
  // and the earliest retry time still ahead. Quiet and stale records add nothing.
  const o1=nextProviderRetry(at(10000)),o2=nextProviderRetry(at(40000),o1),o3=nextProviderRetry(at(100000),o2);
  assert.deepEqual(o3,{attempt:3,at:at(100000),startedAt:at(10000),nextRetryAt:at(220000)});
  const earlier:ProviderRetry={attempt:1,at:at(-minutes(1)),startedAt:at(-minutes(1)),nextRetryAt:at(-30000)};
  const stale:ProviderRetry={attempt:7,at:at(-minutes(60)),startedAt:at(-minutes(80)),nextRetryAt:at(-minutes(11))};
- assert.deepEqual(visibleRecovery([undefined,o2,earlier,second,stale,o1],at(50000)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
- assert.deepEqual(visibleRecovery([o3,second],at(110000)),{since:at(0),attempt:3,nextRetryAt:at(220000)});
- assert.deepEqual(visibleRecovery([second,o3],at(220000)),{since:at(0),attempt:3});
+ assert.deepEqual(independent([undefined,o2,earlier,second,stale,o1],at(50000)),{since:at(0),attempt:2,nextRetryAt:at(90000)});
+ assert.deepEqual(independent([o3,second],at(110000)),{since:at(0),attempt:3,nextRetryAt:at(220000)});
+ assert.deepEqual(independent([second,o3],at(220000)),{since:at(0),attempt:3});
  // The older recovery has gone stale; the younger one is still under way.
- assert.deepEqual(visibleRecovery([second,o3],at(90000+VISIBLE_RECOVERY_GRACE_MS)),{since:at(10000),attempt:3});
- assert.equal(visibleRecovery([second,o3],at(220000+VISIBLE_RECOVERY_GRACE_MS)),null);
+ assert.deepEqual(independent([second,o3],at(90000+VISIBLE_RECOVERY_GRACE_MS)),{since:at(10000),attempt:3});
+ assert.equal(independent([second,o3],at(220000+VISIBLE_RECOVERY_GRACE_MS)),null);
 });
 
 test('an observed socket interruption retries only an open nonterminal Responses call',()=>{

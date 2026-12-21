@@ -268,13 +268,19 @@ the provider has a known temporary cause, whatever the network error was:
 silence is not a verdict. An answer Memoir does not understand is not
 temporary and stops at once under the rules below. A recovery must not stay
 invisible either, whatever its temporary cause. Its first failure and first
-retry show nothing; once that retry has also failed, the human monitor reports
-that Memoir is trying the AI service again, since when and when it next tries,
-and the notice clears by itself when a request succeeds. The notice is
-separate from the monitor's problems and health state, which stay as they
-were, so a client that does not know it behaves as before. Startup, batch
-status and the waits shown to AIs stay ordinary pending work. Both points
-were decided on November 30, 2026.
+retry stay quiet. Once that retry has also failed, the human monitor reports
+that Memoir is retrying the AI service and when recovery began. When a request
+succeeds, its recovery drops out of the notice.
+
+The monitor shows the earliest visible retry still ahead. For each task,
+both its own wait and the shared wait must end first. In the example above,
+the second scribe cannot retry halfway through the minute. Another task on
+a different resource could retry sooner. A first failure can delay a retry
+without revealing its own time.
+
+The notice stays separate from problems and health state so older clients
+keep working. Startup, batch status and the waits shown to AIs still show
+ordinary pending work.
 
 *Why: a request that got no answer carries no verdict of the provider's, so
 stopping the memoir for it demands a repair where nothing is known to be

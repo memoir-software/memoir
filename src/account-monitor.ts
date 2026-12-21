@@ -188,8 +188,20 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
         const retrying=unfinished.filter(r=>!r.held&&!(typeof r.id==='string'&&paused.has(r.id)));
         const runs=(store.db.prepare(`SELECT * FROM records WHERE kind='runner' AND state NOT IN ('finished','failed','stopped')
           AND parent IN (SELECT value FROM json_each(?))`).all(JSON.stringify(retrying.map(r=>r.task))) as any[]).map(r=>storedRow(store.db,r));
-        recovery=visibleRecovery([...runs.map(r=>r.data.providerBackoff as ProviderRetry|undefined),
-          ...[...new Set(retrying.map(r=>r.id).filter((id):id is string=>typeof id==='string'))].map(id=>engine.resource(id)?.data.providerRetry as ProviderRetry|undefined)],now);
+        // A run waits for both its own clock and its resource. Keep tasks
+        // without a runner too: a catalog failure can precede the first run.
+        const shared=new Map<string,ProviderRetry|undefined>();
+        const waits=new Map<string,ProviderRetry[]>();
+        for(const {task,id} of retrying){
+          const clocks:ProviderRetry[]=[];
+          if(typeof id==='string'){
+            if(!shared.has(id))shared.set(id,engine.resource(id)?.data.providerRetry);
+            const retry=shared.get(id);if(retry)clocks.push(retry);
+          }
+          waits.set(String(task),clocks);
+        }
+        for(const run of runs)if(run.data.providerBackoff)waits.get(run.parent)!.push(run.data.providerBackoff);
+        recovery=visibleRecovery(waits.values(),now);
       }
       const liveness=instance?processorLiveness(instance):{processor:'unobserved' as const};
       // A stopped processor is said plainly: recorded conditions alone would

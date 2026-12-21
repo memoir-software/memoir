@@ -519,6 +519,55 @@ test('a recovery is reported from its second consecutive failure with its start,
  }finally{e.close();}
 });
 
+// Raw fictional retry clocks isolate the read-only projection from scheduling.
+// All times are relative to this monitor refresh.
+test('the monitor combines waits on the same task before comparing independent retries',t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse(recoveryStart)});
+ const {e,m,a}=setup();try{
+  const at=(seconds:number)=>new Date(Date.now()+seconds*1000).toISOString();
+  const retry=(start:number,attempt:number,end:number)=>({startedAt:at(start),at:at(-1),attempt,nextRetryAt:at(end)});
+  const task=(id:string,resource:string)=>e.store.put(row('task',id,m.memoir,{role:'report',resource},'','','running'));
+  const run=(id:string,providerBackoff:ReturnType<typeof retry>)=>e.store.put(row('runner','run-'+id,m.memoir,{providerBackoff},'',id,'paused'));
+  const shared=(id:string,providerRetry:ReturnType<typeof retry>)=>e.resources.put(row('resource',id,'',{available:true,providerRetry}));
+  const check=(expected:unknown)=>{
+   const writes=e.store.writes;
+   for(const view of ['open','done'] as const){
+    const health=(accountMonitor(e,a.token,{view}) as any).processingHealth;
+    unchanged(health);assert.deepEqual(health.recovery,expected);
+   }
+   assert.equal(e.store.writes,writes);
+  };
+  task('older','simulation');task('fresh','simulation');
+  run('older',retry(-121,3,119));run('fresh',retry(-31,2,60));
+  shared('simulation',retry(-121,3,119));
+  const summary={since:at(-121),attempt:3};
+  check({...summary,nextRetryAt:at(119)});
+  // An independent retry can happen sooner. No resource record is needed.
+  task('other','other-resource');run('other',retry(-91,2,75));
+  check({...summary,nextRetryAt:at(75)});
+  // An earlier shared deadline alone cannot release this later runner.
+  shared('other-resource',retry(-101,2,59));
+  check({...summary,nextRetryAt:at(75)});
+  // An unfinished task without a runner can use that same shared retry.
+  task('catalog','other-resource');
+  check({...summary,nextRetryAt:at(59)});
+ }finally{e.close();}
+});
+
+test('a quiet wait can block a visible retry without disclosing the quiet deadline or extending the visible record',t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse(recoveryStart)});
+ const {e,m,a}=setup();try{
+  const at=(seconds:number)=>new Date(Date.parse(recoveryStart)+seconds*1000).toISOString();
+  e.store.put(row('task','work',m.memoir,{role:'report',resource:'simulation'},'','','running'));
+  e.store.put(row('runner','run',m.memoir,{providerBackoff:{attempt:2,at:at(-50),startedAt:at(-80),nextRetryAt:at(10)}},'','work','paused'));
+  e.resources.put(row('resource','simulation','',{available:true,providerRetry:{attempt:1,at:at(0),nextRetryAt:at(30)}}));
+  const read=()=>(accountMonitor(e,a.token,{view:'open'}) as any).processingHealth.recovery;
+  assert.deepEqual(read(),{since:at(-80),attempt:2});
+  t.mock.timers.tick(610000);
+  assert.equal(read(),undefined);
+ }finally{e.close();}
+});
+
 test('a paused memoir shows its pause and no recovery, and an exhausted recovery is replaced by the pause',async t=>{
  t.mock.timers.enable({apis:['Date'],now:Date.parse(recoveryStart)});
  const stream=await scriptedProvider(unanswered);
