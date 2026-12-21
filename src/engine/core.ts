@@ -1148,9 +1148,16 @@ export class Engine {
     this.event(memoir,actor,'memoir',source,'source_admitted',{description,content});
     return source;
   }
+  private continuedReport(s:RecordRow<Context>){return s.data.role==='report'&&this.draftOwner(s)!==s.id;}
   sourceExcerpt(token:string,source:string,title:string,excerpt:string,key:string){
     const s=this.session(token);this.ready(s);
-    return this.store.effect(s.id,key,['source_excerpt',source,title,excerpt],()=>selectReportExcerpt(this.store,s,source,title,excerpt));
+    return this.store.effect(s.id,key,['source_excerpt',source,title,excerpt],()=>{
+      const staged=selectReportExcerpt(this.store,s,source,title,excerpt);
+      const reading=this.continuedReport(s)
+        ?'After handoff, read this new ID here with source_read or include its current passage receipts in evidencePassages.'
+        :'Once you have checked the submission, this session needs no extra read of the new ID.';
+      return {...staged,readingCredit:false,selection:'For this passage, cite only this ID and list it in publication_review.sources. Omit the original’s receipts. '+reading};
+    });
   }
   private readableSource(s:RecordRow<Context>,id:string){
     const source=this.store.get(id);
@@ -1160,7 +1167,7 @@ export class Engine {
   /** Citability says which memoir owns the source. It cannot authorize release. */
   private sourceSelection(s:RecordRow<Context>,kind:string) {
     return kind==='report-source'&&s.data.role==='report'
-      ?{selection:'Restricted. Selecting this ID releases its full title and text at commit. For mixed material use source_excerpt.'}:{};
+      ?{selection:'Restricted. citableHere means local. Check permission first. Selecting this ID releases its full title and text at commit. For mixed material use source_excerpt.'}:{};
   }
   private passageSource(s:RecordRow<Context>,source:string,archive?:string) {
     if(archive){const record=this.archival(s,archive).record(source,'source');return {record,metadata:sourceContentMetadata(record.data.content),selection:{}};}
@@ -2595,7 +2602,7 @@ export class Engine {
       }
       const passages=this.reviewPassages(s,sources,evidencePassages);
       for(const [index,source] of sources.entries()){this.requireLocalSource(s,source,{reviewCreated:false,field:'sources',index});
-        if(s.data.role==='report'&&this.draftOwner(s)!==s.id&&!this.store.get(`${s.id}:source:${source}`)&&!passages.some(p=>p.source===source))fail('source_unread',JSON.stringify({error:'source_unread',source,message:'Read the supporting source, or its relevant passages with source_locate/source_passage and include their receipts in evidencePassages, in this context before reviewing continued work.'}));
+        if(this.continuedReport(s)&&!this.store.get(`${s.id}:source:${source}`)&&!passages.some(p=>p.source===source))fail('source_unread',JSON.stringify({error:'source_unread',source,message:'Read the supporting source, or its relevant passages with source_locate/source_passage and include their receipts in evidencePassages, in this context before reviewing continued work.'}));
       }
       // A source cited more often than before needs its source among the
       // evidence; moving or rewording cited text does not (#127, D-527).

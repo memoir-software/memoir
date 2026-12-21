@@ -31,6 +31,7 @@ test('a writer can recover a mixed submission without releasing an original to s
       if(read){
         const whole=await call('source_read',{source:original});
         assert.equal(whole.citableHere,true);assert.match(whole.selection,/full title and text/);
+        assert.match(whole.selection,/citableHere.*permission/);
       }
       await assert.rejects(review([]),(error:any)=>{
         assert.equal(error.code,'commit_evidence');const detail=JSON.parse(error.message);
@@ -76,25 +77,45 @@ test('a writer can recover a mixed submission without releasing an original to s
   }finally{e.close()}
 });
 
-test('a continued writer reads the new excerpt itself, even after reading the submission',()=>{
+for(const mode of ['initial','handoff','draft handoff'])test(`excerpt guidance matches the read required for selection after checking the submission (${mode})`,()=>{
   const {e,m,s}=setup();
   try{
     const text='The workshop opens at noon.';
     const {batch,sources}=sendReport(e,s.token,'Save opening hours.',{sources:[{title:'Notice',content:text+' Private notes.'}]});
     const w=worker(e,m.memoir,batch);
     prepare(e,w.token,m.index);e.prepareEdit(w.token,m.index);
-    e.draft(w.token,m.index,workshopMarkdown('Index',text),key());
-    e.tasks.handoff(w.token,'Verify the hours and select permitted evidence.',key());
-    const n=e.tasks.start(w.task,key(),key());
-    prepare(e,n.token,n.entry);prepare(e,n.token,m.index);e.draftRead(n.token,m.index);e.prepareEdit(n.token,m.index);
+    const retained=mode==='draft handoff';
+    if(retained)e.draft(w.token,m.index,workshopMarkdown('Index',text),key());
+    if(mode!=='initial')e.tasks.handoff(w.token,'Verify the hours and select permitted evidence.',key());
+    const n=mode==='initial'?w:e.tasks.start(w.task,key(),key());
+    if(n!==w){
+      prepare(e,n.token,n.entry);prepare(e,n.token,m.index);
+      if(retained)e.draftRead(n.token,m.index);
+      e.prepareEdit(n.token,m.index);
+    }
     e.sourceRead(n.token,sources[0]);
-    const excerpt=e.sourceExcerpt(n.token,sources[0],'Workshop notice',text,key()).source;
+    const op=key(),stage=()=>e.sourceExcerpt(n.token,sources[0],'Workshop notice',text,op);
+    const result=stage(),excerpt=result.source;
+    assert.deepEqual(stage(),result);
+    assert.equal(result.readingCredit,false);assert.equal(result.publication,'pending');
+    assert.match(result.selection,/only this ID.*publication_review.sources/);
     e.draft(n.token,m.index,workshopMarkdown('Index',text+'[^a]\n\n[^a]: '+excerpt),key());
     assert.deepEqual(e.draftCitations(n.token,0).citedMoreOften.sources,[excerpt]);
-    const review=()=>e.review(n.token,'Hours','Keep the opening hours.',[excerpt],key());
-    assert.throws(review,{code:'source_unread'});
-    assert.equal(e.sourceRead(n.token,excerpt).content,text);
-    assert.ok(review().token);
+    const review=(receipts?:string[])=>e.review(n.token,'Hours','Keep the opening hours.',[excerpt],key(),receipts);
+    if(mode==='initial'){
+      assert.match(result.selection,/no extra read/i);assert.ok(review().token);
+    }else{
+      assert.match(result.selection,/handoff.*source_read.*evidencePassages/i);
+      assert.throws(review,{code:'source_unread'});
+      if(retained){
+        assert.equal(e.sourceRead(n.token,excerpt).content,text);
+        assert.ok(review().token);
+      }else{
+        const part=e.sourcePassage(n.token,excerpt,e.sourceLocate(n.token,excerpt).version);
+        assert.throws(review,{code:'source_unread'});
+        assert.ok(review([part.receipt]).token);
+      }
+    }
   }finally{e.close()}
 });
 
