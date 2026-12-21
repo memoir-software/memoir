@@ -74,7 +74,7 @@ test('Finished orders answers rather than creation, with stable pages and cursor
   const writes=e.store.writes;
   const first=accountMonitor(e,a.token,{view:'done'}) as any;
   assert.deepEqual(first.requests.map((r:any)=>r.id),expected.slice(0,50).map(r=>r.id));
-  assert.equal(first.requests[0].answeredAt,expected[0].at);
+  assert.equal(first.requests[0].answeredAt,expected[0].at);assert.equal(first.requests[0].sentAt,null);
   assert.equal(e.store.writes,writes);
   // Completing a much older request between pages must not move it into the
   // continuation or cause old items to repeat. A fresh first page finds it.
@@ -138,6 +138,11 @@ test('the owner sees all submitted reports and members see their own, across bot
    assert.equal(detail.reply.text,message.data.reply.text);
    const timeline=(accountMonitor(e,token,{view:'events',id:w.task,raw:true}) as any);
    assert.ok(timeline.events.some((e:any)=>e.type==='task_launched'));
+   const start=timeline.events.find((e:any)=>e.type==='session_started');
+   assert.ok(start);assert.deepEqual(Object.keys(start).sort(),['at','seq','type']);
+   const detailEvent=(accountMonitor(e,token,{view:'event',id:w.task,event:start.seq,raw:true}) as any).event;
+   assert.deepEqual(JSON.parse(detailEvent.text),{action:'session_started',at:start.at});
+   assert.ok(!JSON.stringify([detailEvent,timeline]).includes(w.session));
    assert.ok(!JSON.stringify(timeline).includes('SECRET DRAFT'));
   }
   assert.deepEqual((accountMonitor(e,second.token,{view:'done'}) as any).requests,[]);
@@ -168,6 +173,8 @@ test('human monitor follows own draft, queued, running, paused and replied reque
   e.unsent.add(s.token,m.memoir,{kind:'report',text:'Fictional wrong opening hours'},'item');
   assert.equal(read().requests.length,0);
   const r={request:e.unsent.send(s.token,m.memoir,'send').batches[0].batch};
+  const sentAt=e.store.get(r.request)!.data.sent;
+  assert.equal(read().requests[0].sentAt,sentAt);
   assert.equal(read().requests[0].status,'queued');assert.equal(read().requests[0].id,r.request);
   const w=worker(e,m.memoir,r.request,'report');
   assert.equal(read().requests[0].status,'processing');
@@ -178,6 +185,8 @@ test('human monitor follows own draft, queued, running, paused and replied reque
   const message=e.store.get(r.request)!;message.state='replied';message.data.reply={text:'Corrected.',at:e.now()};e.store.put(message);
   assert.equal(read().requests.length,0);
   assert.equal((accountMonitor(e,a.token,{view:'done'}) as any).requests[0].status,'completed');
+  assert.equal((accountMonitor(e,a.token,{view:'done'}) as any).requests[0].sentAt,sentAt);
+  assert.equal((accountMonitor(e,a.token,{view:'request',id:r.request}) as any).request.sentAt,sentAt);
   const before=e.store.writes,sessions=e.store.list('session').length,credits=e.store.db.prepare('SELECT count(*) n FROM credits').get()!.n;
   for(let i=0;i<5;i++)read();
   assert.equal(e.store.writes,before);assert.equal(e.store.list('session').length,sessions);
@@ -470,7 +479,8 @@ test('a recovery is reported from its second consecutive failure with its start,
   // The first failure and its first retry, thirty seconds later, stay quiet.
   const run=(await runWorker(e,task,{...recoveryOptions,stream})).run;
   assert.equal(e.store.get(run)!.data.providerBackoff.attempt,1);quiet();
-  const card=view().requests[0];
+  const card=view().requests[0],started=e.batches.wait(s.token,request).updates;
+  assert.equal(started?.length,1);assert.match(started![0],/a scribe started/);
   assert.equal(card.status,'processing');assert.equal(card.task.processing,null);assert.equal(card.task.paused,false);
   t.mock.timers.tick(30000);quiet();
   // The first retry failed too: one aggregate field, with no task in it. State
@@ -490,6 +500,7 @@ test('a recovery is reported from its second consecutive failure with its start,
   assert.equal(stopped.processor,'stopped');assert.deepEqual(stopped.recovery,view().processingHealth.recovery);
   assert.equal(stopped.message,'The processor is not running on this server: nothing is processed until an administrator starts it. '+plainMessage);
   // The request card, which a batch's wait reports too, is unchanged: ordinary pending work.
+  assert.deepEqual(e.batches.wait(s.token,request).updates,started);
   assert.deepEqual(view().requests[0],card);assert.equal(view().availability,undefined);
   // The retry time has passed and the retry is not yet made: shown without a time.
   t.mock.timers.tick(60000);
@@ -502,6 +513,7 @@ test('a recovery is reported from its second consecutive failure with its start,
   // A request succeeds: the field clears by itself.
   t.mock.timers.tick(120000);answer=true;
   await runWorker(e,task,{...recoveryOptions,stream,resumeRun:run});
+  assert.deepEqual(e.batches.wait(s.token,request).updates,[...started!,'2026-01-01 00:03 UTC: processing paused.']);
   assert.equal(calls,4);assert.equal(e.store.get(run)!.data.providerBackoff,undefined);assert.equal(e.store.get(task)!.data.processingPause,undefined);
   quiet();
  }finally{e.close();}

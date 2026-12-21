@@ -19,7 +19,7 @@ const workerRoles=['report','reviewer'];
 // Status events exposed for submitted work. Their payloads can include source
 // text, worker deliberations and provider records, so project only the timeline.
 const reportEvents = ['task_launched','batch_read','item_confirmed','reply','completed',
-  'session_opened','publication','curation_issue','handoff','failed','cessation','alarm'];
+  'session_opened','session_started','publication','curation_issue','handoff','failed','cessation','alarm'];
 const ended=['finished','stopped','failed'];
 /** Shown with `processingHealth.recovery` when nothing else is recorded. Neutral
  * on the cause: the field covers every automatic recovery that lasts, an
@@ -109,7 +109,7 @@ export function accountMonitor(engine:Engine,credential:string,q:MonitorQuery,in
       const submitted=r.data.items[0]?.text;
       const preview=typeof submitted==='string'?{text:title(submitted),truncated:submitted.length>240}:null;
       return {id:r.id,kind:r.data.kind,wording:'available',itemCount:r.data.items.length,
-        submissionPreview:preview,title:preview?.text??'',state:r.state,status:handlingStatus(engine,r,now).progress,answeredAt:r.data.reply?.at??null,task:t,submitter:submitter(r.actor)};
+        submissionPreview:preview,title:preview?.text??'',state:r.state,status:handlingStatus(engine,r,now).progress,sentAt:r.data.sent||null,answeredAt:r.data.reply?.at??null,task:t,submitter:submitter(r.actor)};
     };
     const contentRevision=store.db.prepare('SELECT MAX(seq) AS revision FROM history_order WHERE memoir=?').get(a.memoir)!.revision??0;
     const pause=memoirAvailability(store,a.memoir);
