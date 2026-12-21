@@ -24,7 +24,7 @@ const rateValid=(v:Rates)=>fields(v,['input','output','cacheRead','cacheWrite'])
 export function validDollarAccounting(c:DollarAccounting):boolean {
   return !!(fields(c,['kind','unknownUsageMicrodollars','prices'])&&c.kind==='api-equivalent'&&natural(c.unknownUsageMicrodollars)&&c.unknownUsageMicrodollars>0&&Array.isArray(c.prices)&&c.prices.length>0&&c.prices.every(p=>
     fields(p,['provider','api','model','source','asOf','rates'],['longContext'])&&[p.provider,p.model].every(s=>typeof s==='string'&&s.length>0)&&
-    ['openai-responses','openai-codex-responses'].includes(p.api)&&typeof p.source==='string'&&/^https:\/\//.test(p.source)&&/^\d{4}-\d{2}-\d{2}$/.test(p.asOf)&&rateValid(p.rates)&&
+    ['openai-responses','openai-codex-responses','anthropic-messages'].includes(p.api)&&typeof p.source==='string'&&/^https:\/\//.test(p.source)&&/^\d{4}-\d{2}-\d{2}$/.test(p.asOf)&&rateValid(p.rates)&&
     (!p.longContext||(fields(p.longContext,['aboveInputTokens','rates'])&&natural(p.longContext.aboveInputTokens)&&rateValid(p.longContext.rates))))&&
     new Set(c.prices.map(p=>JSON.stringify([p.provider,p.api,p.model]))).size===c.prices.length);
 }

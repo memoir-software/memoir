@@ -76,11 +76,27 @@ export function temporaryProviderFailure(message:AssistantMessage,facts:AttemptF
   // Only this exact text: any other access wording stays held for review.
   if(responses&&!facts.some(f=>f.type==='terminal')&&
     message.errorMessage?.trim()==='Unable to verify model access right now. Please retry.')return true;
+  // Anthropic Messages failure after HTTP 200 and an opened stream: a broken
+  // connection, or the provider's own overload or server error event, which
+  // Pi raises with the event's data as the message before any terminal fact.
+  const messages=message.api==='anthropic-messages'&&
+    facts.some(f=>f.type==='http_response'&&f.status===200)&&facts.some(f=>f.type==='stream_open')&&!facts.some(f=>f.type==='terminal');
+  if(messages&&(facts.some(f=>f.type==='stream_interrupted')||anthropicStreamError(message.errorMessage)))return true;
   // Pi can flatten a provider failure into an assistant error. Generated
   // content is irrelevant: the runner proves no tools ran and charge is known.
   // Accept only these explicit availability messages from an opened stream.
   return facts.some(f=>f.type==='stream_open')&&
     /^(?:Our servers are currently overloaded\. Please try again later\.|(?:The )?(?:server|service) is temporarily unavailable\.?|Service unavailable\.?)$/i.test(message.errorMessage?.trim()??'');
+}
+/** Exactly an Anthropic stream `error` event of a temporary type, such as
+ * {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}. */
+function anthropicStreamError(text:string|undefined):boolean {
+  try{
+    const event=JSON.parse(text??'');
+    return event?.type==='error'&&Object.keys(event).every(k=>['type','error','request_id'].includes(k))&&
+      ['overloaded_error','api_error'].includes(event.error?.type)&&typeof event.error.message==='string'&&
+      Object.keys(event.error).every(k=>['type','message'].includes(k));
+  }catch{return false;}
 }
 /** A known provider refusal/recovery exhaustion can leave the engine readable.
  * This is shared by current failure handling and migration of retained holds.

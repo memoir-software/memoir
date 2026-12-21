@@ -13,7 +13,7 @@ client needs to reach the reader from another machine.
 
 Give the agent access to this source checkout and the intended
 machine. Choose a memoir name, an owner display name and either an eligible
-ChatGPT subscription or an OpenAI API key. When you enable processing, Memoir
+ChatGPT subscription, an OpenAI API key or an Anthropic API key. When you enable processing, Memoir
 sends the material needed by internal scribes and editors to the selected
 provider. Confirm the models, applicable charges and inference limits before
 enabling it. Enter credentials on the machine through the steps below.
@@ -96,10 +96,11 @@ state fixed across releases. The reader starts in step 4.
 ## 3. Select OpenAI credentials and set processing limits
 
 Reading and sending work without this step; saving sent contributions into
-pages needs it. Dollar accounting prices only OpenAI's Responses protocols
-today ([prices](dollar-accounting.md#configure-prices-and-amounts)), so the
-internal workers run on OpenAI models, through a ChatGPT subscription or an
-OpenAI API key. [Processing](../PROCESSING.md) gives the same procedure as a
+pages needs it. Dollar accounting prices OpenAI's Responses protocols and
+Anthropic Messages today ([prices](dollar-accounting.md#configure-prices-and-amounts)),
+so the internal workers run on OpenAI models, through a ChatGPT subscription
+or an OpenAI API key, or on Anthropic models through an Anthropic API key.
+[Processing](../PROCESSING.md) gives the same procedure as a
 numbered list with its commands.
 
 Copy `runtime.json` to the private root and use the chosen route below.
@@ -126,6 +127,12 @@ model for several roles if that simplifies the first install.
   to the agent. The processor checks and reads the file when making a request.
   Sign-in and key use are separate choices with separate provider terms and
   billing. Each route uses only its selected credential.
+- **Anthropic API key.** Copy `runtime.anthropic.example.json` instead of
+  `runtime.json`. Its connection is
+  `{"adapter":"api-key","provider":"anthropic","credentialRef":"file:anthropic.json"}`;
+  the operator writes `provider/anthropic.json` the same way as the OpenAI
+  key file. Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 accept thinking levels
+  `low` to `max`; `off` and `minimal` are refused before any call.
 
 Use the completed `processing.example.json` as the shape for the private
 `processing.json`. Point `runtime` at your private model configuration and

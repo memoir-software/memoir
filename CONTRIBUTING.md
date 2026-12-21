@@ -37,7 +37,7 @@ For a change to how a report is saved, for example, run `node tools/run-tests.ts
 | [`tools/`](tools/README.md) | The test runner, installers, trial drivers, diagnostics and fixture generators. |
 | [`deploy/`](deploy/README.md) | The maintainers' own deployment scripts. Not an install path. |
 | [`public/`](public/README.md) | The icons a server serves. |
-| `runtime.json`, `runtime.api-keys.example.json`, `processing.example.json` | Templates for the private model and processing configuration ([Processing](PROCESSING.md)). Copy them; do not put credentials in the checkout. |
+| `runtime.json`, `runtime.api-keys.example.json`, `runtime.anthropic.example.json`, `processing.example.json` | Templates for the private model and processing configuration ([Processing](PROCESSING.md)). Copy them; do not put credentials in the checkout. |
 
 ## Read the code
 

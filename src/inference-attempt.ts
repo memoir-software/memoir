@@ -16,7 +16,7 @@ export type AttemptFact =
   | {type:'stream_interrupted';code:string}
   | {type:'http_response';status:number;retryAfter?:true}
   | {type:'stream_open'}
-  | {type:'terminal';event:'response.completed'|'response.incomplete'|'response.failed'|'error';usagePresent:boolean;usage?:{input:number;output:number;cacheRead:number;cacheWrite:number};model?:string;serviceTier?:string;errorCode?:string|null};
+  | {type:'terminal';event:'response.completed'|'response.incomplete'|'response.failed'|'error'|'message_stop';usagePresent:boolean;usage?:{input:number;output:number;cacheRead:number;cacheWrite:number};model?:string;serviceTier?:string;errorCode?:string|null};
 export type InferenceStream = (...args:[...Parameters<StreamFn>,observe?:((fact:AttemptFact)=>void)])=>ReturnType<StreamFn>;
 
 /** Thrown only by a trusted adapter around checks preceding inference invocation.
@@ -36,6 +36,9 @@ type StreamOptions=NonNullable<Parameters<StreamFn>[2]>;
  * event. Provider retry classifies a failure from these alone. */
 export function observedTransport(options:StreamOptions|undefined,observe?:(fact:AttemptFact)=>void):Pick<StreamOptions,'fetch'|'onResponse'|'onProviderStreamEvent'> {
   let finishBody:(()=>void)|undefined;
+  // Anthropic Messages spreads usage over message_start and message_delta;
+  // the terminal fact is recorded at message_stop.
+  let anthropic:{usage?:Record<string,unknown>;model?:unknown}|undefined;
   return {
     fetch:async(...args:Parameters<typeof globalThis.fetch>)=>{
       observe?.({type:'transport_invoked'});
@@ -98,6 +101,17 @@ export function observedTransport(options:StreamOptions|undefined,observe?:(fact
     onResponse:async(response,model)=>{observe?.({type:'stream_open'});await options?.onResponse?.(response,model);},
     onProviderStreamEvent:async(event,model)=>{
       const data=event as any;
+      if(data?.type==='message_start'){
+        const usage=data.message?.usage;
+        anthropic={model:data.message?.model,...(usage&&typeof usage==='object'&&!Array.isArray(usage)?{usage:{...usage}}:{})};
+      }else if(data?.type==='message_delta'&&anthropic){
+        // Later counts replace earlier ones; a null or absent field keeps its value.
+        const usage=data.usage;
+        if(usage&&typeof usage==='object'&&!Array.isArray(usage))
+          anthropic.usage={...anthropic.usage,...Object.fromEntries(Object.entries(usage).filter(([,v])=>v!==null&&v!==undefined))};
+      }else if(data?.type==='message_stop'&&anthropic){
+        observe?.(anthropicTerminal(anthropic.usage,anthropic.model));
+      }
       if(['response.completed','response.incomplete','response.failed','error'].includes(data?.type)){
         const usagePresent=data.response?.usage!==undefined&&data.response.usage!==null;
         const raw=data.response?.usage;
@@ -120,4 +134,20 @@ export function observedTransport(options:StreamOptions|undefined,observe?:(fact
       if(data?.type==='response.completed'&&data.response?.status==='completed'&&data.response.id)finishBody?.();
     }
   };
+}
+
+/** Anthropic reports input, cache reads and cache writes as disjoint counts,
+ * and output including thinking. A cache write with a one-hour lifetime costs
+ * more than the five-minute write that prices assume: its call stays unpriced. */
+function anthropicTerminal(raw:Record<string,unknown>|undefined,model:unknown):AttemptFact {
+  const nonnegative=(n:unknown)=>Number.isSafeInteger(n)&&Number(n)>=0;
+  const optional=(n:unknown)=>n===undefined?0:n;
+  const read=optional(raw?.cache_read_input_tokens),write=optional(raw?.cache_creation_input_tokens);
+  const breakdown=raw?.cache_creation as Record<string,unknown>|null|undefined;
+  const longWrite=breakdown===undefined?0:breakdown!==null&&typeof breakdown==='object'&&!Array.isArray(breakdown)?optional(breakdown.ephemeral_1h_input_tokens):-1;
+  const usage=raw&&nonnegative(raw.input_tokens)&&nonnegative(raw.output_tokens)&&nonnegative(read)&&nonnegative(write)&&longWrite===0
+    ?{input:raw.input_tokens as number,output:raw.output_tokens as number,cacheRead:read as number,cacheWrite:write as number}:undefined;
+  const tier=raw?.service_tier;
+  return {type:'terminal',event:'message_stop',usagePresent:raw!==undefined,...(usage?{usage}:{}),
+    ...(typeof model==='string'&&model.length<=128?{model}:{}),...(typeof tier==='string'&&tier.length<=32?{serviceTier:tier}:{})};
 }

@@ -3,6 +3,7 @@ import {assertNoRemovalMaintenance} from './removal-maintenance.ts';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {memoirOpenAIModels} from './openai-models.ts';
+import {anthropicProvider} from '@earendil-works/pi-ai/providers/anthropic';
 import {localConnections} from './local-connections.ts';
 import {runConfiguredWorker} from './configured-runner.ts';
 import {LocalProcessing,type ExecuteWorker} from './local-processing.ts';
@@ -30,7 +31,7 @@ export async function localProcess(args:string[],execute?:ExecuteWorker){
   assertNoRemovalMaintenance(resolve(directory,'unit.sqlite'));
   const {config,runtime,privateStateRoot}=processingInput(filename);
   if(!execute){
-    const models=memoirOpenAIModels();
+    const models=memoirOpenAIModels();models.setProvider(anthropicProvider());
     const connections=localConnections(runtime,privateStateRoot,models);
     execute=(engine,task,limits)=>{
       if(process.env.MEMOIR_REMOTE_WORKER_CONNECTIONS&&!engine.remoteReads)loadRemoteWorkerReads(engine,process.env.MEMOIR_REMOTE_WORKER_CONNECTIONS,resolve(directory));
